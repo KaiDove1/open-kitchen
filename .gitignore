@@ -1,0 +1,23 @@
+# secrets and private data: never commit these
+.env
+.env.*
+!.env.example
+data/
+*.csv
+*.xlsx
+
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# node
+node_modules/
+.next/
+
+# os and editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
