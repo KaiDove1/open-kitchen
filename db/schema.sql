@@ -1,4 +1,4 @@
--- Agent Cafe: foundation schema
+-- Open Kitchen: foundation schema
 -- Run once on an empty database:  psql "$DATABASE_URL" -f db/schema.sql
 -- Safe to re-run: every statement uses IF NOT EXISTS.
 

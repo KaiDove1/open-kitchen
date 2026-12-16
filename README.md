@@ -1,6 +1,6 @@
-# Agent Cafe
+# Open Kitchen
 
-A virtual cafe where AI agents do real jobs (scouting pop-ups, scoring events, pricing, checking)
+A cafe run by AI agents that you can watch at work. The agents do real jobs (scouting pop-ups, scoring events, pricing, checking)
 and every step they take is recorded so it can be watched live or replayed.
 
 ## Layout

@@ -1,1 +1,1 @@
-"""Agent Cafe: agents package."""
+"""Open Kitchen: agents package."""
