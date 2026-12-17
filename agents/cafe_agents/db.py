@@ -14,7 +14,9 @@ def connect():
     url = os.environ.get("DATABASE_URL")
     if not url:
         raise RuntimeError("DATABASE_URL is not set. Copy .env.example to .env and fill it in.")
-    with psycopg.connect(url) as conn:
+    # autocommit: each event is saved the moment it is logged, so a crash mid-run keeps the trail and the
+    # recorded spend, and the ops page can show events live.
+    with psycopg.connect(url, autocommit=True) as conn:
         yield conn
 
 
@@ -47,6 +49,32 @@ def log_event(conn, mission_id: str, agent: str, type: str, summary: str, *,
          tokens_in, tokens_out, cost_usd),
     ).fetchone()
     return int(row[0])
+
+
+def save_finding(conn, mission_id: str, task_id: str | None, agent: str, kind: str, title: str,
+                 data: dict, sources: list[dict], score: float | None = None) -> str:
+    row = conn.execute(
+        "INSERT INTO findings (mission_id, task_id, agent, kind, title, data, sources, score) "
+        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
+        (mission_id, task_id, agent, kind, title, json.dumps(data), json.dumps(sources), score),
+    ).fetchone()
+    return str(row[0])
+
+
+def set_status(conn, table: str, row_id: str, status: str) -> None:
+    """Missions and tasks only (events stay append-only). Stamps started_at / finished_at."""
+    if table not in ("missions", "tasks"):   # the table name goes into the SQL text, so allow only these two
+        raise ValueError(f"set_status works on missions and tasks only, not {table!r}")
+    stamp = ", started_at = now()" if status == "running" else \
+            ", finished_at = now()" if status in ("done", "failed", "cancelled") else ""
+    conn.execute(f"UPDATE {table} SET status = %s{stamp} WHERE id = %s", (status, row_id))
+
+
+def model_spend_since(conn, since: str) -> float:
+    """Dollars spent on model calls (rows with a model) since a date. Feeds the spend guard."""
+    row = conn.execute("SELECT COALESCE(SUM(cost_usd), 0) FROM events "
+                       "WHERE model IS NOT NULL AND created_at >= %s", (since,)).fetchone()
+    return float(row[0])
 
 
 def events_for_mission(conn, mission_id: str, after_id: int = 0) -> list[dict]:
