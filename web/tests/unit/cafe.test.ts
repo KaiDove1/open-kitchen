@@ -17,6 +17,13 @@ test("parseFx: known values, null and junk fall back to scan", () => {
   for (const m of FX_MODES) assert.equal(parseFx(m), m);
   assert.equal(parseFx(null), "scan");
   assert.equal(parseFx("nonsense"), "scan");
+  assert.equal(parseFx(""), "scan");
+});
+
+test("fx: scan is the default and first mode; sweep and off stay selectable", () => {
+  assert.equal(FX_MODES[0], "scan");
+  assert.equal(parseFx("sweep"), "sweep");
+  assert.equal(parseFx("off"), "off");
 });
 
 test("parseBpLook: known values, null and junk fall back to real", () => {

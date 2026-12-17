@@ -425,7 +425,9 @@ export default function PrototypeCanvas() {
   useTwoCanvasLoop(real, pixelStore, overlayStore);
   const [reduced] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const bubbleRef = useRef<HTMLDivElement>(null);
-  const bubble = BUBBLE[state];
+  // "Back with N findings" shows only once the agent is sitting at its desk, not while it is still walking in.
+  const [seated, setSeated] = useState(false);
+  const bubble = state === "back_with_results" && !seated ? undefined : BUBBLE[state];
 
   // The agent's two blueprint materials: see-through blue faces and white edge lines. The agent clones them.
   const materials = useMemo(
@@ -450,9 +452,13 @@ export default function PrototypeCanvas() {
 
   // Back at the desk: show "back with results" for a moment, then idle.
   const onArrive = () => {
+    setSeated(true);
     setTimeout(() => setState((s) => (s === "back_with_results" ? "idle" : s)), 1200);
   };
-  const done = () => setState((s) => (s === "away" ? "back_with_results" : "idle"));
+  const done = () => {
+    setSeated(false);
+    setState((s) => (s === "away" ? "back_with_results" : "idle"));
+  };
 
   return (
     <div style={{ position: "relative", height: "100%" }}>

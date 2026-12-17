@@ -2,6 +2,12 @@
 
 Newest first.
 
+## 2026-12-17 (web polish): pinned dev tools and cafe label fix
+
+- Pinned the web dev tools and split the performance test into its own script.
+- The findings label in the cafe prototype now shows only once the agent is seated.
+- Updated the unit and Playwright tests for the label.
+
 ## 2026-12-17 (later): step 1 done, read-only business data server on demo data
 
 - Step 1 is done: the hosted database is set up, the schema is applied and the check script passes.
