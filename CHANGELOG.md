@@ -2,6 +2,16 @@
 
 Newest first.
 
+## 2026-12-17 (night): step 11, replay and map
+
+- Step 11 is done. Any mission can be replayed in the browser from its stored events, at 1x, 5x, 20x or 60x. No model is called and nothing costs money.
+- Controls: play, pause, restart and a scrubber. Long waits are shortened in mission time, and the screen says when it has done so.
+- A map shows pins dropping as leads are found. It uses a hand-made, approximate outline of Virginia and DC. Pins sit at city level; when only a region is known, the pin is hollow. Merged duplicates fade out. Leads with no known place are listed under "not on the map".
+- Event payloads are never sent to the browser. The replay gets only what it needs to draw.
+- The clock and the city table are shared in `web/lib/replay`, so step 12 can reuse them.
+- Tests: 131 web unit and 127 end-to-end (functional) pass.
+- Recorded as D-040, still to confirm with Kai. Updated the plan (step ticked) and the web docs.
+
 ## 2026-12-17 (night): step 10, the eval set and results
 
 - Step 10 is done. One command, `python -m cafe_agents.evals.run_all`, writes `docs/RESULTS.md` from saved results. By default it spends $0; `--live` runs the one model eval (capped at $0.10).

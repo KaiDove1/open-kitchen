@@ -21,7 +21,8 @@ Hours: Kai has not logged any yet.
 | 8 | Forecaster + drafter | done (D-037 to confirm with Kai) | 2026-12-17 | 2026-12-17 | `373bed4`, `b100063`, `db4a792` | not logged |
 | 9 | Checker, approvals, scoreboard | done (D-038 to confirm with Kai) | 2026-12-17 | 2026-12-17 | `c9a2a4c`, `5a0d626`, `79d0179` | not logged |
 | 10 | Phase 2: eval set and results table | done: live model results on one task set (Haiku, Opus for comparison), other rows are pipeline checks or "not run" (D-039 to confirm with Kai) | 2026-12-17 | 2026-12-17 | `880cc23`, `cd63422` | not logged |
-| 11-13 | Phase 3: replay, cafe view, demo | not started (cafe view planned, see 2026-12-16 entry) | - | - | - | - |
+| 11 | Replay and map | done (D-040 to confirm with Kai); commits landed in the order tests, docs, app code | 2026-12-17 | 2026-12-17 | `ccc6cdb`, `c1dd549`, `50b948f` | not logged |
+| 12-13 | Phase 3: cafe view, demo | not started (cafe view planned, see 2026-12-16 entry) | - | - | - | - |
 
 Status words: **done** = "done when" check passed and step ticked in `PLAN.md`; **in progress** = code exists but the
 check has not passed, so the step is not ticked; **not started** = no code.
@@ -844,3 +845,76 @@ per mission. I proposed the switch but Kai decides, and I say plainly that it is
 
 **Pending.** D-039 needs Kai's confirmation: shipping with one measured result; publishing model spend per mission;
 the known-events list; the Haiku-to-Opus switch (MODELS.md item 8). The Google Doc snapshot was skipped on purpose.
+
+## Step 11. Replay and map (2026-12-17 night, commits `ccc6cdb` tests, `c1dd549` docs, `50b948f` app code)
+
+**Goal.** Play back a finished mission from the stored `events` rows at up to 20x, with no model calls, and drop a pin
+on a map as each lead is found.
+**Done when** (`docs/BUILD_STEPS.md`): a finished mission replays at 20x and pins appear on the map. Checked with a
+20x browser run (see Measured).
+
+**Commit order, said plainly.** The tests and docs commits landed before the app commit. A path escape failed on the
+first attempt to commit the app code, so the app commit came last. Nothing is pushed.
+
+**Design-critic first.** Points it raised, all taken: send no payloads to the browser; time a pin from the finding's
+`created_at`; use a running maximum of timestamps; compress quiet gaps in mission time; put the clock in a shared
+`web/lib/replay` folder; fall back to the region when a city is unknown; fade merged duplicates.
+Then web-architect (contracts), web-data, web-ui, web-qa, fixes, reviewer, fixes, privacy-check.
+
+**What was built.**
+- `web/lib/contracts/replay.ts`: the `ReplayBundle` shape. Events carry id, agent, type, summary, time and task id.
+  They carry no payload.
+- `web/lib/server/ops/queries.ts:212` `replayFor` and `rows.ts`: read the stored rows. The only payload fields read are
+  a lead's `city` and `region`, and the duplicate ids on a merge event (the exception `docs/WEB.md` already allowed).
+- `web/app/api/ops/missions/[id]/replay/route.ts`: one read-only GET.
+- `web/lib/replay/` (pure TypeScript, no React, no fetching, so step 12 and the static demo can reuse it):
+  - `timeline.ts`: `buildTimeline` :9 orders by `id`, applies the running maximum of `created_at`, and compresses
+    quiet stretches over 10 s to 10 s. `visibleCount` :37 and `advance` :50 run the clock. `formatDuration` :58.
+  - `pins.ts`: `pinsAt` :11. A pin appears at the first event at or after its finding's `created_at`.
+  - `cities.ts`: a fixed city table and `placePin` :104. Unknown city goes to its region's centre as a hollow
+    "approximate" pin. No region means a "not on the map" list.
+  - `map.ts` and `outline.ts`: a hand-made, simplified outline of Virginia and DC, labelled approximate on screen.
+- Page `web/app/ops/[id]/replay/` (`ReplayView.tsx`), with `web/components/ReplayControls.tsx`, `ReplayFeed.tsx` and
+  `ReplayMap.tsx`. Speeds are 1x, 5x, 20x, 60x. The screen shows how much waiting was skipped and the real mission
+  length. A link was added in `web/app/ops/[id]/MissionView.tsx`.
+
+**Decisions.** D-040, marked "to confirm with Kai". Rejected:
+- Leaflet with OpenStreetMap tiles: looks real, but needs the network, OSM can block heavy use, and street zoom
+  suggests more precision than the data has (scouts never record coordinates).
+- Pre-rendered tiles: too much pipeline.
+- A list with no map: misses the demo's pins.
+- Downloading a public-domain outline: not done tonight. A hand-made approximate one ships and is labelled so.
+- Sending full payloads to the browser: finding payloads hold past-sales comparisons and prices.
+- `atEventId` computed in the browser: it is computed in SQL, because Postgres keeps microseconds and JavaScript
+  dates do not.
+
+**Problems hit and how they were fixed.**
+- web-qa found three bugs: the scrubber with step 100 could not reach the end; a heading level was skipped; `advance`
+  could return NaN. A later pass found arrow keys moved the scrubber 1 ms per press. All fixed.
+- Reviewer found no leak. Must-fix items: the outline was not labelled approximate on screen, D-040 contradicted
+  itself, and the feed did not auto-scroll. Nits fixed too: a jump after a hidden tab (large time step), and a new
+  pin map built on every frame.
+- Privacy-check: clean.
+
+**Measured.** Demo data only.
+- Unit tests: 131 of 131 pass.
+- Functional end-to-end: 127 pass, 18 of them in `web/tests/ops-replay.spec.ts`, using the $0 fake worker.
+- A 20x replay of a seeded finished demo mission was verified in the browser with `page.clock`.
+- Only the replay GET is made during playback. The e2e test reads the mission's and the overall model spend (`replayCosts` in `web/tests/helpers/seed.ts`) before and after playback and checks both are unchanged. The late fixes in `50b948f` were reviewed and privacy-checked after the commit (no bug, CLEAN).
+- Truncation tested with 5001 events.
+- Model API spend for step 11: $0. Total since 2026-12-17: about $1.72 of the $10 cap.
+
+**Honest limits.**
+- The map outline is approximate and hand-made. Pins are city level, and the map says so.
+- Tested on seeded demo missions, not on a long real one.
+- The step 12 and 13 reuse of `web/lib/replay` is planned, not built.
+
+**Explain it in 30 seconds.** "A finished mission is just rows in the events table, so replay costs nothing: no model
+is called. The browser gets a list of events with no payloads, and a pin for each lead with only its city and region.
+A small clock walks those events at 1x to 60x speed and squeezes long quiet gaps down to 10 seconds. Pins drop on a
+simple map of Virginia as each lead is found, and duplicates fade when they are merged. I did not use a tile map, since
+it needs the network and suggests street-level precision the data does not have. The clock sits in a shared folder so
+the 3D cafe view and the public demo can use it too."
+
+**Pending.** D-040 needs Kai's confirmation. A public-domain outline can replace the hand-made one later. The Google
+Doc snapshot was skipped on purpose (Drive account not usable tonight).
