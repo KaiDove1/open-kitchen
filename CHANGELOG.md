@@ -2,6 +2,17 @@
 
 Newest first.
 
+## 2026-12-17 (night): step 8, the forecaster and the drafter
+
+- Step 8 is done. Built: a forecaster that is plain code (no model), and a drafter that fills a template and asks the model for one short paragraph.
+- The drafter only sees a whitelist of facts (DraftInput). It reports which numbers it used (numbers_used) and what was missing (missing).
+- The ops page has a forecast panel and a draft panel for each mission.
+- Measured real mission: $0.164. Running total is $1.34 of the $10 budget.
+- Tests: 123 Python, 87 web unit, 89 end-to-end.
+- Fixes from review were applied before this commit.
+- Open: D-037 still needs Kai's confirmation. Quote mode is deferred. The step 7 web should-fixes are still open.
+- Recorded as D-037 (and the end of D-036 was fixed). Updated the plan, build steps, decisions, architecture, models and web docs.
+
 ## 2026-12-17 (night): step 7, menu prices and the price plan
 
 - Step 7 is done: a menu agent reads menu prices and keeps only the ones that pass checks, a robots.txt matcher gates page fetches, and a code-only pricer builds a price plan with a citation for each number.

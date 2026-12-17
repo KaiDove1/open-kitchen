@@ -77,7 +77,8 @@ Skip a crew member when the step does not touch its area.
   Dev only: `/crew` (live build-crew map) with its API `GET /api/crew`, `/cafe/room/concepts` (four room
   concepts side by side, owner `cafe-builder`), and from step 4 `/ops` (mission list and new-mission form) and
   `/ops/[id]` (mission detail with live feed; from step 6 also a strip of scout cards and merged leads; from step 7
-  the menu agent and pricer in the strip, the collected menu prices and the price plan with its citations) with
+  the menu agent and pricer in the strip, the collected menu prices and the price plan with its citations; from
+  step 8 the forecaster and drafter in the strip, a Forecast panel and a Draft panel) with
   `GET`/`POST /api/ops/missions` and `GET /api/ops/missions/[id]`.
   The ops view shows real (`is_demo = false`) missions, so it is never public.
 - Every page shown publicly uses demo data. Never the business's real name or real numbers.
@@ -98,9 +99,20 @@ Skip a crew member when the step does not touch its area.
   mirror of `PricePlan` in `agents/cafe_agents/pricer.py`), and `PRICE_PLAN_NOTE` (the fixed "Proposal only" line).
   They travel in `MissionDetailResponse.agentTasks`, `.menuItems` and `.pricePlan`. Every query that reads
   `findings` filters by `kind`, so `menu_item` and `price_plan` rows never count as leads; keep it that way.
+  From step 8 (forecaster and drafter): `LATER_AGENTS` (menu, pricer, forecaster, drafter; `AgentTaskView.agent`
+  is one of them), `ForecastView` with `ForecastDrinkRow` and `BaselineView` (the one `forecast` finding, mirror of
+  `Forecast` and `Baseline` in `agents/cafe_agents/forecaster.py`; `BASELINE_LABELS` gives "Same event last time"
+  or "Nearest past event (no same-name event found)"), `DraftView` and `DraftNumberView` (the one `draft` finding,
+  mirror of `Draft` in `agents/cafe_agents/drafter.py`; `draftNumberSource()` turns a `numbers_used` field into
+  plain words), `OPS_SECTION_IDS` (anchor ids, so the draft links to the plan and forecast it used), and the fixed
+  texts `FORECAST_NOTE`, `FORECAST_ASSUMPTIONS_HEADING`, `DRAFT_NOTE`, `DRAFT_TEMPLATE_BADGE`. They travel in
+  `MissionDetailResponse.forecast` and `.draft` (optional, like step 7). Two rules: forecast cups are private
+  business volume, shown only on the dev-only ops page and never inside the Draft panel (it links, never copies);
+  and the draft text is untrusted, rendered as React text in a `<pre>`, never as HTML or Markdown.
   Shared colours and spacing: `web/lib/theme.ts` (`missionStatusColor` for mission states; it also covers every
   `TaskStatus`, so scout cards reuse it and `StatusBadge`; from step 7 `priceChangeColor` for the plan's change
-  column and flag chips).
+  column and flag chips; from step 8 `findingBadgeColor` for the draft's "template paragraph" badge and the
+  forecast's "private" tag).
 - Event payloads: the server never sends `events.payload` to the browser. One narrow exception from step 6: the
   server reads the payload of the manager's merge event (`handoff`, `scout` to `manager`) to build `MergeView`,
   and sends only ids, counts and the rule text. Duplicate names come from `findings.title`, not from the payload.

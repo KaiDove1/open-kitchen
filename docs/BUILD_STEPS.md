@@ -110,6 +110,10 @@ Playwright.
 Forecaster produces a `Forecast` with the "same event last time" baseline beside it. Drafter writes the application or quote
 and lists every number it used.
 **Done when:** a top lead has a complete draft with forecast and prices attached.
+**Passed (2026-12-17 night, D-037):** a real mission (Charlottesville, $0.164 for the whole mission) ended with a
+forecast and an application draft for the top lead. The draft links the price plan and forecast by id, lists every
+number it holds (8) and where each came from, and holds no cost, floor, cups or lead free text. "Attached" means
+linked by id: the forecast's cups are private and stay out of the letter. The $0 graph test checks the same.
 
 ### Step 9. Checker, approvals, scoreboard
 Checker sees only the draft and findings. It recomputes every number in code and verifies each claim has a source.

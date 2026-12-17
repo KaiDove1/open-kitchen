@@ -45,8 +45,8 @@ Why each one is a separate agent (if a reason stops being true, merge it into a 
 | Menu agent | Collects drink prices from other cafes' own menus in the top lead's city | Different sources and stricter checks than scouts (only opened pages, price inside the quote, robots.txt, no delivery or review sites) | web search, fetch page, save menu item (D-036) | Haiku 5.5 |
 | Analyst | Scores each lead against similar past events | Needs private data tools; scouts must not have them | MCP: similar_past_events, calendar (score computed in code; the model only writes reasons, no tools) | Haiku 5.5 |
 | Pricer | Proposes a price per drink for the top lead, each with citations | Combines analyst output, menu agent output and private price data | MCP: price_history, drink_costs (plain code in `pricer.py`, D-036) | no model |
-| Forecaster | Cups per drink, prep list, staff | Numeric; scored against history | MCP: sales_for_event, calendar | mid |
-| Drafter | Writes the application or quote | Writing task with fixed inputs | none (reads findings) | mid |
+| Forecaster | Cups per drink, prep list, staff, with the "same event last time" baseline beside it | Numeric; scored against history | MCP: sales_for_event, similar_past_events | none: plain code (D-037) |
+| Drafter | Writes the application from a whitelist input (`DraftInput`: event details, menu, proposed prices only) | Template holds every number; the model writes one paragraph with no digits | none (reads findings) | Haiku 5.5, one short call (D-037) |
 | Checker | Verifies numbers add up and every claim has a source; sends failures back | Must not see the doer's reasoning, only outputs | read findings; arithmetic in code | mid or strong |
 | Human | Approves or rejects | Nothing is sent or spent otherwise | approvals UI | - |
 
@@ -107,18 +107,28 @@ class PricePlan(BaseModel):         # pricer -> forecaster, drafter (kind = 'pri
                                     # reason, citations (past event ids and/or menu_item finding ids; never empty)
     skipped: list[str]              # drinks with no evidence at all
 
-class Forecast(BaseModel):          # forecaster -> drafter (kind = 'forecast')
+class Forecast(BaseModel):          # forecaster, for the business only (kind = 'forecast'); never in a draft
     lead_id: str
+    lead_name: str
+    based_on: list[str]             # past event ids; cups = their median per drink (no attendance scaling)
     cups_by_drink: dict[str, int]
-    prep_list: list[str]
-    staff_needed: int
-    baseline_same_event_last_time: dict[str, int] | None
+    total_cups: int
+    peak_hour_cups: int
+    staff_needed: int               # ceil(peak / 30), at least 2 (demo assumption)
+    prep_list: list[str]            # cups + 15% (demo assumption)
+    baseline_same_event_last_time: Baseline | None   # only a same-name past event in the same city
+    baseline_nearest_past_event: Baseline | None     # otherwise, clearly labelled
+    notes: list[str]
+    assumptions: list[str]
 
 class Draft(BaseModel):             # drafter -> checker (kind = 'draft')
     lead_id: str
-    kind: str                       # application / quote
-    text: str
-    numbers_used: dict[str, float]  # every number in the text, so the checker can recompute
+    kind: str                       # 'application' only for now (quote mode waits on Kai: D-037)
+    text: str                       # template + one model paragraph with no digits
+    numbers_used: dict[str, str]    # built by code: field ('price.latte', 'lead.start_date') -> value as written
+    inputs: dict[str, str | None]   # lead_id, price_plan_id, forecast_id, profile_version: what to recompute from
+    paragraph_from: str             # 'model' | 'template'
+    missing: list[str]              # 'prices' / 'forecast' when the draft was made without them
 
 class CheckResult(BaseModel):       # checker -> manager (kind = 'check_result')
     draft_id: UUID

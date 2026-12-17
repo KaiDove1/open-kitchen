@@ -27,6 +27,12 @@ Status words used below:
    `*`, 404 = allowed, error = reject); (c) "regular size" as the one size compared; (d) the invented demo cost and
    target margin used for the cost floor. Adds about $0.04 to $0.10 per mission inside the existing $1.00 cap;
    the pricer goes from sonnet to no model. Recommended by `design-critic`.
+6. **Confirm D-037 (step 8 forecaster and drafter)**: (a) should the staff count appear in the application text;
+   (b) style C (code builds the whole application, the model writes one "why we fit" paragraph) versus B (model
+   writes more of the text); (c) Haiku 5.5 versus Sonnet for the drafter; (d) quote mode and the fake inbox
+   deferred (they involve customer email); (e) 30 cups per staff-hour, minimum 2 staff; (f) +15% prep buffer;
+   (g) proposed for step 9: no automated send for applications, Kai pastes the approved text. Lowers cost and adds
+   no powers; recommended by `design-critic`.
 
 ## Budget and hosting (Kai, 2026-12-17)
 
@@ -101,8 +107,8 @@ Fable is not used by any cafe staff agent.
 | Menu agent | haiku (Haiku 5.5, D-036) | web search (max ~4), web fetch (max ~4), both with fixed `blocked_domains`; one client tool `save_menu_item` | Same shape as a scout: extract menu items and prices into fixed fields. One run per mission, for the top lead's city. Saves only from pages it fetched; code checks the rest (see "Menu agent and pricer"). No private data, cannot send. | proposed. Cost per mission from `events.cost_usd` (expect $0.04 to $0.10, cap $0.25; first real run $0.043). Count of saves rejected by code, by reason; owner spot check of saved prices. | 2026-12-17 |
 | Analyst | haiku (`claude-haiku-5-5`), text only; the score is plain code | Model: none (no tools at all). Code, not the model, calls MCP: similar_past_events, calendar (sales_for_event later, when the forecaster needs it) | Step 5 decision (below): the score, band and similar-event ids are computed in Python, so the model only writes a short plain-language reason from fixed fields. That is narrow writing, so haiku, not sonnet. No tools means lead text (web, untrusted) cannot make it call anything. | proposed. Cost per lead and per mission from `events.cost_usd` (target under $0.01 per mission). `docs/EVALS.md` analyst row measures the code score (baseline: rank by attendance). Reason text: spot check 2 to 3 missions against the same inputs on sonnet; switch only if haiku's reasons are wrong or misleading. | 2026-12-17 |
 | Pricer | none (plain code, D-036; was sonnet) | none for a model. Code calls MCP `drink_costs` and `price_history` | Pricing is a fixed rule (below), so a model adds cost and randomness and would put private costs in a prompt. It only proposes a `PricePlan`; it never changes a price. A Haiku sentence per drink may come later (needs its own row). | proposed. Unit tests on the rule (range, floor, rounding, refusal). `docs/EVALS.md` pricer row: share of priced items with cited ids (must be 100%), owner agreement. Cost $0. | 2026-12-17 |
-| Forecaster | haiku | MCP: sales_for_event, calendar; arithmetic in Python tools | The numbers come from Python tools, not the model; the model fills the `Forecast` object. The drafter uses the `Forecast` numbers as given. | proposed. `docs/EVALS.md` forecaster row (error in cups per drink; baseline: same event last time). If it loses to the baseline, try sonnet. | 2026-12-17 |
-| Drafter | sonnet | none (reads findings) | Writing task with fixed inputs; tone and accuracy matter because Kai sends the result. | proposed. Whole-mission row: share of drafts approved with no human edits. | 2026-12-17 |
+| Forecaster | none (plain code, D-037; was haiku) | none for a model. Code calls MCP `sales_for_event` through the in-process client (each call logged) | The forecast is a fixed rule (below), so a model adds cost and randomness only. Writes a `Forecast` finding; the drafter uses its numbers as given. | proposed. Unit tests on the rule (median, staff, buffer, baseline choice). `docs/EVALS.md` forecaster row: error in cups per drink against the baseline. Cost $0. | 2026-12-17 |
+| Drafter | haiku (Haiku 5.5, D-037; was sonnet) | none. No tools, thinking off | Code builds the whole application from a whitelist `DraftInput`; the model writes only one short "why we fit this event" paragraph from event type, city and month. Narrow writing with code filters, so haiku. Nothing is sent (step 9 adds checker and approvals). | proposed. Expect about $0.0003 per draft from `events.cost_usd`. Count of paragraphs rejected by the filter (template used instead). Whole-mission row: share of drafts approved with no human edits. If many are edited for tone, try sonnet on the same saved inputs. | 2026-12-17 |
 | Checker | opus | read findings; arithmetic in code | Independent check of the drafter. Independence comes mainly from seeing only outputs and recomputing every number in code; a stronger model than the drafter adds a second, different view. Inputs are small, so the higher price per token costs little. | proposed. `docs/EVALS.md` checker row (30 drafts, half with a seeded error; caught versus false alarms). If sonnet catches as many, switch down. | 2026-12-17 |
 
 ### Analyst (build step 5)
@@ -171,6 +177,24 @@ code" is a design choice: run `design-critic` on the step 5 plan as usual.
   by reason (quote, price range, robots, other drink); drinks per mission that reach the 3-items-2-cafes bar. If
   few do, the fix is more fetches or a wider city, not a bigger model.
 
+### Forecaster and drafter (build step 8, D-037, to confirm with Kai)
+
+- **Forecaster rule (code, $0).** For the top lead, read `sales_for_event` for the analyst's similar past events
+  (up to 3). Cups per drink = median across them; no attendance scaling (demo cups do not track attendance).
+  Staff = ceil(peak-hour cups / 30), minimum 2. Prep = cups + 15% buffer. Baseline "same event last time" only when
+  a past event has the same city and the same cleaned name; otherwise a clearly labelled nearest-past-event
+  baseline. All of these are marked as demo assumptions in the output.
+- **Drafter (Haiku 5.5).** Kind `application` only; quote mode and the fake inbox are deferred (customer email).
+  Code fills a template from `DraftInput`: lead name, date, venue, city; per drink only name and proposed price; a
+  fixed, made-up demo business profile. The model gets only event type, city and month (no lead free text) and
+  returns one paragraph. Code rejects it if it has any digit, link, domain, email or phone, or is 300 characters or
+  more; then the template paragraph is used. `numbers_used` and the input finding ids (lead, price plan, forecast)
+  are set by code. `max_tokens` small; no prompt caching (prompt is far under the minimum).
+- **Expected cost (estimate).** About $0.0003 per draft on haiku; sonnet would be about 20x that. Measure on the
+  first 3 real missions with `events.cost_usd`.
+- **Measure next.** Forecaster: error against the baseline once real past events are in the eval set. Drafter: filter
+  rejections per run, fallbacks used, and how much Kai edits before approving (step 9).
+
 ### Guardrails in code (part of option B)
 
 These are what make haiku good enough for the scouts and menu agent. Each is checked by a test.
@@ -189,6 +213,9 @@ These are what make haiku good enough for the scouts and menu agent. Each is che
   lives in code, not in the prompt, so page text cannot change it.
 - Costs never leave the tool caller: the pricer code uses the `drink_costs` cost only to compute the floor. A
   `PricePlan` stores `above_cost_floor` (true/false), never the cost or margin, and no cost reaches any model.
+- `DraftInput` whitelist (step 8): the drafter's input type has no field for reasons, flags, current price, price
+  change, cups, cost floor or cost, so D-008 holds by construction, not by prompt. The model sees only event type,
+  city and month; its paragraph is filtered by code (no digits, links, domains, emails, phones; under 300 chars).
 
 ### Model config (planned)
 
@@ -229,6 +256,8 @@ for every agent that searches. Search caps per task, not the model price, decide
 - `docs/ARCHITECTURE.md` line 45 (Menu agent) and line 47 (Pricer): tools and "Model tier" predate D-036 (menu agent:
   add `save_menu_item`, Haiku 5.5; pricer: plain code, no model). Line 131: `drink_costs` returns a cost floor for
   code only; "margin band" should not reach the `PricePlan`.
+- `docs/ARCHITECTURE.md` section 1, Forecaster and Drafter rows: model tier and tools predate D-037 (forecaster:
+  plain code, no model; drafter: Haiku 5.5, no tools, `DraftInput` whitelist, kind `application` only).
 
 ## Change log
 
@@ -255,3 +284,7 @@ for every agent that searches. Search caps per task, not the model price, decide
   (raised to $0.25 after the first real run; see "Menu agent and pricer").
   Pricer: sonnet to plain code, no model, $0. Added robots policy, blocked domains and "cost never in plans" to the
   guardrails; "Waiting on Kai" item 5.
+- 2026-12-17: Step 8 (D-037, to confirm with Kai). Forecaster: haiku to plain code, no model, $0. Drafter: sonnet
+  to Haiku 5.5, no tools, thinking off, one filtered paragraph; code builds the rest from a whitelist `DraftInput`
+  (about $0.0003 per draft). Lower cost, no new send, spend or price power. Checker stays opus, now a stronger model
+  than the drafter. Added the `DraftInput` guardrail and "Waiting on Kai" item 6.

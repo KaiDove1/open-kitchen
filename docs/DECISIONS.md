@@ -457,5 +457,54 @@ Status is **made** unless marked **proposed** (waiting for Kai).
     - robots.txt is read by our own small matcher, since Python's parser ignores `*` and `$`, so a wildcard rule
       would have let data through;
     - a redirect to "www." is followed;
-    - the lead's city is cleaned before it goes into the menu agent's prompt, and the lead's name is not passed. To confirm with Kai: which cafes count as competitors, the robots policy, "regular size", the demo
-  margin.
+    - the lead's city is cleaned before it goes into the menu agent's prompt, and the lead's name is not passed.
+- **To confirm with Kai:** which cafes count as competitors, the robots policy, "regular size", the demo margin.
+
+### D-037 Forecaster is plain code; the drafter fills a template from a whitelist and the model writes one paragraph
+- **Date:** 2026-12-17 (night run; design-critic recommended, agent-director recorded it in MODELS.md). To confirm
+  with Kai.
+- **Decided by:** main assistant on the subagents' recommendation, while Kai was asleep; easy to change.
+- **Decision:**
+  - **Where it runs:** after the pricer, for the same top lead: forecaster, then drafter. Nothing is sent: the draft
+    is a finding. The checker and approvals come in step 9.
+  - **Forecaster (plain code, no model; `agents/cafe_agents/forecaster.py`):** asks MCP `sales_for_event` for the
+    analyst's (up to 3) most similar past events. Cups per drink = their median. No scaling by attendance: cups are
+    limited by how fast staff make drinks, and demo cups do not depend on attendance. Peak hour = median of each
+    event's busiest hour. Staff = ceil(peak / 30), at least 2. Prep = cups + 15%. All three numbers are demo
+    assumptions. Baseline: "same event last time" only when a past event (among the 20 most similar) has the same
+    city and the same cleaned name (the manager's cleaner), most recent wins; otherwise a baseline clearly labelled
+    "nearest past event". Multi-day events are flagged, not multiplied.
+  - **Drafter (`drafter.py`):** code builds `DraftInput`, a whitelist: lead name, event type, city, venue, date, and
+    per drink only its proposed price. Price reasons, flags, today's prices, cups, floors and costs have no field,
+    so they cannot reach the text (D-008: this agent reads web text and its output will leave the business, so it
+    holds no private data). A template writes the whole letter. Haiku 5.5 writes one "why we fit" paragraph from the
+    event type, city and month only (never the lead's free text); code drops it if it has a digit, a link, a domain,
+    an `@`, or is not 20-300 characters, and uses a template paragraph instead. Code lists every number in the text
+    and the field it came from (`numbers_used`) and stores the input finding ids, so the step 9 checker can
+    recompute each one. $0.05 share of the mission budget.
+  - **Kind:** `application` only. Quote mode and a "fake inbox" of made-up inquiries wait for Kai: a real inquiry
+    inbox is customer email, which agents never read.
+- **Why:** every number in the draft is checkable by construction; private numbers cannot leak because they are
+  never given to the drafter; the forecast is the same for the same data and costs $0; Kai can explain each step.
+- **Alternatives:** the model writes the whole letter and code checks its numbers afterwards (more natural, but
+  numbers like dates are hard to map and the model sees more web text); template only ($0, but stiff, and one less
+  real agent); Sonnet as in the old MODELS.md (20x the price for one paragraph); scaling the forecast by attendance
+  (multiplies noise by up to 20x on demo data).
+- **Consequences:** drafts read a little stiff; the forecast on demo data is noise and must not be called accurate.
+  First real run (Charlottesville, $0.164 for the whole mission; the drafter's call cost under $0.0001): forecast
+  from 3 past events, no same-name event, so the nearest-past-event baseline; the draft had 8 numbers, all from
+  listed fields. The model's paragraph was dropped by the plain-words check that time (most likely quote marks
+  around it, now taken off) and the template paragraph was used; three drafter-only calls afterwards all kept it.
+- **Review fixes (same night):**
+  - The lead's name, venue and city (web text) went into the letter with only control characters removed. They
+    now pass the same kind of gate as the paragraph (no link, domain, `@`, control or direction-changing
+    characters, nothing outside plain words); a slot that fails is left out ("your event", no venue, no city).
+  - Number words and offers ("half", "ten percent", "free", "guaranteed"), `$` and `%` are now dropped from the
+    paragraph, so no figure or promise slips into a letter as words.
+  - A city with no letters used to fall back to a default city; now the letter leaves the city out.
+  - A draft with no prices or no forecast is marked `missing` and its finding says "Incomplete".
+  - A lead name that cleans to nothing ("The 2027 Annual") can no longer match a past event.
+  - Tests for the failure paths (forecaster error, pricer error) were added.
+- **To confirm with Kai:** staff count kept out of the text (proposed); style (template + one paragraph); Haiku;
+  quote mode deferred; 30 drinks per staff-hour, at least 2 staff; +15% prep; for step 9, no automated send for
+  applications (Kai pastes the approved text into the organiser's form).
