@@ -23,7 +23,7 @@ Hours: Kai has not logged any yet.
 | 10 | Phase 2: eval set and results table | done: live model results on one task set (Haiku, Opus for comparison), other rows are pipeline checks or "not run" (D-039 to confirm with Kai) | 2026-12-17 | 2026-12-17 | `880cc23`, `cd63422` | not logged |
 | 11 | Replay and map | done (D-040 to confirm with Kai); commits landed in the order tests, docs, app code | 2026-12-17 | 2026-12-17 | `ccc6cdb`, `c1dd549`, `50b948f` | not logged |
 | 12 | Cafe view | done (D-041 to confirm with Kai); room kept in code, no Blender | 2026-12-17 | 2026-12-17 | `e8313e4`, `05714d9`, `512e635` | not logged |
-| 13 | Phase 3: demo | not started | - | - | - | - |
+| 13 | Phase 3: demo and write-up | in progress: built, not ticked; waits on Kai's cold read and video (D-042 to confirm with Kai) | 2026-12-17 | 2026-12-17 | `3e2a8f1`, `24b6e11`, `97a9c1b` | not logged |
 
 Status words: **done** = "done when" check passed and step ticked in `PLAN.md`; **in progress** = code exists but the
 check has not passed, so the step is not ticked; **not started** = no code.
@@ -1005,3 +1005,87 @@ the busiest moment against a budget of 150."
 **Pending.** D-041 needs Kai's confirmation: the toggle, the room in code, handoff names in the replay data, the
 reduced scope and the three readings. Later: a real skeleton and animation, a public-domain outline, and a real
 recorded mission for testing. Step 13 (static demo) can reuse the timeline.
+
+## Step 13. Demo mode and write-up (2026-12-17 night, commits `3e2a8f1` app, `24b6e11` tests, `97a9c1b` docs; built, not ticked)
+
+**Goal.** Give a stranger something to watch without a database, a model key or the dev-only `/ops` pages, and write a
+README that only claims what is built and measured.
+**Done when** (`docs/BUILD_STEPS.md`): a stranger can follow the README and see the demo. Only a person can pass that
+check, by reading the README cold. So step 13 is **not ticked** and `PLAN.md` was not changed.
+
+**Design-critic first.** Points it raised, all taken:
+- Step 13 cannot be ticked tonight: it needs a cold read and Kai's video.
+- `is_demo` (on the mission) and `DEMO_MODE` (the environment) are separate switches, so an export needs more guards.
+- `ReplayView` could not be reused as it was, so the player is split out.
+- A server-only module blocks importing `replayFor` from a public page.
+- The old `DEMO.md` promised things that are not built.
+- Never capture `/ops` in a recording.
+- A mission in `waiting_approval` shows "not finished", which reads wrong on a public page.
+- The README had not been touched since step 1.
+Then D-042, then web-architect (contracts in `demo.ts` with a type-checked key allow-list, a fifth guard "mission
+ended", a `.ts` bundle instead of `.json`, and a demo status note).
+
+**What was built.**
+- A recorded mission. The main assistant checked the queue was empty and `DEMO_MODE` was on, created "Demo: spring
+  events in Virginia" and ran the fake worker: $0, 173 events, ended in `waiting_approval`. The worker was stopped by
+  its process id.
+- `web/lib/demo/demo.ts`: the contracts and the allow-list of `ReplayBundle` keys.
+- `web/lib/demo/demoBundle.ts`: the recorded mission as a typed `.ts` file. A JSON import would widen every value to
+  `string` and hide an extra key. As `.ts`, the type checker rejects any key outside `ReplayBundle`.
+- `web/lib/server/ops/exportDemo.ts` and `scripts/export-demo.ts`: read the bundle from the local dev API and rebuild
+  it field by field from the allow-list (never by spreading the response). The script refuses unless all five hold:
+  `isDemo` is true, the title has the `Demo:` prefix, the mission cost is 0, `DEMO_MODE` is not `false`, and the mission
+  has ended (`done` or `waiting_approval`). Result: 173 events, 7 pins, 54 KB.
+- The `/demo` page. The shared `ReplayPlayer` was split out of `ReplayView` and takes the bundle as a prop. The page
+  has the Cafe view / Ops view toggle and a "made-up demo data" banner. It makes no `/api` call and has no link to
+  `/ops`. A mission waiting for approval shows "ends waiting for the owner's approval; nobody approved it". The `/ops`
+  replay keeps its own rule and is unchanged.
+- `README.md` rewritten and `docs/DEMO.md` rewritten as a shot list matching what is built. `docs/WEB.md` and the stack
+  line in `PLAN.md` updated to match.
+
+**Decisions.** D-042, marked "to confirm with Kai". It amends D-013 (separate public project) to "same app, `/demo`, no
+environment variables needed". Rejected:
+- A hand-written sample bundle: not a real recording.
+- A separate static project: a second app to keep in step.
+- Making `/cafe` the demo: mixes the showcase room with the replay.
+
+**Problems hit and how they were fixed.**
+- web-qa found one bug: a hydration mismatch (server and browser HTML differ) in the map pin `<title>` on `/demo` in dev.
+  Fix by web-ui: a single string child. Specs then 53 of 53.
+- Reviewer: no must-fix. The README's description of the business was made more generic, and a limit note was added to
+  D-042 (see Honest limits).
+- Privacy-check: CLEAN. It read the whole bundle.
+
+**Measured.** Demo data only.
+- Unit tests: 191 of 191 pass, 19 of them new.
+- Functional end-to-end: 162 pass, 3 skipped (they only run against a production build).
+- Fake-worker spec: 3 of 3, run with a worker.
+- Production build with an unreachable `DATABASE_URL`: `/demo` returns 200 and plays 173 of 173 events with no `/api`
+  requests. `/ops` and the APIs return 404.
+- Export script, run end to end on bad input: it refuses and writes nothing.
+- Existing specs after the player split: 43 of 43 (53 of 53 after the fix).
+- Model API spend for step 13: $0. Total since 2026-12-17: about $1.72 of the $10 cap.
+
+**Honest limits.**
+- Step 13 is not ticked. It needs a person to read the README cold, and Kai's video.
+- No capture was recorded. Only a shot list exists.
+- The export success path was run once live but has no automated test. Only the refusals are tested.
+- The guards and the key allow-list check the mission and the keys, not the words inside `summary` or `title`. The only
+  check on those words is the committed test against the business-name pattern.
+- One demo event summary has an empty "look for:" value.
+- `/demo` has two `h1` headings.
+- `main()` in the export script has no `catch`.
+- `is_demo` and `DEMO_MODE` are still separate switches. The gap closes at step 2b, when real data connects.
+- The dollar cost per mission is not shown, and the real home region is still on the public map. Both wait on Kai.
+- Nothing is pushed or deployed.
+
+**Explain it in 30 seconds.** "The demo is one real recording of the agents working, made with the fake model so it
+cost nothing. A script copies that recording into a typed file in the app, and a public `/demo` page replays it with
+the same player as the ops page. It needs no database and no key. The script refuses to export unless the mission is
+marked demo, titled 'Demo:', cost zero, finished, and demo mode is on. The type checker rejects any extra field. I did
+not tick the step, because the check is a stranger reading the README, and I have not had that done yet."
+
+**Pending.** D-042 needs Kai's confirmation. Waiting on Kai: the cold read of the README, the video, whether the demo
+mission is approved and re-exported or shown waiting, whether to show a dollar cost, and whether to keep the real
+home region on the public map. Later: an automated test for the export success path, and closing the `is_demo` and
+`DEMO_MODE` gap at step 2b.

@@ -2,6 +2,20 @@
 
 Newest first.
 
+## 2026-12-17 (night): step 13, demo mode and write-up (not ticked)
+
+- Step 13 is built but NOT ticked in the plan. It waits on two things only people can do: someone reading the README cold, and Kai recording the video.
+- New public `/demo` page. It plays one recorded demo mission in the cafe view and the ops view. The model was a scripted $0 one and the data is made up. The page needs no database, no key and no API call.
+- The demo comes from a guarded export. It rebuilds each field one by one from an allow-list, so nothing else can pass through. It refuses unless the mission is a demo, its name starts with "Demo:", its cost is 0, it has ended, and demo mode is on.
+- The replay player is now shared by `/demo` and the private replay page, so both behave the same.
+- README rewritten so that it holds only claims that were measured. The video shot list is rewritten too; nothing has been recorded.
+- Tests: 191 web unit pass; functional end-to-end 162 pass and 3 skipped. The 3 skipped only make sense in a
+  production build and were run separately against one.
+- Production build checked with no reachable database: `/demo` works and `/ops` answers 404.
+- Model spend: $0.
+- Recorded as D-042, still to confirm with Kai. Updated the README and `docs/DEMO.md`.
+- Commits: 3e2a8f1 (app), 24b6e11 (tests), 97a9c1b (README, DEMO.md, D-042). Not pushed.
+
 ## 2026-12-17 (night): step 12, the cafe view
 
 - Step 12 is done. The mission replay page has a Cafe view / Ops view toggle. Ops view is the step 11 page, unchanged.
