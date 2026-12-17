@@ -16,7 +16,8 @@ Hours: Kai has not logged any yet.
 | 3 | One scout, raw tool calling | done, with the check changed (D-032) | 2026-12-17 | 2026-12-17 | `88f91f4`, `e865044` | not logged |
 | 4 | Ops page | done | 2026-12-17 | 2026-12-17 | `745a554`, `ef64c54`, `5c271e7` (web scaffold earlier: `a3a0d00`) | not logged |
 | 5 | Analyst + LangGraph | done (D-034 to confirm with Kai) | 2026-12-17 | 2026-12-17 | `4f62e39`, `3d41109`, `adb191e` | not logged |
-| 6-10 | Phase 2: real multi-agent | not started | - | - | - | - |
+| 6 | Manager + parallel scouts | done (D-035 to confirm with Kai) | 2026-12-17 | 2026-12-17 | `e7317ba`, `956cf1a`, `7f0f7ab` | not logged |
+| 7-10 | Phase 2: real multi-agent | not started | - | - | - | - |
 | 11-13 | Phase 3: replay, cafe view, demo | not started (cafe view planned, see 2026-12-16 entry) | - | - | - | - |
 
 Status words: **done** = "done when" check passed and step ticked in `PLAN.md`; **in progress** = code exists but the
@@ -409,3 +410,82 @@ that one odd model reply could stop the run; both are fixed."
 
 **Pending.** D-034 was decided while Kai slept and needs his confirmation. The Google Doc snapshot was skipped on
 purpose and is still to do at the phase 1 milestone.
+
+---
+
+## Step 6. The manager and parallel scouts (2026-12-17 night, commits `e7317ba` code, `956cf1a` ops page, `7f0f7ab` docs)
+
+**Goal.** A manager that splits one mission between three scouts, runs them at the same time under one shared
+money limit, and merges their leads so the same event does not show twice.
+**Done when** (`docs/BUILD_STEPS.md`): a mission shows several scouts working at once and merged, de-duplicated leads.
+
+**What was built.**
+- `agents/cafe_agents/manager.py`: the manager is plain code, with no model.
+  - `plan_scouts` (manager.py:50) looks for region keywords as whole words. The rest of the request (the dates) goes
+    to every scout. No region named gives one scout per region. One region named gives 3 scouts in that region, each
+    with a different kind of event (markets, university, festivals). At most 3 scouts.
+  - `same_event` (manager.py:81) and `merge` (manager.py:98) decide when two leads are one event (rule below).
+- `agents/cafe_agents/graph.py`: the graph is now `manager -> scout x3 (LangGraph Send) -> merge -> analyst`.
+  - `send_scouts` (graph.py:59) returns one `Send("scout", ...)` per assignment, so LangGraph runs them in one step on
+    threads. `run_scout.py` invokes the graph with `max_concurrency=3`.
+  - `found` and `scouts_failed` use `operator.add` as a reducer (graph.py:33). Without it, LangGraph refuses the
+    second parallel write.
+  - `merge_node` (graph.py:72) sorts leads by scout and order, so every run merges the same way.
+- `agents/cafe_agents/llm.py`: `MissionBudget` (llm.py:103) holds $1.00 per mission and each scout gets $0.25.
+  Before a call an agent reserves the worst case under a `threading.Lock`; after the call it pays the real cost.
+  `create_with_retry` (llm.py:166) retries only an HTTP 429 (rate limit, not billed), after 2 s then 5 s.
+- Each scout now uses Haiku with 6 searches (was 12) and aims for 3 leads (was 5), and refuses leads outside its region.
+- Web (`956cf1a`): `web/components/ScoutStrip.tsx` shows one card per scout and a line such as "3 scouts working".
+  The server hides duplicate leads (`web/lib/server/ops/queries.ts`, `rows.ts`).
+- Tests: 17 new Python tests (split, merge, shared budget under 3 threads, 429 retry, parallel graph), 11 new web
+  unit tests, 7 new Playwright tests. The $0 fake run covers both kinds of split.
+
+**How it works, in plain words.** The manager reads the request. If it names three regions, each scout gets one. If it
+names one region, three scouts search it, each for a different kind of event. LangGraph starts them together. When all
+are done, the manager compares the leads: same city, same date, same venue if both give one, and a name that is the
+same after cleaning or at least 85% alike. Matching leads are not deleted. The merge is logged as one handoff event
+that lists each duplicate, which lead it matched and the rule. The web page hides the duplicates. All three scouts draw
+from one $1.00 pot, and each reserves its next call's worst case first, so they cannot overspend together.
+
+**Decisions.** D-035, marked "to confirm with Kai". Rejected:
+- A model splits the mission: it costs money and can invent regions. Code is free, the same every time, and testable.
+- A thread pool inside one node: simpler, but hides the parallel scouts from the graph.
+- Scouts one after another: fails the done-when check.
+- A Postgres advisory lock for the budget: the scouts share one database connection, which is one session, so the
+  lock would not keep them apart. A Python lock does.
+- Deleting duplicates: instead every lead stays in `findings` and the merge is one logged event, so a wrong merge can
+  be seen and undone.
+- The per-agent $0.50 limits of D-034: a 3-scout mission could spend $2.00 while each scout read the same "money left".
+
+**Problems hit and how they were fixed.**
+- Before coding, the design-critic caught three things. "March" would have become a region (fixed by sending the
+  non-region words to every scout). One shared fake client would have broken the parallel tests (each scout now gets
+  its own client). `Send` needs a reducer on the shared field (added).
+- The reviewer then found three more:
+  - The first merge rule ignored city and venue, so two generic "Farmers Market" leads in different towns could merge
+    and vanish. Now city must match, and venue when both give one.
+  - A failed model call kept its money held for the rest of the mission. Agents now call `release()` when they finish.
+  - Scout status was wrong: a scout that found nothing was marked failed, and one that crashed after a lead was marked
+    done. Now it is failed only if its run ended on an error.
+
+**Measured.** Two real missions started from `/ops`.
+- Three regions named: 3 scouts started in the same second and finished 23 to 29 seconds later. 11 leads, 0
+  duplicates (the regions do not overlap), all 11 scored, $0.114.
+- One region (Charlottesville) only: 12 leads found, 2 merged, 10 kept and scored, $0.102. The two merges were a
+  farmers market listed twice with different notes in brackets, and an arts festival found by two scouts.
+- Re-running the final merge rule on both missions' stored leads gave the same merges as the live runs.
+- Tests: 80 pytest, 54 web unit, 50 end-to-end (from the task notes; not re-run for this entry).
+- Spend tonight: about $1.02 of the $10 limit.
+- Not measured: whether the 85% cutoff is right (a first guess; the evals at step 10 should check it), and how many
+  real duplicates it misses. Two real missions is a thin sample.
+
+**Explain it in 30 seconds.** "A manager written as plain code splits a mission: three regions give three scouts, one
+region gives three scouts looking for different kinds of event. LangGraph starts them in parallel and I saw them start
+in the same second. They share one $1.00 budget behind a lock, and each reserves the worst case of its next call
+first, so they cannot overspend together. When they finish, I merge duplicates by city, date, venue and name, but I
+never delete anything: the merge is one logged event. Design review caught that 'March' would become a region, and code
+review caught that generic names like 'Farmers Market' could merge across towns; both are fixed."
+
+**Pending.** D-035 was decided while Kai slept and needs his confirmation. The 3-scout maximum and the 85% cutoff are
+first guesses. A `run_scout` command-line run started during a mission is not seen by the mission budget (the Console
+limit is the backstop). The Google Doc snapshot was skipped on purpose (the account email contains the business name).
