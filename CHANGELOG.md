@@ -12,8 +12,6 @@ Newest first.
 - Tests: 137 Python, 100 web unit, 109 end-to-end.
 - Measured: one real run, cut off from outside, $0.239. Overall spend is about $1.58 of the $10 limit.
 - Recorded as D-038, still to confirm with Kai. Updated the plan, build steps, decisions, architecture, models, evals and web docs.
-Newest first.
-
 ## 2026-12-17 (night): step 8, the forecaster and the drafter
 
 - Step 8 is done. Built: a forecaster that is plain code (no model), and a drafter that fills a template and asks the model for one short paragraph.
