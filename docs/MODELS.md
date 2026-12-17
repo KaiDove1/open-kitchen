@@ -20,8 +20,7 @@ Status words used below:
    question 6). The Console cap is the real limit and only Kai can set it. Code still adds per-task caps (max
    tokens, max tool calls, max web searches per agent run). The public demo never holds an API key: it replays
    recorded missions only.
-3. **Git permission rules (proposed, not applied).** See tool finding 3. A settings change: `design-critic` first,
-   then Kai decides.
+3. ~~Git permission rules~~ Done 2026-12-17: Kai approved; applied in `.claude/settings.json` (tool finding 3).
 
 ## Budget and hosting (Kai, 2026-12-17)
 
@@ -67,7 +66,8 @@ rule (see "Tool findings").
    web-qa and web-architect all have Bash with "never commit" in their instructions only, and version-keeper's
    "never push" is also a prompt rule. Permission rules in `.claude/settings.json` apply to the whole session (main
    assistant and every subagent alike), so they cannot allow commits for version-keeper only, and a plain `deny` on
-   `git push` would also block the main assistant's approved push. Proposed (not applied; Kai decides):
+   `git push` would also block the main assistant's approved push. Applied 2026-12-17 after Kai's yes (same rules
+   for the PowerShell tool, plus `--force-with-lease` and `commit -n`):
    - `permissions.ask`: `Bash(git push:*)`, so every push stops for Kai's yes in the permission prompt. This turns
      "Kai approves every push" from a prompt rule into an enforced one.
    - `permissions.deny`: `Bash(git push --force:*)`, `Bash(git push -f:*)`, `Bash(git rebase:*)`,

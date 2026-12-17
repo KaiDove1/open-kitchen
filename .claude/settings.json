@@ -1,5 +1,27 @@
 {
   "attribution": { "commit": "", "pr": "", "sessionUrl": false },
+  "permissions": {
+    "ask": ["Bash(git push:*)"],
+    "deny": [
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Bash(git push --force-with-lease:*)",
+      "Bash(git rebase:*)",
+      "Bash(git reset --hard:*)",
+      "Bash(git filter-branch:*)",
+      "Bash(git commit --no-verify:*)",
+      "Bash(git commit -n:*)",
+      "Bash(vercel:*)",
+      "PowerShell(git push --force:*)",
+      "PowerShell(git push -f:*)",
+      "PowerShell(git push --force-with-lease:*)",
+      "PowerShell(git rebase:*)",
+      "PowerShell(git reset --hard:*)",
+      "PowerShell(git filter-branch:*)",
+      "PowerShell(git commit --no-verify:*)",
+      "PowerShell(vercel:*)"
+    ]
+  },
   "hooks": {
     "PreToolUse": [
       {
