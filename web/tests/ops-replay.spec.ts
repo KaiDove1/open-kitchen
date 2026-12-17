@@ -232,7 +232,9 @@ test("the API bundle: real SQL, no payloads, pin fields, ids", async ({ request 
   expect(b.mission.costUsd).toBeCloseTo(0.01234, 5);
   expect(Object.keys(b.mission).sort()).toEqual(["costUsd", "createdAt", "finishedAt", "id", "isDemo", "startedAt", "status", "title"]);
   expect(b.events.map((e) => e.id)).toEqual(rp.eventIds);
-  for (const e of b.events) expect(Object.keys(e).sort()).toEqual(["agent", "createdAt", "id", "summary", "taskId", "type"]);
+  // step 12 (D-041): handoffFrom / handoffTo are always present; only the merge handoff (event 8) has names
+  for (const e of b.events) expect(Object.keys(e).sort()).toEqual(["agent", "createdAt", "handoffFrom", "handoffTo", "id", "summary", "taskId", "type"]);
+  b.events.forEach((e, i) => expect([e.handoffFrom, e.handoffTo], `event ${i}`).toEqual(i === 7 ? ["scout", "manager"] : [null, null]));
   // stored times, as stored: event 3 is BEFORE event 2 (the server does not apply the running maximum)
   expect(Date.parse(b.events[2].createdAt)).toBeLessThan(Date.parse(b.events[1].createdAt));
 

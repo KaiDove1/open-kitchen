@@ -68,7 +68,47 @@ test("toReplayEvent: no payload, cost or model keys; taskId kept; id is a string
   assert.equal(typeof e.id, "string");
   assert.equal(e.taskId, "t1");
   assert.equal(e.createdAt, "2026-01-01T00:00:00.000Z");
-  assert.deepEqual(Object.keys(e).sort(), ["agent", "createdAt", "id", "summary", "taskId", "type"]);
+  assert.deepEqual(Object.keys(e).sort(), ["agent", "createdAt", "handoffFrom", "handoffTo", "id", "summary", "taskId", "type"]);
   assert.equal(toReplayEvent({ id: "1", agent: "a", type: "error", summary: "s", created_at: new Date(0), task_id: null }).taskId, null);
   assert.equal(toReplayEvent({ id: "1", agent: "a", type: "error", summary: "s", created_at: new Date(0) }).taskId, null);
+});
+
+// Step 12 (D-041): handoffFrom / handoffTo are the only two payload values that reach the browser.
+const handoffRow = (o: Record<string, unknown>) => ({ id: "1", agent: "manager", type: "handoff", summary: "s", created_at: new Date(0), task_id: null, ...o });
+
+test("toReplayEvent: handoff names that are known agents pass", () => {
+  const e = toReplayEvent(handoffRow({ handoff_from: "scout", handoff_to: "manager" }));
+  assert.equal(e.handoffFrom, "scout");
+  assert.equal(e.handoffTo, "manager");
+  const f = toReplayEvent(handoffRow({ handoff_from: "manager", handoff_to: "analyst" }));
+  assert.deepEqual([f.handoffFrom, f.handoffTo], ["manager", "analyst"]);
+});
+
+test("toReplayEvent: unknown or non-string handoff names become null", () => {
+  for (const bad of ["chef", "owner", "", null, undefined, 5, {}, "Scout", " scout", ["scout"], "toString"]) {
+    const e = toReplayEvent(handoffRow({ handoff_from: bad, handoff_to: bad }));
+    assert.equal(e.handoffFrom, null, `from ${JSON.stringify(bad)}`);
+    assert.equal(e.handoffTo, null, `to ${JSON.stringify(bad)}`);
+  }
+});
+
+test("toReplayEvent: a non-handoff row has both keys, both null", () => {
+  const e = toReplayEvent({ id: "1", agent: "scout", type: "tool_call", summary: "s", created_at: new Date(0), task_id: null });
+  assert.ok("handoffFrom" in e && "handoffTo" in e);
+  assert.equal(e.handoffFrom, null);
+  assert.equal(e.handoffTo, null);
+});
+
+test("toReplayEvent: one valid end and one invalid end", () => {
+  const e = toReplayEvent(handoffRow({ handoff_from: "scout", handoff_to: "chef" }));
+  assert.equal(e.handoffFrom, "scout");
+  assert.equal(e.handoffTo, null);
+  const g = toReplayEvent(handoffRow({ handoff_from: "owner", handoff_to: "analyst" }));
+  assert.equal(g.handoffFrom, null);
+  assert.equal(g.handoffTo, "analyst");
+});
+
+test("toReplayEvent: the payload itself never travels, even for a handoff", () => {
+  const e = toReplayEvent(handoffRow({ handoff_from: "scout", handoff_to: "manager", payload: { found: 5, secret: "x" } }));
+  assert.deepEqual(Object.keys(e).sort(), ["agent", "createdAt", "handoffFrom", "handoffTo", "id", "summary", "taskId", "type"]);
 });

@@ -712,3 +712,74 @@ export async function replayCosts(missionId: string): Promise<{ mission: number;
   const o = await db().query(`SELECT COALESCE(SUM(cost_usd), 0) AS s FROM events WHERE model IS NOT NULL`);
   return { mission: Number(m.rows[0].s), overall: Number(o.rows[0].s) };
 }
+
+// ---- Step 12: cafe view of a replay (D-041) -----------------------------------------------------------------------
+export const CF_TITLE = "Test: cafe replay";
+export const CF_SECRET = "Test: secret cafe payload";
+export const CF_LEAD = "Test Cafe Lead";
+export const CF_COST = 0.00321;
+// Seconds after t0 per event, in id order. Gaps stay under 10 s so replay time equals mission time.
+export const CF_EVENT_SECONDS = [0, 1, 2, 3, 6, 7.5, 8, 9, 10, 10.5, 11, 11.5, 12, 12.5, 13, 14] as const;
+export type CfSeed = { id: string; eventIds: string[]; leadId: string };
+
+// Idempotent (found by title): a finished is_demo mission with one scout task (started, tool call with a model, finding,
+// finished), a handoff with an unknown name (chef -> owner), the merge handoff scout -> manager, manager -> analyst,
+// an analyst task, five more agents starting (menu goes outside), one lead pin (Richmond) and the mission end.
+export async function seedCafeReplay(): Promise<CfSeed> {
+  const found = await db().query(`SELECT id, created_at FROM missions WHERE title = $1 AND is_demo AND status = 'done' ORDER BY created_at DESC LIMIT 1`, [CF_TITLE]);
+  let id: string;
+  let t0: number;
+  if (found.rows[0]) {
+    id = found.rows[0].id;
+    t0 = new Date(found.rows[0].created_at).getTime();
+  } else {
+    t0 = Date.now() - 3_000_000;
+    id = (await db().query(
+      `INSERT INTO missions (title, prompt, status, is_demo, created_at, started_at, finished_at)
+       VALUES ($1, 'Test: cafe replay prompt', 'done', true, $2, $2, $3) RETURNING id`,
+      [CF_TITLE, new Date(t0), new Date(t0 + 14_000)],
+    )).rows[0].id;
+  }
+  const at = (s: number) => new Date(t0 + s * 1000);
+  if ((await db().query(`SELECT 1 FROM events WHERE mission_id = $1 LIMIT 1`, [id])).rowCount === 0) {
+    const task = async (agent: string, kind: string, input: unknown, from: number, to: number): Promise<string> =>
+      (await db().query(
+        `INSERT INTO tasks (mission_id, agent, kind, input, status, created_at, started_at, finished_at)
+         VALUES ($1, $2, $3, $4, 'done', $5, $5, $6) RETURNING id`,
+        [id, agent, kind, JSON.stringify(input), at(from), at(to)],
+      )).rows[0].id;
+    const scout = await task("scout", "scout_region", { region: "richmond" }, 1, 6);
+    const analyst = await task("analyst", "score_event", {}, 9, 11);
+    const lead = (await db().query(
+      `INSERT INTO findings (mission_id, task_id, agent, kind, title, data, sources, score, created_at)
+       VALUES ($1, $2, 'scout', 'event_lead', $3, $4, '[]', 0.8, $5) RETURNING id`,
+      [id, scout, CF_LEAD, JSON.stringify({ city: "Richmond", region: "richmond", secret: CF_SECRET }), at(3)],
+    )).rows[0].id as string;
+    const S = CF_EVENT_SECONDS;
+    const ev = async (task_id: string | null, agent: string, type: string, summary: string, payload: unknown, secs: number, model: string | null = null, cost = 0) =>
+      db().query(
+        `INSERT INTO events (mission_id, task_id, agent, type, summary, payload, model, cost_usd, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [id, task_id, agent, type, summary, JSON.stringify(payload), model, cost, at(secs)],
+      );
+    await ev(null, "manager", "mission_started", "Test cafe: mission started", {}, S[0]);
+    await ev(scout, "scout", "task_started", "Test cafe: scout leaves for Richmond", {}, S[1]);
+    await ev(scout, "scout", "tool_call", "Test cafe: scout searches", { q: CF_SECRET }, S[2], "test-model", CF_COST);
+    await ev(scout, "scout", "finding", "Test cafe: scout found a lead", { finding_id: lead }, S[3]);
+    await ev(scout, "scout", "task_finished", "Test cafe: scout is back", {}, S[4]);
+    await ev(null, "manager", "handoff", "Test cafe: unknown names", { from: "chef", to: "owner", secret: CF_SECRET }, S[5]);
+    await ev(null, "manager", "handoff", "Test cafe: scouts hand leads to the manager", { from: "scout", to: "manager", found: 1, duplicates: [] }, S[6]);
+    await ev(null, "manager", "handoff", "Test cafe: manager hands leads to the analyst", { from: "manager", to: "analyst" }, S[7]);
+    await ev(analyst, "analyst", "task_started", "Test cafe: analyst scores the lead", {}, S[8]);
+    // Five more characters start work, so one moment has many characters busy (the draw-call test measures there).
+    await ev(null, "menu", "task_started", "Test cafe: menu agent leaves to read menus", {}, S[9]);
+    await ev(null, "pricer", "task_started", "Test cafe: pricer starts", {}, S[10]);
+    await ev(null, "forecaster", "task_started", "Test cafe: forecaster starts", {}, S[11]);
+    await ev(null, "drafter", "task_started", "Test cafe: drafter starts", {}, S[12]);
+    await ev(null, "checker", "task_started", "Test cafe: checker starts", {}, S[13]);
+    await ev(analyst, "analyst", "task_finished", "Test cafe: analyst is done", {}, S[14]);
+    await ev(null, "manager", "mission_finished", "Test cafe: mission finished", {}, S[15]);
+  }
+  const eventIds = (await db().query(`SELECT id FROM events WHERE mission_id = $1 ORDER BY id`, [id])).rows.map((r) => String(r.id));
+  const leadId = (await db().query(`SELECT id FROM findings WHERE mission_id = $1 AND title = $2`, [id, CF_LEAD])).rows[0].id as string;
+  return { id, eventIds, leadId };
+}
