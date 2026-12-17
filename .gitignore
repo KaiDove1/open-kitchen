@@ -37,6 +37,19 @@ docs/private/
 *.dump
 *.parquet
 
+# blender: large or derived files (only the compressed .glb in web/public/cafe/ is committed)
+*.blend
+*.blend1
+blender/packs/
+blender/out/
+
 # local Claude Code settings and parallel-session worktrees
 .claude/settings.local.json
 .claude/worktrees/
+# live build-crew activity log (written by .claude/hooks/crew-log.mjs)
+.claude/crew-activity.jsonl
+
+# Playwright output (generated on every test run)
+web/test-results/
+web/playwright-report/
+web/blob-report/

@@ -1,0 +1,27 @@
+{
+  "attribution": { "commit": "", "pr": "", "sessionUrl": false },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Agent|Task",
+        "hooks": [
+          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/crew-log.mjs\"", "async": true, "timeout": 10 }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/crew-log.mjs\"", "async": true, "timeout": 10 }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/crew-log.mjs\"", "async": true, "timeout": 10 }
+        ]
+      }
+    ]
+  }
+}

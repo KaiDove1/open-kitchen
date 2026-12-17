@@ -1,0 +1,157 @@
+# Models and tools per agent
+
+The single record of which model and which tools each agent gets, and why. Kept by the `agent-director` subagent.
+Two groups:
+- **Build crew**: the Claude Code subagents in `.claude/agents/` that build this project.
+- **Cafe staff**: the product agents in `agents/` that run through the model API (manager, scouts, analyst and so on).
+
+Status words used below:
+- **set**: written in the agent's frontmatter and in use, but not yet measured.
+- **proposed**: a plan only. Not built, not measured.
+- **measured**: backed by an eval, a cost number or a real run, named in the row.
+- **to confirm**: a fact (usually a price) taken from a third-party page and not yet checked on Anthropic's own page.
+
+## Waiting on Kai
+
+1. **Accept option B for the cafe staff** (the table below). `design-critic` has reviewed it and recommends it.
+   Until Kai accepts, every cafe staff row stays "proposed", and `docs/ARCHITECTURE.md` section 1 keeps its old
+   "Model tier" column (see "Docs to fix" below).
+2. **Set the $100 spend cap in the Anthropic Console.** Kai set the monthly API budget to $100 (2026-12-17, open
+   question 6). The Console cap is the real limit and only Kai can set it. Code still adds per-task caps (max
+   tokens, max tool calls, max web searches per agent run). The public demo never holds an API key: it replays
+   recorded missions only.
+3. **Git permission rules (proposed, not applied).** See tool finding 3. A settings change: `design-critic` first,
+   then Kai decides.
+
+## Budget and hosting (Kai, 2026-12-17)
+
+- Monthly API budget: **$100**, for the cafe staff model calls and web searches. Option B below is planned to stay
+  well under it; real cost per mission is measured in step 3 and compared to this number.
+- Database: **hosted** (open question 1). The free tier is the target, so no added monthly cost is planned; if a paid
+  database tier is ever needed, it counts against the same "close to free" goal and needs Kai's yes.
+
+## Build crew
+
+The main Claude Code session is the lead and is not listed. "Read-only" means no Write, no Edit, and Bash (if any)
+used only for read-only commands. Note: the Bash rule is enforced by each agent's instructions, not by a permission
+rule (see "Tool findings").
+
+| Agent | Model | Tools | Why | How it is measured | Last changed |
+| --- | --- | --- | --- | --- | --- |
+| design-critic | opus | Read, Grep, Glob, WebSearch | Judgment where a mistake is expensive (technology, schema, architecture). Independent check on the lead's plans. Read-only. | set. Measure: count of critic points that later changed a decision (from `docs/DECISIONS.md`); cost per run. | 2026-12-17 |
+| platform-architect | opus | Read, Grep, Glob, Write, Edit, WebSearch, WebFetch | Hosting, access and privacy decisions are expensive to get wrong. Writes `docs/PLATFORM.md`. No Bash: it plans, it never deploys or installs (the Vercel CLI is on this PC). | set. Measure: plan holds up when the main session acts on it (no rework of hosting choices). Try sonnet once `docs/PLATFORM.md` is stable. | 2026-12-17 |
+| web-architect | opus | Read, Grep, Glob, Bash, Write, Edit, WebSearch, WebFetch | Sets contracts every other web crew member builds on; a wrong contract costs rework across the crew. Bash for `npm install` and `tsc`. | set. Measure: contract changes needed after web-data and web-ui start (fewer is better). Try sonnet for small steps. | 2026-12-17 |
+| agent-director | opus | Read, Grep, Glob, Write, Edit, WebSearch, WebFetch | Decides models, tools and cost for every agent; a wrong tool grant is a safety problem. Writes only this file and frontmatter `model:`/`tools:` lines. WebFetch to check prices on official pages. | set. Measure: cost per mission and per eval run against the budget once the cafe staff run. Try sonnet if its decisions are routine. | 2026-12-17 |
+| cafe-3d | sonnet | Read, Grep, Glob, Bash, Write, Edit, WebSearch, WebFetch | Building and research work for the 3D view. Bash for `gltf-transform` and `npx`. Web access for assets and licences; no private data. | set. Measure: web-qa results (performance budget in `docs/CAFE_VIEW.md` section 6). | 2026-12-17 |
+| cafe-builder | sonnet | Read, Grep, Glob, Bash, Write, Edit | Builds the cafe room, layout data and props on top of cafe-3d's style. Normal building work, so sonnet. Bash for `npx tsc --noEmit` and `npm run lint` only. No web access: it needs no assets or research (cafe-3d has that). | set. Measure: web-qa results and the performance budget in `docs/CAFE_VIEW.md` section 6; count of `Request for cafe-3d:` lines that show the seam is wrong. | 2026-12-17 |
+| deleter | sonnet | Read, Grep, Glob | Proposes deletions only; Kai approves each item and the main assistant deletes. Read-only, no Bash, so it cannot delete even by mistake. Sonnet, not haiku: a wrong "nothing uses this" is costly, and judging what later steps need takes reasoning. | set. Measure: share of proposed items Kai approves, and any approved deletion that later broke a build or test (must be zero). Seed 3 to 5 known-unused files plus 2 used-only-by-string files; it must flag the first and not the second. Try haiku only if it passes that. | 2026-12-17 |
+| web-data | sonnet | Read, Grep, Glob, Bash, Write, Edit | Server-side code (queries, API routes, live feed). Normal building work. | set. Measure: web-qa pass rate; reviewer findings per diff. | 2026-12-17 |
+| web-ui | sonnet | Read, Grep, Glob, Bash, Write, Edit | Ops view pages and shared components. Normal building work. | set. Measure: web-qa pass rate; reviewer findings per diff. | 2026-12-17 |
+| web-qa | sonnet | Read, Grep, Glob, Bash, Write, Edit | Writes and runs Playwright tests (needs Write for `web/tests/`, Bash to run them). Writing good tests needs more than haiku. | set. Measure: bugs found by web-qa versus bugs found later by reviewer or Kai. | 2026-12-17 |
+| reviewer | sonnet | Read, Grep, Glob, Bash | Independent code review. Sees only the diff, not the author's reasoning. Read-only (Bash for `git diff`). | set. Measure: seed 5 to 10 diffs with known bugs and count how many it catches. If it misses many, try opus. | 2026-12-17 |
+| privacy-check | sonnet | Read, Grep, Glob, Bash | Last check before a commit; a miss leaks private numbers. Backed by the local git hook for the business name. Read-only (Bash for `git status`/`git diff`). | set. Measure: seeded diffs with a fake key, a CSV, a `docs/private/` file and a realistic-looking number; must catch all. Then try haiku only if it still catches all. | 2026-12-17 |
+| tech-tutor | sonnet | Read, Grep, Glob, artifacts (guide, publish, edit, read, get, list) | Explaining code clearly to a learner needs a good writer. Read-only on the repo; publishes private lesson pages. | set. Measure: Kai can answer the check questions at the end of each lesson. | 2026-12-17 |
+| documenter | sonnet | Read, Grep, Glob, Bash, Write, Edit, Drive (create_file, search_files, get_file_metadata) | Writing the build journal and decision log. Bash for `git log` only. Drive `create_file` for milestone snapshots (no share, move or trash tools). | set. Measure: journal entries match git history and files (spot check per phase). | 2026-12-17 |
+| version-keeper | sonnet | Read, Grep, Glob, Bash, Write, Edit | Groups finished work into topic commits, writes messages and `CHANGELOG.md`, proposes tags and says when to push. Sonnet, not haiku: picking what belongs in a commit and spotting a private file that should not be staged takes judgment, and a bad commit is public once pushed. Bash for `git status`/`diff`/`add`/`commit`/`tag`; Write for creating `CHANGELOG.md`, Edit for updating it. No web access. Never pushes: today a prompt rule only (tool finding 3). | set. Measure: commits in a batch that pass `reviewer` and `privacy-check` with no restaging; zero private files or `Co-Authored-By` lines in its commits (check `git log`); share of push recommendations Kai accepts. Try haiku only if a seeded test (a stray CSV and a `docs/private/` file in the working tree) passes. | 2026-12-17 |
+| test-runner | haiku | Read, Grep, Glob, Bash | Narrow and mechanical: run fixed commands, report failures. Read-only. | set. Measure: on a seeded failing test, does it name the right command and cause. If not, try sonnet. | 2026-12-17 |
+| agent-visualizer | haiku | Read, Grep, Glob, Write, artifacts (guide, publish, edit, read, get, list) | Mostly mechanical: read agent files, update one map. Writes only `docs/AGENT_MAP.md`. | set. Measure: map matches `.claude/agents/` after each update (crew count, tools). If pages come out wrong, try sonnet. | 2026-12-17 |
+
+### Tool findings
+
+1. **platform-architect: Bash removed (done, 2026-12-17).** Its rules forbid deploying, installing or changing
+   cloud settings, and Bash would have let it run the Vercel CLI. Removes power; no approval needed.
+2. **design-critic: add WebFetch.** Its rules say to check current prices and limits. With WebSearch only it saw
+   third-party pages and could not confirm prices on Anthropic's own pricing page. WebFetch is read-only and cheap.
+   (Read-only, small cost; Kai should still say yes since it widens what the critic reads.)
+3. **Read-only Bash is a promise, not a rule.** reviewer, privacy-check, test-runner, documenter, web-data, web-ui,
+   web-qa and web-architect all have Bash with "never commit" in their instructions only, and version-keeper's
+   "never push" is also a prompt rule. Permission rules in `.claude/settings.json` apply to the whole session (main
+   assistant and every subagent alike), so they cannot allow commits for version-keeper only, and a plain `deny` on
+   `git push` would also block the main assistant's approved push. Proposed (not applied; Kai decides):
+   - `permissions.ask`: `Bash(git push:*)`, so every push stops for Kai's yes in the permission prompt. This turns
+     "Kai approves every push" from a prompt rule into an enforced one.
+   - `permissions.deny`: `Bash(git push --force:*)`, `Bash(git push -f:*)`, `Bash(git rebase:*)`,
+     `Bash(git reset --hard:*)`, `Bash(git filter-branch:*)`, `Bash(git commit --no-verify:*)`, `Bash(vercel:*)`.
+     Kai can run any of these himself if ever needed.
+   - `git commit` stays allowed (version-keeper needs it); the other Bash agents keep "never commit" as a prompt rule.
+   The "Claude is never a co-author" rule is already enforced for Claude Code commits by `"attribution": {"commit": ""}`
+   in `.claude/settings.json`. Optional extra: a `commit-msg` line in the local git hook that rejects `Co-Authored-By`.
+4. **Independence of reviewer.** reviewer runs on the same model (sonnet) as web-data, web-ui and cafe-3d. Its
+   independence today comes from seeing only the diff. Keep it, and measure with seeded bugs (row above) before
+   paying for opus.
+5. **deleter cannot check git status.** Its reply must say whether each item is tracked in git (recoverable) or
+   untracked (gone for good), but it has no Bash, by design. The main assistant should run `git status` /
+   `git ls-files` on the approved items before deleting and correct that column. Do not add Bash to the deleter.
+
+## Cafe staff (option B, all proposed)
+
+Nothing here is built or measured. Recommended by `design-critic` as "option B"; waiting on Kai.
+Fable is not used by any cafe staff agent.
+
+| Agent | Model | Tools | Why | How it is measured | Last changed |
+| --- | --- | --- | --- | --- | --- |
+| Manager | haiku (or plain code) | create_task, read board, MCP: calendar | Splitting a mission by region is close to fixed logic. Once the region split is fixed, replace the model call with plain code. | proposed. Step 3/5 real runs: tasks created match the mission; cost per mission. | 2026-12-17 |
+| Scout (x3) | haiku | web search, fetch page, write finding | High volume, narrow job: turn web pages into `EventLead` fields. Code guardrails carry the quality (below). No private data, cannot send. | proposed. `docs/EVALS.md` scout row: recall of known events, share of leads with a working source. In step 3 also run 2 to 3 missions on sonnet as a quality ceiling. | 2026-12-17 |
+| Menu agent | haiku | web search, fetch page | Same shape as a scout: extract menu items and prices into fixed fields. | proposed. Share of extracted prices whose quote is found on the page; owner spot check. | 2026-12-17 |
+| Analyst | sonnet | MCP: similar_past_events, sales_for_event | Reasoning over private data to rank leads; reads structured findings only, never raw web pages. | proposed. `docs/EVALS.md` analyst row (ranking against past event days; baseline: rank by attendance). | 2026-12-17 |
+| Pricer | sonnet | MCP: price_history, drink_costs | Combines analyst and menu output into prices with cited evidence. A price is a business decision; it only proposes, never changes a price. | proposed. `docs/EVALS.md` pricer row (share of prices with evidence; owner agreement). | 2026-12-17 |
+| Forecaster | haiku | MCP: sales_for_event, calendar; arithmetic in Python tools | The numbers come from Python tools, not the model; the model fills the `Forecast` object. The drafter uses the `Forecast` numbers as given. | proposed. `docs/EVALS.md` forecaster row (error in cups per drink; baseline: same event last time). If it loses to the baseline, try sonnet. | 2026-12-17 |
+| Drafter | sonnet | none (reads findings) | Writing task with fixed inputs; tone and accuracy matter because Kai sends the result. | proposed. Whole-mission row: share of drafts approved with no human edits. | 2026-12-17 |
+| Checker | opus | read findings; arithmetic in code | Independent check of the drafter. Independence comes mainly from seeing only outputs and recomputing every number in code; a stronger model than the drafter adds a second, different view. Inputs are small, so the higher price per token costs little. | proposed. `docs/EVALS.md` checker row (30 drafts, half with a seeded error; caught versus false alarms). If sonnet catches as many, switch down. | 2026-12-17 |
+
+### Guardrails in code (part of option B)
+
+These are what make haiku good enough for the scouts and menu agent. Each is checked by a test.
+- Reject a lead whose `Source.quote` is not found word for word in the fetched page.
+- Validate every output with the Pydantic models in `docs/ARCHITECTURE.md` section 2; reject and log on failure.
+- Cut fetched pages to plain text with a length cap before they reach the model (haiku reportedly costs 5x more for
+  prompts over 100K tokens).
+- Prompt caching for the fixed system prompt and tool list.
+- Count tokens before each call; refuse a call over the per-task cap.
+- A fixed cap on how many scouts call the API at once, with retry and backoff on HTTP 429 (rate limited).
+- Per-task caps on tool calls and web searches (web search is likely the biggest cost per scout, see below).
+
+### Model config (planned)
+
+One config file in `agents/` (name set in step 3) maps each agent to an exact, pinned model ID and its price per
+million input and output tokens. The code reads it, so models change without code changes. Each call computes
+`cost_usd` from the token counts and those prices, and writes the model ID to `events.model`.
+Evals (step 10) use the Batch API and saved inputs, so a re-run does not repeat web searches and costs less.
+
+### Prices (to confirm)
+
+Found by `design-critic` on third-party pages. Not yet checked on Anthropic's own pricing page. Confirm before the
+config file is written.
+
+| Item | Input per million tokens | Output per million tokens | Note |
+| --- | --- | --- | --- |
+| Haiku 5.5 | $0.10 | $0.50 | reportedly 5x for prompts over 100K tokens |
+| Sonnet 5.5 | $2 | $10 | |
+| Opus 5.5 | $4 | $20 | roughly 2x sonnet |
+| Web search tool | $10 per 1,000 searches | | billed per search, on top of tokens |
+
+Exact model IDs: to confirm when the config file is written (only the opus ID, `claude-opus-5-5`, is known here).
+
+What this means (illustrative, made-up token counts, not measured): if each scout uses about 20K input and 2K output
+tokens and 5 web searches, the scout's model cost is well under one cent, while its 5 searches cost 5 cents. So the
+search cap per task matters more for cost than the scout's model choice. Replace this with real numbers after step 3.
+
+## Docs to fix (reported, not edited)
+
+- `docs/ARCHITECTURE.md` line 48: Forecaster "Model tier" says "mid"; option B says cheap (haiku). Line 43: Manager
+  says "mid"; option B says cheap or plain code. Fix once Kai accepts option B.
+- `docs/ARCHITECTURE.md` lines 250 to 251: the list of subagents is out of date (missing web-architect, web-data,
+  web-ui, web-qa, agent-visualizer, documenter, agent-director).
+
+## Change log
+
+- 2026-12-17: First version. Build crew table recorded from the current frontmatter (no changes made). Cafe staff
+  table written as option B from `design-critic`, all proposed. Tool findings and docs to fix listed for the main
+  assistant.
+- 2026-12-17: Added cafe-builder (sonnet; Read, Grep, Glob, Bash, Write, Edit) and deleter (sonnet; Read, Grep, Glob)
+  to the build crew, frontmatter kept as written. Recorded platform-architect's Bash removal (tool finding 1, applied
+  by the main assistant). No cost increase and no new send, spend or price power, so no design-critic run needed.
+- 2026-12-17: Added version-keeper (sonnet; Read, Grep, Glob, Bash, Write, Edit), frontmatter kept as written. It is
+  the first crew member allowed to commit, so tool finding 3 was rewritten with proposed git permission rules (ask on
+  push, deny on force-push and history rewrites). Recorded Kai's $100 monthly budget and the hosted database; "Waiting
+  on Kai" now asks for the Console cap and the permission rules.

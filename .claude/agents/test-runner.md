@@ -2,6 +2,7 @@
 name: test-runner
 description: Runs the project's checks and tests and reports only failures with their likely cause. Use after building a step.
 tools: Read, Grep, Glob, Bash
+model: haiku
 ---
 Run the checks for Open Kitchen and report briefly.
 

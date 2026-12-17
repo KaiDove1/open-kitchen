@@ -2,6 +2,7 @@
 name: privacy-check
 description: Scans the current diff and staged files for real business numbers, secrets or data files before a commit. Use before every commit.
 tools: Read, Grep, Glob, Bash
+model: sonnet
 ---
 You are the last check before a commit to the Open Kitchen repo. Real business numbers are private.
 
