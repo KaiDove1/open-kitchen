@@ -4,7 +4,7 @@ No number, event name or drink name comes from the real business. The numbers co
 random generator with a fixed seed, so running this again gives the same files.
 
 Run from the repo root:   python agents/demo_data/make_demo.py
-Writes: agents/demo_data/events.json, sales.json, calendar.json
+Writes: agents/demo_data/events.json, sales.json, calendar.json, prices.json
 """
 import json
 import random
@@ -23,6 +23,14 @@ NAME_LAST = {
     "brand_popup": "Pop-up", "festival": "Festival", "other": "Gathering",
 }
 DRINKS = ["latte", "cold brew", "matcha latte", "iced tea", "hot chocolate", "lemonade"]
+# Invented menu prices and costs per cup (build step 7). Fixed values, not drawn from the random generator, so
+# adding them did not change events.json, sales.json or calendar.json. Matcha's cost is set high on purpose: its
+# demo price sits below the cost floor, so the pricer has one case to raise.
+PRICES = {   # drink: (current price, cost per cup)
+    "latte": (4.50, 1.10), "cold brew": (4.75, 1.00), "matcha latte": (5.25, 1.70),
+    "iced tea": (3.50, 0.60), "hot chocolate": (4.00, 0.90), "lemonade": (4.00, 0.80),
+}
+TARGET_MARGIN = 0.70   # invented: price must be at least cost / (1 - margin)
 HOURS = list(range(8, 18))  # 8:00 to 17:00, US Eastern local time
 
 
@@ -77,6 +85,8 @@ def main() -> None:
         "events.json": events,
         "sales.json": make_sales(rng, events),
         "calendar.json": make_calendar(rng),
+        "prices.json": [{"drink": d, "current_price": p, "cost_per_cup": c, "target_margin": TARGET_MARGIN,
+                         "since": "2025-03-01"} for d, (p, c) in PRICES.items()],
     }
     for name, rows in files.items():
         payload = {"_note": "FABRICATED demo data from make_demo.py (seed 2026). Not real business data.",

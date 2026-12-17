@@ -89,7 +89,7 @@ def test_two_events_same_day_and_city_is_an_error(tmp_path):
     twin = dict(events["rows"][0], id="demo-twin")
     events["rows"].append(twin)
     (tmp_path / "events.json").write_text(json.dumps(events), encoding="utf-8")
-    for name in ("sales.json", "calendar.json"):
+    for name in ("sales.json", "calendar.json", "prices.json"):
         (tmp_path / name).write_text((DEMO_DIR / name).read_text(encoding="utf-8"), encoding="utf-8")
     data = DemoData(tmp_path)
     with pytest.raises(ValueError, match="give event_id"):

@@ -14,8 +14,8 @@ from typing import Annotated
 from mcp.server.mcpserver import MCPServer
 from pydantic import Field
 
-from cafe_agents.business_data import (BusinessData, Calendar, EventSales, EventType, SimilarEvent,
-                                        load_source)
+from cafe_agents.business_data import (BusinessData, Calendar, EventSales, EventType, PriceFloor,
+                                        PriceHistory, SimilarEvent, load_source)
 
 
 def build_server(source: BusinessData) -> MCPServer:
@@ -43,6 +43,16 @@ def build_server(source: BusinessData) -> MCPServer:
     def calendar(start: date, end: date) -> Calendar:
         """Booked events and free days between two dates (inclusive)."""
         return source.calendar(start, end)
+
+    @server.tool()
+    def price_history(drink: str) -> PriceHistory:
+        """The drink's current price, since when, and the most recent past events where it was charged."""
+        return source.price_history(drink)
+
+    @server.tool()
+    def drink_costs(drink: str) -> PriceFloor:
+        """The lowest price for the drink that still meets the business's target margin (never the cost itself)."""
+        return source.drink_costs(drink)
 
     return server
 

@@ -16,7 +16,7 @@ from cafe_agents.business_data import DemoData
 from cafe_agents.mcp_server import build_server
 
 AGENTS_DIR = Path(__file__).resolve().parents[1]
-TOOLS = {"sales_for_event", "similar_past_events", "calendar"}
+TOOLS = {"sales_for_event", "similar_past_events", "calendar", "price_history", "drink_costs"}
 
 pytestmark = pytest.mark.anyio
 
@@ -26,7 +26,7 @@ def anyio_backend():
     return "asyncio"
 
 
-async def test_lists_exactly_the_three_tools():
+async def test_lists_exactly_the_five_tools():
     async with Client(build_server(DemoData())) as client:
         tools = (await client.list_tools()).tools
     assert {t.name for t in tools} == TOOLS

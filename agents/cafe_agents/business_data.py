@@ -1,4 +1,5 @@
-"""The business data the agents may read: sales per event, similar past events, the calendar.
+"""The business data the agents may read: sales per event, similar past events, the calendar, and (step 7)
+each drink's current price and its price floor.
 
 Read-only. Two sources share one interface:
 - DemoData reads the fabricated files in agents/demo_data/ (DEMO_MODE=true, the default).
@@ -74,6 +75,19 @@ class Calendar(BaseModel):
     free_days: list[date]
 
 
+class PriceHistory(BaseModel):
+    drink: str
+    current_price: float
+    since: date
+    charged_at: list[str] = Field(description="ids of the most recent past events where it sold at this price")
+
+
+class PriceFloor(BaseModel):
+    """The lowest price that still meets the target margin. The cost per cup itself never leaves this module."""
+    drink: str
+    price_floor: float
+
+
 # ---- the interface -----------------------------------------------------------------------
 
 class BusinessData(Protocol):
@@ -81,6 +95,8 @@ class BusinessData(Protocol):
     def similar_past_events(self, event_type: EventType, city: str, month: int,
                             attendance: int | None, limit: int) -> list[SimilarEvent]: ...
     def calendar(self, start: date, end: date) -> Calendar: ...
+    def price_history(self, drink: str) -> PriceHistory: ...
+    def drink_costs(self, drink: str) -> PriceFloor: ...
 
 
 def score_similarity(past: PastEvent, event_type: str, city: str, month: int,
@@ -115,6 +131,7 @@ class DemoData:
         self.events = [PastEvent(**r) for r in rows("events.json")]
         self.sales = rows("sales.json")
         self.bookings = [Booking(**r) for r in rows("calendar.json")]
+        self.prices = {r["drink"]: r for r in rows("prices.json")}
 
     def sales_for_event(self, day: date | None = None, city: str | None = None,
                         event_id: str | None = None) -> EventSales:
@@ -165,6 +182,25 @@ class DemoData:
         busy = {b.date for b in booked}
         days = [date.fromordinal(n) for n in range(start.toordinal(), end.toordinal() + 1)]
         return Calendar(start=start, end=end, booked=booked, free_days=[d for d in days if d not in busy])
+
+    def _price_row(self, drink: str) -> dict:
+        row = self.prices.get(drink.strip().lower())
+        if not row:
+            raise ValueError(f"Unknown drink. Known: {', '.join(sorted(self.prices))}.")
+        return row
+
+    def price_history(self, drink: str) -> PriceHistory:
+        row = self._price_row(drink)
+        since = date.fromisoformat(row["since"])
+        sold = {s["event_id"] for s in self.sales if s["drink"] == row["drink"]}
+        past = sorted((e for e in self.events if e.id in sold and e.date >= since), key=lambda e: e.date)
+        return PriceHistory(drink=row["drink"], current_price=row["current_price"], since=since,
+                            charged_at=[e.id for e in past[-5:]])
+
+    def drink_costs(self, drink: str) -> PriceFloor:
+        row = self._price_row(drink)
+        floor = row["cost_per_cup"] / (1 - row["target_margin"])
+        return PriceFloor(drink=row["drink"], price_floor=round(floor, 2))
 
 
 class RealData:
