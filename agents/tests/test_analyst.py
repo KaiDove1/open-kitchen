@@ -154,27 +154,78 @@ def test_a_model_that_returns_garbage_does_not_break_the_score():
 
 # ---- the graph -------------------------------------------------------------------------------------
 
-def run_graph(client):
-    scout_rec, analyst_rec, manager = Memory(), Memory(), []
-    graph = build_graph(client=client, scout_recorder=scout_rec, analyst_recorder=analyst_rec,
-                        manager_log=lambda t, s, **f: manager.append((t, s, f)),
-                        make_budget=budget, source=DemoData(), today=TODAY)
-    return graph.invoke({"request": "Charlottesville, demo"}), scout_rec, analyst_rec, manager
+class LeadMemory(Memory):
+    """A scout recorder whose finding ids are unique across scouts."""
+    def __init__(self, name):
+        super().__init__()
+        self.name, self.n = name, 0
+
+    def save_lead(self, lead, quotes_checked):
+        self.n += 1
+        return f"{self.name}-lead-{self.n}"
 
 
-def test_graph_runs_scout_then_hands_off_to_the_analyst():
-    state, scout_rec, analyst_rec, manager = run_graph(fake_model.FakeClient(delay_s=0, today=TODAY))
-    assert len(state["leads"]) == 3 and len(state["scores"]) == 3
-    assert scout_rec.types()[-1] == "task_finished" and analyst_rec.types()[0] == "task_started"
-    handoff = manager[0]
-    assert handoff[0] == "handoff" and handoff[2]["payload"]["lead_ids"] == state["lead_ids"]
+def run_graph(client, request="Charlottesville, demo"):
+    scouts, analyst_rec, manager, planned = [], Memory(), [], []
+    mission = llm.MissionBudget(mission_limit=1.0, total_limit=10.0, spent_before=0.0)
+
+    def on_plan(assignments):
+        planned.extend(assignments)
+        scouts.extend(LeadMemory(f"s{i}") for i in range(len(assignments)))
+
+    graph = build_graph(
+        client_for=lambda a: client.for_scout(a.region) if a and hasattr(client, "for_scout") else client,
+        on_plan=on_plan, scout_parts=lambda i: (scouts[i], mission.for_agent(0.25)),
+        analyst_parts=lambda: (analyst_rec, mission.for_agent()),
+        manager_log=lambda t, s, **f: manager.append((t, s, f)), source=DemoData(), today=TODAY)
+    state = graph.invoke({"request": request}, config={"max_concurrency": 3})
+    return state, scouts, analyst_rec, manager, planned
+
+
+def test_one_region_sends_three_scouts_and_merges_their_duplicates():
+    state, scouts, analyst_rec, manager, planned = run_graph(fake_model.FakeClient(delay_s=0, today=TODAY))
+    assert len(planned) == 3 and {a.region for a in planned} == {"cville"}
+    assert all(s.types()[-1] == "task_finished" for s in scouts)
+    # each of the 3 fake scouts finds the same 3 demo events: 9 found, 3 kept, 6 merged
+    assert len(state["leads"]) == 3 and len(state["duplicates"]) == 6 and len(state["scores"]) == 3
+    merged = [f for t, _, f in manager if t == "handoff" and f["payload"]["to"] == "manager"][0]
+    assert merged["payload"]["found"] == 9 and merged["payload"]["kept"] == state["lead_ids"]
+    to_analyst = [f for t, _, f in manager if t == "handoff" and f["payload"]["to"] == "analyst"][0]
+    assert to_analyst["payload"]["lead_ids"] == state["lead_ids"]
     assert [s.lead_id for s in state["scores"]] == state["lead_ids"]
+    assert analyst_rec.types()[0] == "task_started"
 
 
-def test_graph_ends_after_the_scout_when_there_are_no_leads():
+def test_no_region_sends_one_scout_per_region_and_keeps_distinct_events():
+    state, scouts, _, _, planned = run_graph(fake_model.FakeClient(delay_s=0, today=TODAY), "spring, demo")
+    assert [a.region for a in planned] == ["cville", "richmond", "dc_nova"]
+    assert len(state["leads"]) == 7 and state["duplicates"] == []
+    assert {l.region for l in state["leads"]} == {"cville", "richmond", "dc_nova"}
+
+
+def test_scouts_really_run_at_the_same_time():
+    import threading, time
+    running, peak, lock = [0], [0], threading.Lock()
+
+    def slow_create(**kw):
+        with lock:
+            running[0] += 1
+            peak[0] = max(peak[0], running[0])
+        time.sleep(0.2)
+        with lock:
+            running[0] -= 1
+        return SimpleNamespace(stop_reason="end_turn", usage={"input_tokens": 0, "output_tokens": 0},
+                               content=[{"type": "text", "text": "Nothing found."}])
+
+    run_graph(SimpleNamespace(messages=SimpleNamespace(create=slow_create)), "spring")
+    assert peak[0] >= 2
+
+
+def test_graph_ends_after_the_merge_when_there_are_no_leads():
     empty = SimpleNamespace(messages=SimpleNamespace(create=lambda **k: SimpleNamespace(
         stop_reason="end_turn", usage={"input_tokens": 0, "output_tokens": 0},
         content=[{"type": "text", "text": "Nothing found."}])))
-    state, _, analyst_rec, manager = run_graph(empty)
+    state, _, analyst_rec, manager, _ = run_graph(empty)
     assert state["leads"] == [] and "scores" not in state
-    assert manager == [] and analyst_rec.events == []
+    assert not any(f["payload"]["to"] == "analyst" for t, _, f in manager if t == "handoff")
+    assert analyst_rec.events == []

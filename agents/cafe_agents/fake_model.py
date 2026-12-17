@@ -15,10 +15,18 @@ FAKE_EVENTS = [
     ("Campus Green Food Fair", "university", 60),
     ("Old Town Music Night", "city_event", 75),
 ]
+# Made-up events per region (step 6: one fake scout per region). Cities are generic on purpose.
+FAKE_BY_REGION = {
+    "cville": ("Charlottesville", FAKE_EVENTS),
+    "richmond": ("Richmond", [("River Lights Night Market", "city_event", 50),
+                              ("Canal Walk Spring Fair", "festival", 68)]),
+    "dc_nova": ("Arlington", [("Potomac Food Truck Rally", "festival", 55),
+                              ("Campus Quad Spring Day", "university", 80)]),
+}
 
 
-def _url(i: int) -> str:
-    return f"https://example.org/demo-event-{i}"
+def _url(i: int, region: str = "cville") -> str:
+    return f"https://example.org/demo-event-{i}" if region == "cville" else f"https://example.org/demo-{region}-{i}"
 
 
 def _usage() -> dict:
@@ -26,33 +34,41 @@ def _usage() -> dict:
     return {"input_tokens": 0, "output_tokens": 0, "server_tool_use": {"web_search_requests": 0}}
 
 
-def _lead(i: int, name: str, kind: str, days_ahead: int, today: date) -> dict:
-    return {"name": name, "organizer": None, "city": "Charlottesville", "region": "cville", "venue": None,
+def _lead(i: int, name: str, kind: str, days_ahead: int, today: date, region: str = "cville") -> dict:
+    return {"name": name, "organizer": None, "city": FAKE_BY_REGION[region][0], "region": region, "venue": None,
             "start_date": str(today + timedelta(days=days_ahead)), "end_date": None, "event_type": kind,
             "expected_attendance": None, "vendor_fee_usd": None, "application_url": None,
             "application_deadline": None, "audience_notes": "demo data",
-            "sources": [{"url": _url(i), "quote": f"vendors wanted for {name.lower()}"}], "confidence": 0.5}
+            "sources": [{"url": _url(i, region), "quote": f"vendors wanted for {name.lower()}"}], "confidence": 0.5}
 
 
-def scripted_responses(today: date | None = None) -> list:
+def scripted_responses(today: date | None = None, region: str = "cville") -> list:
     today = today or date.today()
-    results = [{"type": "web_search_result", "url": _url(i), "title": name}
-               for i, (name, _, _) in enumerate(FAKE_EVENTS)]
+    events = FAKE_BY_REGION[region][1]
+    results = [{"type": "web_search_result", "url": _url(i, region), "title": name}
+               for i, (name, _, _) in enumerate(events)]
     search = [{"type": "server_tool_use", "id": "s1", "name": "web_search", "input": {"query": "demo events"}},
               {"type": "web_search_tool_result", "tool_use_id": "s1", "content": results}]
-    saves = [{"type": "tool_use", "id": f"t{i}", "name": "save_lead", "input": _lead(i, n, k, d, today)}
-             for i, (n, k, d) in enumerate(FAKE_EVENTS)]
+    saves = [{"type": "tool_use", "id": f"t{i}", "name": "save_lead", "input": _lead(i, n, k, d, today, region)}
+             for i, (n, k, d) in enumerate(events)]
     reply = lambda stop, content: SimpleNamespace(stop_reason=stop, content=content, usage=_usage())
     return [reply("tool_use", search + saves[:1]),
             reply("tool_use", saves[1:]),
-            reply("end_turn", [{"type": "text", "text": "Demo run: saved 3 made-up events."}])]
+            reply("end_turn", [{"type": "text", "text": f"Demo run: saved {len(events)} made-up events."}])]
 
 
 class FakeClient:
-    """Same shape as anthropic.Anthropic() for the one call the scout makes: client.messages.create()."""
-    def __init__(self, delay_s: float = 1.5, today: date | None = None):
-        self.responses, self.delay_s = scripted_responses(today), delay_s
+    """Same shape as anthropic.Anthropic() for the one call the scout makes: client.messages.create().
+
+    It plays back a script, so parallel scouts must not share one: for_scout() gives each scout its own copy.
+    """
+    def __init__(self, delay_s: float = 1.5, today: date | None = None, region: str = "cville"):
+        self.today, self.delay_s = today, delay_s
+        self.responses = scripted_responses(today, region)
         self.messages = SimpleNamespace(create=self._create)
+
+    def for_scout(self, region: str) -> "FakeClient":
+        return FakeClient(self.delay_s, self.today, region)
 
     def _create(self, **kwargs):
         time.sleep(self.delay_s)   # slow enough to watch the live feed fill in

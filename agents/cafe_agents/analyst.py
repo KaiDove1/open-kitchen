@@ -199,6 +199,8 @@ class Analyst:
         except Exception as exc:   # the trail must say how the run ended
             self.rec.log("error", f"Analyst stopped early: {type(exc).__name__}: {exc}"[:500],
                          payload={"kind": type(exc).__name__})
+        finally:
+            self.budget.release()   # a call that failed after its check must not keep money held
         self.rec.log("task_finished", f"Analyst scored {len(scores)} leads (${self.budget.spent_in_task:.4f}).",
                      payload={"scores": len(scores), "cost_usd": self.budget.spent_in_task})
         return scores
@@ -212,8 +214,8 @@ class Analyst:
         text = json.dumps(data).replace("<", "\\u003c").replace(">", "\\u003e")
         try:
             self.budget.check(llm.worst_case(MODEL, 2000, MAX_TOKENS, 0))
-            response = self.client.messages.create(
-                model=MODEL, max_tokens=MAX_TOKENS, system=SYSTEM, thinking={"type": "disabled"},
+            response = llm.create_with_retry(
+                self.client, model=MODEL, max_tokens=MAX_TOKENS, system=SYSTEM, thinking={"type": "disabled"},
                 messages=[{"role": "user", "content": f"<event_data>\n{text}\n</event_data>"}])
             cost = llm.cost_of(MODEL, response.usage)   # record the spend first
             self.budget.add(cost)

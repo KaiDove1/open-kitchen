@@ -1,8 +1,8 @@
-"""Run one scout mission from the command line (build step 3).
+"""Run one mission from the command line (build step 3; manager, parallel scouts and analyst since steps 5-6).
 
 Run from agents/:   python -m cafe_agents.run_scout "Charlottesville, March"
-Writes a mission, a task, every step to `events`, each lead to `findings`, then prints the leads,
-a link check (report only) and the cost of the run.
+Writes a mission, its tasks, every step to `events`, each lead and score to `findings`, then prints the leads
+ranked by score, a link check (report only) and the cost of the run.
 """
 from __future__ import annotations
 
@@ -72,51 +72,81 @@ class MissionResult:
     spent_usd: float
 
 
-def run_mission(conn, mission_id: str, request: str, client) -> MissionResult:
-    """Run scout -> analyst (the LangGraph graph) for a mission that already exists and is marked running."""
-    scout_task = db.create_task(conn, mission_id, "scout", "scout_region", {"request": request})
-    analyst_task = db.create_task(conn, mission_id, "analyst", "score_leads", {}, parent_task_id=scout_task)
-    db.log_event(conn, mission_id, "manager", "mission_started", f"Mission received: {request}")
+SCOUT_LIMIT_USD = float(os.environ.get("SCOUT_LIMIT_USD", "0.25"))   # each scout's share of the mission
+MISSION_TARGET = 5
 
-    budgets: list[llm.Budget] = []
-    def make_budget() -> llm.Budget:   # one per agent task; reads the overall spend fresh each time
-        budgets.append(llm.Budget.from_env(spent_before_task=db.model_spend_since(conn, SPEND_SINCE)))
-        return budgets[-1]
+
+def run_mission(conn, mission_id: str, request: str, client) -> MissionResult:
+    """Run manager -> parallel scouts -> merge -> analyst (the LangGraph graph) for a mission that already exists
+    and is marked running. `client` is the model client; a fake one gives each scout its own copy (for_scout)."""
+    manager_task = db.create_task(conn, mission_id, "manager", "plan_mission", {"request": request})
+    analyst_task = db.create_task(conn, mission_id, "analyst", "score_leads", {}, parent_task_id=manager_task)
+    db.log_event(conn, mission_id, "manager", "mission_started", f"Mission received: {request}",
+                 task_id=manager_task)
+    db.set_status(conn, "tasks", manager_task, "running")
+
+    # One budget for the whole mission, shared by agents that run at the same time (llm.MissionBudget).
+    budget = llm.MissionBudget.from_env(spent_before=db.model_spend_since(conn, SPEND_SINCE))
+    scout_tasks: list[str] = []
 
     def set_task(task_id: str, status: str) -> None:
         db.set_status(conn, "tasks", task_id, status)
 
+    def on_plan(assignments) -> None:   # one task row per scout, so the page can show who is working
+        for a in assignments:
+            scout_tasks.append(db.create_task(conn, mission_id, "scout", "scout_region",
+                                              {"region": a.region, "focus": a.focus, "request": a.request},
+                                              parent_task_id=manager_task))
+
+    def scout_parts(i: int):
+        task = scout_tasks[i]
+        recorder = StatusRecorder(DbRecorder(conn, mission_id, task), lambda: set_task(task, "running"))
+        return recorder, budget.for_agent(SCOUT_LIMIT_USD)
+
+    def analyst_parts():
+        recorder = StatusRecorder(AnalystDbRecorder(conn, mission_id, analyst_task),
+                                  lambda: set_task(analyst_task, "running"))
+        return recorder, budget.for_agent()   # whatever the scouts left of the mission budget
+
+    def client_for(assignment):
+        return client.for_scout(assignment.region) if assignment and hasattr(client, "for_scout") else client
+
     graph = build_graph(
-        client=client,
-        scout_recorder=StatusRecorder(DbRecorder(conn, mission_id, scout_task), lambda: set_task(scout_task, "running")),
-        analyst_recorder=StatusRecorder(AnalystDbRecorder(conn, mission_id, analyst_task),
-                                        lambda: set_task(analyst_task, "running")),
-        manager_log=lambda type, summary, **f: db.log_event(conn, mission_id, "manager", type, summary, **f),
-        make_budget=make_budget, source=load_source())
+        client_for=client_for, on_plan=on_plan, scout_parts=scout_parts, analyst_parts=analyst_parts,
+        manager_log=lambda type, summary, **f: db.log_event(conn, mission_id, "manager", type, summary,
+                                                            task_id=manager_task, **f),
+        source=load_source())
     try:
-        state = graph.invoke({"request": request})
+        state = graph.invoke({"request": request}, config={"max_concurrency": 3})
     except Exception as exc:   # the agents log their own errors; this catches failures in logging itself
-        for task_id in (scout_task, analyst_task):
+        for task_id in (manager_task, *scout_tasks, analyst_task):
             set_task(task_id, "failed")
         db.set_status(conn, "missions", mission_id, "failed")
-        db.log_event(conn, mission_id, "manager", "error", f"Mission failed: {type(exc).__name__}")
+        db.log_event(conn, mission_id, "manager", "error", f"Mission failed: {type(exc).__name__}",
+                     task_id=manager_task)
         raise
 
     leads, scores = state.get("leads", []), state.get("scores", [])
-    set_task(scout_task, "done" if leads else "failed")
+    # A scout failed only if its run ended on an error; finding nothing in a region is a normal result.
+    failed = set(state.get("scouts_failed", []))
+    for i, task_id in enumerate(scout_tasks):
+        set_task(task_id, "failed" if i in failed else "done")
     # The analyst's task is done only if it scored every lead. The mission stays done if there are leads:
     # they are useful even unscored, and the error event says what went wrong.
     set_task(analyst_task, "cancelled" if not leads else "done" if len(scores) == len(leads) else "failed")
-    status = "done" if leads else "failed"
-    db.set_status(conn, "missions", mission_id, status)
-    spent = sum(b.spent_in_task for b in budgets)
-    short = "" if len(leads) >= 5 else " (partial: target was 5)"
+    set_task(manager_task, "done")
+    db.set_status(conn, "missions", mission_id, "done" if leads else "failed")
+    dups = len(state.get("duplicates", []))
+    short = "" if len(leads) >= MISSION_TARGET else f" (partial: target was {MISSION_TARGET})"
     if leads and len(scores) < len(leads):
         short += f" (only {len(scores)} of {len(leads)} scored)"
     db.log_event(conn, mission_id, "manager", "mission_finished",
-                 f"Mission finished with {len(leads)} leads{short}, {len(scores)} scored.",
-                 payload={"leads": len(leads), "scores": len(scores), "cost_usd": spent})
-    return MissionResult(leads, scores, spent)
+                 f"Mission finished with {len(leads)} leads from {len(scout_tasks)} scouts{short}, "
+                 f"{dups} duplicates merged, {len(scores)} scored.",
+                 task_id=manager_task,
+                 payload={"leads": len(leads), "scouts": len(scout_tasks), "duplicates": dups,
+                          "scores": len(scores), "cost_usd": budget.spent})
+    return MissionResult(leads, scores, budget.spent)
 
 
 class StatusRecorder:
