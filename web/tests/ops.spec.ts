@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { BAD_URL, closeDb, closeStrayTestMissions, ERROR_SUMMARY, finishMission, seedDone, seedStalled, SEEDED_TITLE } from "./helpers/seed";
+import { BAD_URL, closeDb, closeStrayTestMissions, ERROR_SUMMARY, finishMission, RANKED_TITLES, seedDone, seedStalled, SEEDED_EVENTS, SEEDED_LEADS, SEEDED_TITLE } from "./helpers/seed";
 
 // /ops and /ops/[id]: demo data only. Needs the dev server and the database.
 test.setTimeout(60_000);
@@ -42,9 +42,9 @@ test("list: click seeded mission opens detail with feed, findings, cost; back li
   await expect(page).toHaveURL(/\/ops\/[0-9a-f-]{36}$/);
   await expect(page.getByTestId("mission-title")).toContainText(SEEDED_TITLE);
   await expect(page.locator('[data-testid="status"]:visible')).toContainText(/done/i);
-  await expect(page.getByTestId("event")).toHaveCount(4);
-  await expect(page.getByTestId("finding-row")).toHaveCount(2);
-  await expect(page.getByTestId("leads")).toHaveText("Leads 2");
+  await expect(page.getByTestId("event")).toHaveCount(SEEDED_EVENTS);
+  await expect(page.getByTestId("finding-row")).toHaveCount(SEEDED_LEADS);
+  await expect(page.getByTestId("leads")).toHaveText(`Leads ${SEEDED_LEADS}`);
   await expect(page.getByTestId("cost")).toHaveText("Cost $0.0123");
   await page.getByRole("link", { name: "Back to missions" }).click();
   await expect(page).toHaveURL(/\/ops$/);
@@ -53,7 +53,7 @@ test("list: click seeded mission opens detail with feed, findings, cost; back li
 
 test("detail: reopening by URL shows same data; headings in order", async ({ page }) => {
   await page.goto(`/ops/${doneId}`);
-  await expect(page.getByTestId("finding-row")).toHaveCount(2);
+  await expect(page.getByTestId("finding-row")).toHaveCount(SEEDED_LEADS);
   const levels = await page.locator("h1, h2, h3").evaluateAll((els) => els.map((e) => Number(e.tagName[1])));
   expect(levels[0]).toBe(1);
   for (let i = 1; i < levels.length; i++) expect(levels[i] - levels[i - 1]).toBeLessThanOrEqual(1);
@@ -82,6 +82,57 @@ test("javascript: source and application urls have no link", async ({ page }) =>
   const link = good.getByRole("link", { name: "https://example.com/good" });
   await expect(link).toHaveAttribute("href", "https://example.com/good");
   await expect(link).toHaveAttribute("rel", /noopener/);
+});
+
+test("rows are ranked by analyst score, unscored lead last, ties oldest first", async ({ page }) => {
+  await page.goto(`/ops/${doneId}`);
+  const rows = page.getByTestId("finding-row");
+  await expect(rows).toHaveCount(SEEDED_LEADS);
+  const titles = await rows.evaluateAll((els) => els.map((e) => e.querySelector("th")?.textContent));
+  expect(titles).toEqual(RANKED_TITLES);
+  const scores = await page.getByTestId("analyst-score").allTextContents();
+  expect(scores).toEqual(["90", "70", "70", "40", "—"]);
+  await expect(page.getByRole("columnheader", { name: "Analyst score (0-100)" })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Scout confidence (0-1)" })).toBeVisible();
+  await expect(rows.first()).toContainText("0.50"); // scout confidence still shown
+});
+
+test("profit band shows in the details summary", async ({ page }) => {
+  await page.goto(`/ops/${doneId}`);
+  const top = page.getByTestId("finding-row").first();
+  await expect(top.getByText("Profit band: high")).toBeVisible();
+  await expect(page.getByTestId("finding-row").nth(3).getByText("Profit band: low")).toBeVisible();
+  await expect(page.getByTestId("finding-row").nth(1).getByText("Profit band: mid")).toBeVisible();
+  // the unscored lead has no details at all
+  await expect(page.getByTestId("finding-row").last().getByTestId("score-details")).toHaveCount(0);
+});
+
+test("details open by keyboard and show reasons and risks; model HTML stays literal text", async ({ page }) => {
+  await page.goto(`/ops/${doneId}`);
+  const top = page.getByTestId("finding-row").first();
+  const details = top.getByTestId("score-details");
+  const summary = details.locator("summary");
+  await expect(details).not.toHaveAttribute("open", "");
+  await summary.focus();
+  await expect(summary).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(details).toHaveAttribute("open", "");
+  await expect(details.getByText("Reasons")).toBeVisible();
+  await expect(details.getByText("Risks")).toBeVisible();
+  await expect(details.getByText("Busy weekend")).toBeVisible();
+  await expect(details.getByText("Long drive")).toBeVisible();
+  await expect(details).toContainText("<b>Demo: model text</b>");
+  expect(await details.locator("b").count()).toBe(0);
+  expect(await page.getByTestId("findings-table").locator("b").count()).toBe(0);
+  await page.keyboard.press("Space");
+  await expect(details).not.toHaveAttribute("open", "");
+});
+
+test("feed shows the handoff event", async ({ page }) => {
+  await page.goto(`/ops/${doneId}`);
+  const hand = page.locator('[data-testid="event"][data-type="handoff"]');
+  await expect(hand).toHaveCount(1);
+  await expect(hand).toContainText("Scout hands 5 leads to the analyst.");
 });
 
 test("error event is marked", async ({ page }) => {
@@ -197,10 +248,11 @@ test("API: invalid body 400 (same origin), GET list shape", async ({ request }) 
 
 test("API: detail with ?after= returns only newer events; unknown id 404", async ({ request }) => {
   const all = (await (await request.get(`http://127.0.0.1:3000/api/ops/missions/${doneId}`)).json()) as { events: { id: string }[]; findings: unknown[] };
-  expect(all.events.length).toBe(4);
-  expect(all.findings.length).toBe(2);
+  expect(all.events.length).toBe(SEEDED_EVENTS);
+  expect(all.findings.length).toBe(SEEDED_LEADS); // leads only, no event_score rows
+  expect(((all as unknown as { scores: unknown[] }).scores).length).toBe(4);
   const after = (await (await request.get(`http://127.0.0.1:3000/api/ops/missions/${doneId}?after=${all.events[1].id}`)).json()) as { events: unknown[] };
-  expect(after.events.length).toBe(2);
+  expect(after.events.length).toBe(SEEDED_EVENTS - 2);
   const none = await request.get("http://127.0.0.1:3000/api/ops/missions/00000000-0000-0000-0000-000000000000");
   expect(none.status()).toBe(404);
   const junk = await request.get("http://127.0.0.1:3000/api/ops/missions/not-a-uuid");

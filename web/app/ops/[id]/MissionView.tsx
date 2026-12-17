@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import type { Finding, Mission, MissionDetailResponse, OpsEvent } from "@/lib/contracts/ops";
+import type { EventScoreView, Finding, Mission, MissionDetailResponse, OpsEvent } from "@/lib/contracts/ops";
 import { FINISHED_STATUSES, OPS_LIMITS } from "@/lib/contracts/ops";
 import FindingsTable from "@/components/FindingsTable";
 import StatusBadge from "@/components/StatusBadge";
@@ -15,6 +15,7 @@ export default function MissionView() {
   const [mission, setMission] = useState<Mission | null>(null);
   const [events, setEvents] = useState<OpsEvent[]>([]);
   const [findings, setFindings] = useState<Finding[]>([]);
+  const [scores, setScores] = useState<EventScoreView[]>([]);
   const [serverTime, setServerTime] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -48,6 +49,7 @@ export default function MissionView() {
         }
         setMission(data.mission);
         setFindings(data.findings);
+        setScores(data.scores ?? []);
         setServerTime(data.serverTime);
         setFailed(false);
         if (FINISHED_STATUSES.includes(data.mission.status)) done = true;
@@ -147,7 +149,7 @@ export default function MissionView() {
           </ol>
 
           <h2 className={styles.h2}>Leads</h2>
-          <FindingsTable findings={findings} />
+          <FindingsTable findings={findings} scores={scores} />
         </>
       )}
     </main>

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkNewMission, isErrorResponse, safeHref, toFinding, toMission, toOpsEvent } from "../../lib/server/ops/rows.ts";
+import { checkNewMission, isErrorResponse, safeHref, toEventScore, toFinding, toMission, toOpsEvent } from "../../lib/server/ops/rows.ts";
 
 test("toMission: numeric strings, Dates, nulls", () => {
   const m = toMission({
@@ -110,4 +110,49 @@ test("checkNewMission: bad shapes", () => {
     assert.ok(isErrorResponse(r), JSON.stringify(body));
     assert.equal(r.error, "invalid");
   }
+});
+
+test("toEventScore: normal row", () => {
+  const v = toEventScore({
+    id: "s1",
+    title: "Fair",
+    score: "75",
+    data: { lead_id: "L1", score: 75, predicted_profit_band: "mid", reasons: ["a", "b"], risks: ["c"] },
+  });
+  assert.deepEqual(v, { id: "s1", leadId: "L1", title: "Fair", score: 75, band: "mid", reasons: ["a", "b"], risks: ["c"] });
+});
+
+test("toEventScore: null score column falls back to data.score", () => {
+  assert.equal(toEventScore({ id: "s", title: "t", score: null, data: { lead_id: "L", score: 61.5 } }).score, 61.5);
+  assert.equal(toEventScore({ id: "s", title: "t", score: null, data: { lead_id: "L", score: "61" } }).score, null); // not a number
+  assert.equal(toEventScore({ id: "s", title: "t", score: null, data: { lead_id: "L" } }).score, null);
+  assert.equal(toEventScore({ id: "s", title: "t", score: "abc", data: { score: 5 } }).score, 5);
+});
+
+test("toEventScore: unknown band becomes null, the three known bands pass", () => {
+  for (const b of ["low", "mid", "high"]) assert.equal(toEventScore({ id: "s", title: "t", score: 1, data: { predicted_profit_band: b } }).band, b);
+  for (const b of ["huge", "HIGH", "", 3, null, undefined, {}]) assert.equal(toEventScore({ id: "s", title: "t", score: 1, data: { predicted_profit_band: b } }).band, null, String(b));
+});
+
+test("toEventScore: reasons and risks keep only strings", () => {
+  const v = toEventScore({ id: "s", title: "t", score: 1, data: { reasons: ["ok", 5, null, { a: 1 }, "<b>x</b>"], risks: "not a list" } });
+  assert.deepEqual(v.reasons, ["ok", "<b>x</b>"]);
+  assert.deepEqual(v.risks, []);
+});
+
+test("toEventScore: missing lead_id gives null leadId", () => {
+  assert.equal(toEventScore({ id: "s", title: "t", score: 1, data: {} }).leadId, null);
+  assert.equal(toEventScore({ id: "s", title: "t", score: 1, data: { lead_id: 7 } }).leadId, null);
+});
+
+test("toEventScore: data that is not an object never throws", () => {
+  for (const data of [null, undefined, [], "x", 5, true]) {
+    const v = toEventScore({ id: "s", title: "t", score: null, data });
+    assert.equal(v.leadId, null);
+    assert.equal(v.score, null);
+    assert.equal(v.band, null);
+    assert.deepEqual(v.reasons, []);
+    assert.deepEqual(v.risks, []);
+  }
+  assert.equal(toEventScore({ id: 3, data: null }).title, "");
 });

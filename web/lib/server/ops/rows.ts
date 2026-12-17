@@ -1,5 +1,6 @@
 // Pure row mapping and request checks for the ops API. No pg, no server-only: node --test imports this file.
 import type {
+  EventScoreView,
   Finding,
   FindingSource,
   Mission,
@@ -99,6 +100,24 @@ export function toFinding(r: Row): Finding {
     applicationHref: safeHref(applicationUrl),
     quotesCheckedOnPage: typeof d.quotes_checked_on_page === "boolean" ? d.quotes_checked_on_page : null,
     sources: toSources(r.sources),
+  };
+}
+
+function strList(v: unknown): string[] {
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+}
+
+export function toEventScore(r: Row): EventScoreView {
+  const d = obj(r.data);
+  const band = d.predicted_profit_band;
+  return {
+    id: String(r.id),
+    leadId: str(d.lead_id),
+    title: String(r.title ?? ""),
+    score: numOrNull(r.score) ?? (typeof d.score === "number" && Number.isFinite(d.score) ? d.score : null),
+    band: band === "low" || band === "mid" || band === "high" ? band : null,
+    reasons: strList(d.reasons),
+    risks: strList(d.risks),
   };
 }
 

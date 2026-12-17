@@ -1,8 +1,8 @@
 import "server-only";
-import type { Finding, Mission, NewMissionRequest, OpsEvent, SpendBudget } from "../../contracts/ops.ts";
+import type { EventScoreView, Finding, Mission, NewMissionRequest, OpsEvent, SpendBudget } from "../../contracts/ops.ts";
 import { OPS_LIMITS } from "../../contracts/ops.ts";
 import { getPool } from "./db.ts";
-import { toFinding, toMission, toOpsEvent } from "./rows.ts";
+import { toEventScore, toFinding, toMission, toOpsEvent } from "./rows.ts";
 
 const MISSION_COLUMNS = `m.id, m.title, m.prompt, m.status, m.is_demo, m.created_at, m.started_at, m.finished_at,
   (SELECT COALESCE(SUM(e.cost_usd), 0) FROM events e WHERE e.mission_id = m.id) AS cost_usd,
@@ -36,10 +36,18 @@ export async function eventsAfter(id: string, afterId: string): Promise<OpsEvent
 
 export async function findingsFor(id: string): Promise<Finding[]> {
   const res = await getPool().query(
-    `SELECT id, kind, title, data, sources, score FROM findings WHERE mission_id = $1 ORDER BY created_at, id`,
+    `SELECT id, kind, title, data, sources, score FROM findings WHERE mission_id = $1 AND kind = 'event_lead' ORDER BY created_at, id`,
     [id],
   );
   return res.rows.map(toFinding);
+}
+
+export async function scoresFor(id: string): Promise<EventScoreView[]> {
+  const res = await getPool().query(
+    `SELECT id, title, data, score FROM findings WHERE mission_id = $1 AND kind = 'event_score' ORDER BY created_at, id`,
+    [id],
+  );
+  return res.rows.map(toEventScore);
 }
 
 // Same SQL as cafe_agents.db.model_spend_since.

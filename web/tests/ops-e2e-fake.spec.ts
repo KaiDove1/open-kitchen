@@ -40,7 +40,11 @@ test("demo mission end to end through the fake worker", async ({ page }) => {
   await expect(status).toContainText(/done/i, { timeout: 60_000 });
   expect(navigations).toBe(0);
   await expect(page.getByTestId("finding-row")).toHaveCount(3);
-  await expect(page.getByTestId("leads")).toHaveText("Leads 3");
+  await expect(page.getByTestId("leads")).toHaveText("Leads 3"); // leads only, scores not counted
+  const hand = page.locator('[data-testid="event"][data-type="handoff"]');
+  await expect(hand).toHaveCount(1);
+  await expect(hand).toContainText(/Scout hands 3 leads to the analyst/);
+  await expectScoresRanked(page);
   await expect(page.getByTestId("cost")).toHaveText(/^Cost \$0(\.0+)?$/);
 
   await page.getByRole("link", { name: "Back to missions" }).click();
@@ -50,4 +54,18 @@ test("demo mission end to end through the fake worker", async ({ page }) => {
   await link.click();
   await expect(page).toHaveURL(new RegExp(`/ops/${id}$`));
   await expect(page.getByTestId("finding-row")).toHaveCount(3);
+  await expectScoresRanked(page);
 });
+
+// Every lead has a number from the analyst, and the rows run from the highest down.
+async function expectScoresRanked(page: import("@playwright/test").Page) {
+  const texts = await page.getByTestId("analyst-score").allTextContents();
+  expect(texts).toHaveLength(3);
+  const nums = texts.map((t) => Number(t));
+  for (const n of nums) {
+    expect(Number.isFinite(n)).toBe(true);
+    expect(n).toBeGreaterThanOrEqual(0);
+    expect(n).toBeLessThanOrEqual(100);
+  }
+  expect([...nums].sort((a, b) => b - a)).toEqual(nums);
+}

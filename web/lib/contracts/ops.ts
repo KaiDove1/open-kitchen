@@ -67,7 +67,7 @@ export type FindingSource = {
 // Produced by: web-data. Read by: web-ui (the findings table).
 export type Finding = {
   id: string; // uuid
-  kind: string; // "event_lead" for now
+  kind: string; // always "event_lead" in MissionDetailResponse.findings (scores travel in EventScoreView)
   title: string; // the event name
   score: number | null; // the scout's confidence, 0 to 1
   city: string | null; // data.city
@@ -77,6 +77,31 @@ export type Finding = {
   applicationHref: string | null; // applicationUrl only when http(s), else null
   quotesCheckedOnPage: boolean | null; // data.quotes_checked_on_page
   sources: FindingSource[];
+};
+
+// The analyst's profit guess for a lead (EventScore.predicted_profit_band in agents/cafe_agents/analyst.py).
+export type ProfitBand = "low" | "mid" | "high";
+
+// One findings row of kind "event_score": the analyst's score for one lead (step 5). Written by
+// run_scout.AnalystDbRecorder.save_score: title = the lead name, findings.score = 0..100, sources = [],
+// data = {lead_id, score, predicted_profit_band, similar_past_events, reasons, risks}.
+// Not the same scale as Finding.score: that one is the scout's 0..1 confidence; this one is the analyst's 0..100.
+// Mapping rules (any field can be missing or of the wrong type, so map defensively):
+// - leadId: data.lead_id when it is a string, else null (an unmatched score is still listed, not dropped).
+// - score: the findings.score column as a number; if null, data.score when it is a number; else null.
+// - band: data.predicted_profit_band when it is exactly "low", "mid" or "high", else null.
+// - reasons, risks: the string entries of data.reasons / data.risks; anything else (or a non-array) gives [].
+// title, reasons and risks hold web text (lead name) and model text: untrusted, render as text only.
+// similar_past_events is not sent: the page does not need it.
+// Produced by: web-data (lib/server/ops/rows.ts toEventScore). Read by: web-ui (the findings table).
+export type EventScoreView = {
+  id: string; // uuid of the event_score finding
+  leadId: string | null; // uuid of the event_lead finding it scores (Finding.id)
+  title: string; // the lead name, as the analyst saw it
+  score: number | null; // 0 to 100
+  band: ProfitBand | null;
+  reasons: string[];
+  risks: string[];
 };
 
 // Overall model spend since the guard's start date (the same sum the Python spend guard uses).
@@ -96,13 +121,16 @@ export type MissionListResponse = {
   busy: boolean; // a mission is running, or queued within the last OPS_LIMITS.queuedExpiresMinutes: the form is disabled
 };
 
-// GET /api/ops/missions/[id]?after=<event id> -> the mission, events with id > after (all when after is absent), and
-// all findings. The detail page polls this every OPS_LIMITS.pollMs until the mission is finished.
+// GET /api/ops/missions/[id]?after=<event id> -> the mission, events with id > after (all when after is absent),
+// all leads and all scores. The detail page polls this every OPS_LIMITS.pollMs until the mission is finished.
 // Produced by: web-data (web/app/api/ops/missions/[id]/route.ts). Read by: web-ui (/ops/[id]).
 export type MissionDetailResponse = {
   mission: Mission;
   events: OpsEvent[]; // replay order (id ascending)
-  findings: Finding[]; // oldest first
+  findings: Finding[]; // kind "event_lead" only, oldest first (so the leads table and leadCount agree)
+  // kind "event_score" only, oldest first; if two share a leadId, the last one wins.
+  // Optional only until web-data's route sends it (step 5); web-architect then makes it required. Read it as `scores ?? []`.
+  scores?: EventScoreView[];
   serverTime: string; // ISO; compare with the last event's createdAt for "stalled", so the PC clock does not matter
 };
 
