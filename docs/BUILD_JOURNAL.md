@@ -11,10 +11,10 @@ Hours: Kai has not logged any yet.
 | Step | What | Status | Started | Finished | Commits | Hours |
 | --- | --- | --- | --- | --- | --- | --- |
 | 0 | Planning, docs, Claude Code subagents | done | before 2026-12-16 (planning chat) | 2026-12-16 | `6228139` | not logged |
-| 1 | Repo and database | in progress: schema and code written, database not created, not ticked | 2026-12-16 | - | `b0a2b78`, `d3748a2` | not logged |
-| 2 | MCP server, three read-only tools | not started | - | - | - | - |
+| 1 | Repo and database | done: hosted Neon, check passed, ticked | 2026-12-16 | 2026-12-17 | see `git log` | not logged |
+| 2 | MCP server, three read-only tools | in progress: 2a (demo data) done and tested; 2b (real data) open | 2026-12-17 | - | night branch | not logged |
 | 3 | One scout, raw tool calling | not started | - | - | - | - |
-| 4 | Ops page | not started (`web/` scaffolded early, see 2026-12-16 entry) | - | - | uncommitted | - |
+| 4 | Ops page | not started (`web/` scaffolded early, see 2026-12-16 and 2026-12-17 entries) | - | - | `a3a0d00` | - |
 | 5 | Analyst + LangGraph | not started | - | - | - | - |
 | 6-10 | Phase 2: real multi-agent | not started | - | - | - | - |
 | 11-13 | Phase 3: replay, cafe view, demo | not started (cafe view planned, see 2026-12-16 entry) | - | - | - | - |
@@ -130,3 +130,81 @@ early so there is something to open in the browser.
 leave it, and the public demo will be recorded replays with made-up data. For the 3D cafe I split the work: Blender
 only makes the parts, and code decides where every desk goes, so adding an agent adds a desk without touching
 Blender. Right now the web app shows an empty room; the agents come first."
+
+---
+
+## 2026-12-17 session: build crew, web app, crew page, 3D cafe view and tests (branch `overnight-2026-12-17`, local)
+
+Not a numbered build step. Six topic commits today, all on the local branch `overnight-2026-12-17`; nothing pushed.
+
+**Goal.** Set up the helpers that build the project, then get a working web app: a crew page and a first 3D cafe.
+
+**What was built (commits).**
+- `fb93440` Build crew subagents, hooks and model assignments: `agent-director`, `cafe-builder`, `deleter`,
+  `version-keeper` and the six web crew subagents (`.claude/agents/`), a local hook that logs crew activity
+  (`.claude/hooks/crew-log.mjs`, not committed to the public repo's data), and `docs/MODELS.md`. See D-028.
+- `a3a0d00` Scaffold of the Next.js web app and test tooling. See D-027.
+- `60953f5` Crew page: a graph, a table and a read-only API (`web/app/crew/`, `web/app/api/crew/route.ts`,
+  `web/lib/contracts/crew.ts`).
+- `f00b0c2` 3D cafe view in pixel retro, with a prototype and layout concepts (`web/app/cafe/`). See D-024 to D-026.
+- `c425390` Unit tests and Playwright tests for the crew page and the cafe (`web/tests/`).
+- `8e93625` Docs, plan and changelog (`CHANGELOG.md`, `docs/WEB.md`).
+
+**Decisions.** D-024 to D-030: pixel retro look, blueprint on the character only, room rebuilt from a photo with
+instanced blocks, test tooling, four more subagents, git rules, hosted Neon and the $100 budget.
+
+**Rejected options.** Circle-shaped blueprint area; blueprint on the whole room; Jest or Vitest; an automatic fps
+gate; one model for every subagent; loosening the draw-call budget (see D-024 to D-029).
+
+**Problems hit and how they were fixed.**
+- The room cost about 510 draw calls against a budget of 150. The draw-call test was left red on purpose, then the
+  room was rebuilt with instanced blocks (one draw call for many copies), now about 90.
+- A bare folder name in the test glob fails on Node 24 on Windows; the glob is quoted (`docs/WEB.md` section 6).
+- Claude showed up as co-author in the first three commits; Kai's rule is no attribution. They were rewritten and
+  force-pushed with his approval, and settings now switch attribution off (D-029).
+
+**Measured.** Draw calls: about 510 before, about 90 after, budget 150 (the lead's report; re-run the test to
+confirm). No fps number: fps is a manual headed check on Kai's laptop and has not been recorded. The cost of the
+Neon Launch plan is not measured yet.
+
+**Open for Kai.** Pick between the pixel blueprint and the realistic blueprint (D-025). Pick a room: the rebuilt
+cafe or one of three concepts (D-026). Accept option B for the cafe staff models and set the $100 cap in the
+Anthropic Console. Name the Neon project. (Later that night: Neon project created and step 1 done, see the next entry.)
+
+**Explain it in 30 seconds.** "Today I built the helpers that build the project, then a web app with a crew page and
+a pixel-style 3D cafe. I set a rule that the 3D scene must stay under 150 draw calls, and the test failed until I
+redrew the room with instanced blocks, which took it from about 510 to about 90. I also chose a hosted database and a
+$100 monthly budget for model calls, and made sure Claude is never listed as a co-author."
+
+---
+
+## Steps 1 and 2a. Database live; business data tools on demo data (2026-12-17 night, branch `overnight-2026-12-17`)
+
+**Goal.** Finish step 1 (a real database) and build the read-only business data tools the analyst and forecaster
+will call, without touching real business data, which is not connected yet.
+
+**What was built.**
+- Step 1: `.venv` created, packages installed, `apply_schema.py` made five tables in hosted Neon (approvals, events,
+  findings, missions, tasks), and `check_db.py` printed three events and `OK: database is ready.` Ticked.
+- `agents/cafe_agents/business_data.py`: one interface with three read-only lookups (sales for a past event, similar
+  past events with a points score and reasons, the calendar), a `DemoData` source and a `RealData` stub that refuses
+  to start.
+- `agents/cafe_agents/mcp_server.py`: the three lookups as MCP tools (MCP Python SDK 2.3, `MCPServer`, stdio).
+- `agents/demo_data/make_demo.py`: makes the demo files from a fixed seed with made-up names; every file says
+  FABRICATED.
+- `agents/tests/`: 17 pytest tests, one of which starts the server as a real subprocess.
+
+**Problems.** The MCP SDK had moved to 2.x, where `FastMCP` is renamed `MCPServer`; checked against the installed
+package before writing code. Reviewer found missing input limits (month 13, limit -1, a 100-year calendar) and a
+silent pick when two events share a day and city; all fixed with tests.
+
+**Measured.** 17 of 17 tests pass in about 2 seconds. No real number in the repo (privacy-check: clean).
+
+**Decisions.** D-031 (split into 2a and 2b; look up sales by date + city).
+
+**Open for Kai.** Where the real sales, costs and calendar live (step 2b).
+
+**Explain it in 30 seconds.** "The agents never touch the database or spreadsheets directly. They call three
+read-only tools over MCP, a standard protocol. Behind the tools is one interface with a demo source and, later, a
+real one, so switching is one setting. The demo data comes from a seeded script, which proves no real figure is in
+the repo, and the tests act as the MCP client."

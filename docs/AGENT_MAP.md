@@ -5,107 +5,115 @@ Kept by the `agent-visualizer` subagent. Do not edit by hand; ask it to update t
 - Artifact: "Open Kitchen agent map" (private to the owner)
 - Slug: `b2947aa5-3429-4306-963a-25e10c018c55`
 - Link: https://claude.ai/artifact/P41KZjaL4iAzXdQm3xAusS
-- Last version: `1797485775-e8eb`
-- Last updated: 2026-12-17 (time not recorded)
-- Focus: the **build crew** (the main Claude Code assistant and the 16 subagents in `.claude/agents/`).
+- Last version: `1797493696-cae6`
+- Last updated: 2026-12-17, 07:48 UTC
+- Focus: the **build crew** (the main Claude Code assistant and the 17 subagents in `.claude/agents/`).
   The map of the cafe's product agents (manager, scouts, analyst and the rest) is **parked** until Kai asks for it again.
-- The artifact shows structure. The live status page `/crew` (http://localhost:3000/crew, dev only, refreshes every 2 seconds) shows who is working right now.
+- The artifact shows structure. The live status page `/crew` (http://127.0.0.1:3000/crew, dev only, refreshes every 2 seconds) shows who is working right now.
 
 ## Diagram 2: how the crew works together (copy of the artifact)
 
 Models: opus = big decisions, sonnet = building and writing, haiku = simple repeated jobs.
-Status as of 2026-12-17: no status was given by the main assistant, so every member is shown as idle.
+Status as of 2026-12-17, 07:48 UTC: from the main assistant for the night run. Working now: platform-architect, tech-tutor, documenter, agent-visualizer. All others idle (no status given).
 
 ```mermaid
 flowchart TB
-    KAI(["Kai<br/>approves every commit"]):::human <-- "plan, diff → yes / no" --> MAIN["Main assistant<br/>plans, builds, starts all"]:::main
+    KAI(["Kai<br/>approves every commit and push"]):::human <-- "plan, diff: yes or no" --> MAIN["Main assistant<br/>plans, builds, starts the crew"]:::main
     subgraph PLAN["Plan and decide"]
-        CRIT["design-critic<br/>opus"]:::idle
-        PLAT["platform-architect<br/>opus, no shell"]:::idle
-        DIR["agent-director<br/>opus"]:::idle
-    end
-    subgraph EXPL["Explain and record"]
-        TUT["tech-tutor<br/>sonnet"]:::idle
-        VIS["agent-visualizer<br/>haiku"]:::idle
-        DOC["documenter<br/>sonnet"]:::idle
+        CRIT["design-critic (opus)<br/>decision: options and a pick"]:::idle
+        PLAT["platform-architect (opus)<br/>hosting question: plan"]:::work
+        DIR["agent-director (opus)<br/>agent change: model, tools"]:::idle
     end
     subgraph CHECK["Check"]
-        TEST["test-runner<br/>haiku"]:::idle
-        REV["reviewer<br/>sonnet"]:::idle
-        PRIV["privacy-check<br/>sonnet"]:::idle
-        DEL["deleter<br/>sonnet, proposes only"]:::idle
+        TEST["test-runner (haiku)<br/>built step: failures only"]:::idle
+        REV["reviewer (sonnet)<br/>diff: findings"]:::idle
+        PRIV["privacy-check (sonnet)<br/>diff: CLEAN or problems"]:::idle
+        DEL["deleter (sonnet, proposes only)<br/>cleanup: proposal"]:::idle
+    end
+    subgraph EXPL["Explain and record"]
+        TUT["tech-tutor (sonnet)<br/>finished step: lesson"]:::work
+        VIS["agent-visualizer (haiku)<br/>crew status: this map"]:::work
+        DOC["documenter (sonnet)<br/>step, decisions: journal"]:::work
+        VK["version-keeper (sonnet, new)<br/>finished batch: commits, CHANGELOG"]:::idle
     end
     subgraph WEB["Web crew (docs/WEB.md): one owner per folder, in this order"]
-        WARCH["web-architect<br/>opus"]:::idle
-        WDATA["web-data<br/>sonnet"]:::idle
-        WUI["web-ui<br/>sonnet"]:::idle
-        C3D["cafe-3d<br/>sonnet"]:::idle
-        CB["cafe-builder<br/>sonnet"]:::idle
-        WQA["web-qa<br/>sonnet"]:::idle
+        WARCH["web-architect (opus)<br/>plan, contracts, config"]:::idle
+        WDATA["web-data (sonnet)<br/>lib/server, app/api"]:::idle
+        WUI["web-ui (sonnet)<br/>ops view, crew page, components"]:::idle
+        C3D["cafe-3d (sonnet)<br/>cafe look, characters"]:::idle
+        CB["cafe-builder (sonnet)<br/>cafe room"]:::idle
+        WQA["web-qa (sonnet)<br/>browser tests"]:::idle
         WARCH -- "contracts + plan" --> WDATA
         WDATA -- "working API" --> WUI
         WDATA -- "working API" --> C3D
-        C3D -- "style + effects" --> CB
+        C3D -- "style, effects" --> CB
         WUI -- "pages" --> WQA
         CB -- "room" --> WQA
     end
-    MAIN <-- "decision → options + pick" --> CRIT
-    MAIN <-- "hosting question → plan" --> PLAT
-    MAIN <-- "agent change → model, tools" --> DIR
-    MAIN <-- "finished step → lesson" --> TUT
-    MAIN <-- "crew status → this map" --> VIS
-    MAIN <-- "step, decisions → journal" --> DOC
-    MAIN <-- "built step → failures only" --> TEST
-    MAIN <-- "diff → findings" --> REV
-    MAIN <-- "diff → CLEAN or problems" --> PRIV
-    MAIN <-- "cleanup → proposal, Kai approves" --> DEL
-    MAIN -- "web step + last hand-off note" --> WEB
+    MAIN <-- "decision: options and pick" --> CRIT
+    MAIN <-- "hosting question: plan" --> PLAT
+    MAIN <-- "agent change: model, tools" --> DIR
+    MAIN <-- "finished step: lesson" --> TUT
+    MAIN <-- "crew status: this map" --> VIS
+    MAIN <-- "step, decisions: journal" --> DOC
+    MAIN <-- "built step: failures only" --> TEST
+    MAIN <-- "diff: findings" --> REV
+    MAIN <-- "diff: CLEAN or problems" --> PRIV
+    MAIN <-- "cleanup: proposal, Kai approves" --> DEL
+    MAIN <-- "finished batch: commits" --> VK
+    MAIN -- "web step + last hand-off note" --> WARCH
     WEB -. "hand-off notes, Request for owner" .-> MAIN
     WQA -- "report" --> TEST
-    VIS -. "map link (docs/AGENT_MAP.md)" .-> DOC
     classDef human fill:#ffffff,stroke:#111,stroke-width:3px,color:#111;
     classDef main fill:#ffffff,stroke:#111,stroke-width:3px,color:#111;
-    classDef working fill:#e4002b,stroke:#e4002b,color:#fff;
-    classDef ran fill:#111,stroke:#111,color:#fff;
-    classDef idle fill:#ffffff,stroke:#8a8a8a,stroke-dasharray:5 4,color:#111;
+    classDef work fill:#b42318,stroke:#b42318,color:#fff;
+    classDef ran fill:#1f1f1d,stroke:#1f1f1d,color:#fff;
+    classDef idle fill:#ffffff,stroke:#8a8a85,stroke-dasharray:5 4,color:#111;
 ```
 
 Plain-text version (for a terminal):
 
 ```
-  Kai  (approves every commit)
-   │  plan, diff -> yes / no
-   ▼
-  MAIN ASSISTANT  (plans, builds, starts all)
-   │
-   ├── PLAN AND DECIDE ──────────── EXPLAIN AND RECORD ──────── CHECK
-   │   design-critic (opus)         tech-tutor (sonnet)         test-runner (haiku)
-   │   platform-architect (opus)   agent-visualizer (haiku)    reviewer (sonnet)
-   │   agent-director (opus)       documenter (sonnet)         privacy-check (sonnet)
-   │                                                           deleter (sonnet)
-   │
-   └── WEB CREW (docs/WEB.md, one owner per folder)
+  Kai  (approves every commit and push)
+   |  plan, diff -> yes / no
+   v
+  MAIN ASSISTANT  (plans, builds, starts the crew)
+   |
+   +-- PLAN AND DECIDE ----------- CHECK -------------------- EXPLAIN AND RECORD
+   |   design-critic (opus)         test-runner (haiku)       tech-tutor (sonnet) *working*
+   |   platform-architect (opus)    reviewer (sonnet)         agent-visualizer (haiku) *working*
+   |     *working*                  privacy-check (sonnet)    documenter (sonnet) *working*
+   |   agent-director (opus)        deleter (sonnet)          version-keeper (sonnet, new)
+   |
+   +-- WEB CREW (docs/WEB.md, one owner per folder, in this order)
+       Main sends a web step and the last hand-off note down;
+       hand-off notes and "Request for <owner>" come back up.
+
        web-architect (opus) --contracts + plan--> web-data (sonnet)
-                                                    ├-- working API --> web-ui (sonnet) --pages--------┐
-                                                    └-- working API --> cafe-3d (sonnet)               │
-                                                                          └-- style + effects -->      │
-                                                                              cafe-builder (sonnet)    │
-                                                                              └-- room --------------┴--> web-qa (sonnet) --report--> test-runner
-   MAIN <-> WEB CREW: "web step + last hand-off note" goes down;
-                      "hand-off notes, Request for <owner>" comes back up.
+                                                    |-- working API --> web-ui (sonnet) --pages--+
+                                                    '-- working API --> cafe-3d (sonnet)         |
+                                                          --style, effects--> cafe-builder (sonnet)
+                                                          --room--> web-qa (sonnet) <-----------+
+                                                          web-qa --report--> test-runner
 ```
 
 ## Diagram 4 (copy): the order of a build step
 
 ```
 Plan -> [design-critic, big decisions only] -> Build -> test-runner
-     -> (reviewer + privacy-check, same time) -> Kai approves -> Commit
-     -> tech-tutor -> (agent-visualizer + documenter, same time)
+     -> (reviewer + privacy-check, same time) -> Kai approves
+     -> version-keeper commits (brief says reviewer and privacy-check passed)
+     -> main assistant pushes ONLY after Kai's yes (settings ask on git push)
+     -> tech-tutor (after the commit, not the push)
+     -> (agent-visualizer + documenter, same time)
 
 Build when web/ is touched:
 web-architect -> web-data -> (web-ui  |  cafe-3d -> cafe-builder) -> web-qa
      -> test-runner, then reviewer + privacy-check
 ```
+
+Push guard (`.claude/settings.json`): `git push` asks first; force-push, `--force-with-lease`, rebase, `reset --hard`,
+filter-branch, `commit --no-verify` / `-n` and `vercel` are denied. Claude is never a co-author (attribution is blank in settings).
 
 Web crew file ownership (from `docs/WEB.md`; no path has two owners):
 
@@ -120,11 +128,16 @@ Web crew file ownership (from `docs/WEB.md`; no path has two owners):
 
 ## What changed
 
+- 2026-12-17, 07:48 UTC (night run update): crew is now 17 subagents (was 16). Added `version-keeper` (sonnet, explain and
+  record): topic commits, `CHANGELOG.md`, tags, push advice; never pushes. Added the "commit and push" flow (reviewer and
+  privacy-check pass, version-keeper commits, main assistant pushes only after Kai's yes). Models: opus 4, sonnet 11, haiku 2.
+  Diagram 2 now shows what each member takes in and returns. The cafe room was rebuilt as a coffee shop by cafe-builder
+  (reported by the main assistant); `/cafe/room/concepts` is a new dev-only page (owner cafe-builder). Status: unattended
+  night run; documenter, tech-tutor, platform-architect and agent-visualizer working.
 - 2026-12-17 (third update): crew is now 16 subagents. Added `agent-director` (plan and decide, opus), `cafe-builder`
-  (web crew, sonnet) and `deleter` (check, sonnet). Every member shows its model (opus 4, sonnet 10, haiku 2).
-  Web crew order is web-architect, web-data, web-ui beside cafe-3d then cafe-builder, then web-qa, then the checks.
-  `platform-architect` lost shell access. Added a cleanup flow and a model-setup flow. Header now points to `/crew` for live status.
-  No status was given for this update, so all members show as idle.
+  (web crew, sonnet) and `deleter` (check, sonnet). Web crew order is web-architect, web-data, web-ui beside cafe-3d then
+  cafe-builder, then web-qa, then the checks. `platform-architect` lost shell access. Added a cleanup flow and a model-setup
+  flow. Header now points to `/crew` for live status. No status was given for this update, so all members show as idle.
 - 2026-12-17 (second update): four new subagents `web-architect`, `web-data`, `web-ui`, `web-qa`. With `cafe-3d`
   they form the web crew (`docs/WEB.md`), drawn as its own lane with its order and owned folders. `cafe-3d` moved
   out of "Plan and decide". Added the "Request for <owner>" route and a web crew section. `documenter` finished its first batch.

@@ -117,7 +117,7 @@ Status is **made** unless marked **proposed** (waiting for Kai).
 - **Date:** 2026-12-16
 - **Context:** Step 1 needs a database.
 - **Decision:** Neon free tier is fine for demo data and getting started; real-data missions use local PostgreSQL.
-  Switching is one setting, `DATABASE_URL`.
+  Switching is one setting, `DATABASE_URL`. **Superseded by D-030 (2026-12-17): hosted Neon for real data too.**
 - **Alternatives:** one hosted database for everything.
 - **Consequences:** Kai confirms before step 5.
 
@@ -198,3 +198,93 @@ Status is **made** unless marked **proposed** (waiting for Kai).
 - **Decision:** `agent-visualizer` keeps a live agent map (`docs/AGENT_MAP.md`). `documenter` keeps this log, the build
   journal, a private interview pack, and a Google Doc snapshot at milestones. `CLAUDE.md` says to run both after each step.
 - **Why:** the project's value is that Kai can show how it was built and explain every part.
+
+### D-024 Pixel retro look chosen; the style picker deleted
+- **Date:** 2026-12-17
+- **Decided by:** Kai (choice); deletion proposed by `deleter`, approved by Kai.
+- **Context:** The cafe view had ten art styles to compare on a `/styles` page.
+- **Decision:** Pixel retro. The scene is drawn at a pixel ratio of 0.3 and stretched up, so it looks chunky. The
+  `/styles` picker was removed after the choice (`docs/CAFE_VIEW.md` section 9).
+- **Alternatives:** the other nine styles, including the earlier Japandi palette.
+- **Consequences:** the Japandi palette is replaced; text must be drawn as normal page text, not inside the canvas.
+
+### D-025 Blueprint effect: only the character turns blueprint
+- **Date:** 2026-12-17
+- **Decided by:** Kai (look); the lead built the prototypes.
+- **Decision:** A busy agent turns blueprint, and the room never does. There is no area circle. The scan-line
+  transition is Kai's favourite. A second, "realistic blueprint" look (a full-resolution overlay canvas) was built
+  next to the pixel one on the prototype. Kai has not picked between them yet. The idea comes from the clean-lab feel
+  of Portal, with no copied look.
+- **Alternatives:** a circle of blueprint around the agent; turning the whole room blueprint.
+- **Consequences:** open choice for Kai. Do not treat either blueprint look as final.
+
+### D-026 Room rebuilt from a reference photo, drawn with instanced blocks
+- **Date:** 2026-12-17
+- **Decided by:** Kai (reference and concepts); `cafe-builder` built it.
+- **Context:** Kai sent a picture of a real coffee shop. The first room cost about 510 draw calls against a budget of 150.
+- **Decision:** `cafe-builder` rebuilt the room to match the picture (about 70 percent) and drew it with instanced
+  blocks: draw calls fell from about 510 to about 90. It also built three concept rooms (open kitchen, clean lab,
+  dollhouse) on a dev-only page. Kai still picks between them.
+- **Alternatives:** keep one mesh per item and loosen the budget (rejected: the budget is a rule, see D-027).
+- **Consequences:** open choice for Kai. The 90 figure is from the lead's report; rerun the draw-call test to confirm it.
+
+### D-027 Test tooling: node --test and Playwright, draw calls as the automatic perf gate
+- **Date:** 2026-12-17
+- **Decided by:** `design-critic` recommended; Kai approved.
+- **Decision:** unit tests use Node's built-in `node --test`. Browser tests use Playwright 1.66.0. Frames per second is
+  a manual headed check on Kai's laptop, because a headless browser has no real graphics card. Draw calls
+  (`renderer.info.render.calls`, under 150) are the automatic gate. Details in `docs/WEB.md` section 6.
+- **Alternatives:** Jest or Vitest (more setup, not needed); an automatic fps gate (meaningless headless).
+- **Consequences:** the draw-call test was red on purpose until the room was instanced; the budget was not loosened.
+
+### D-028 Four more subagents, with a model each
+- **Date:** 2026-12-17
+- **Decided by:** Kai approved; `agent-director` assigns models.
+- **Decision:** added `agent-director` (picks models and tools, records them in `docs/MODELS.md`), `cafe-builder`
+  (builds the room), `deleter` (proposes cleanups, deletes nothing), `version-keeper` (checks pinned versions). Each
+  subagent has its own model (opus, sonnet or haiku), set in its file and listed in `docs/MODELS.md`.
+- **Alternatives:** one model for all (costlier, or weaker where judgment matters).
+- **Consequences:** status in `docs/MODELS.md` is "set", not "measured". Cafe staff models stay "proposed" until Kai accepts option B.
+
+### D-029 Git rules: no Claude co-author, and safety rules in settings
+- **Date:** 2026-12-17
+- **Decided by:** Kai.
+- **Decision:** Claude is never a co-author in commits or PRs; `attribution` is off in `.claude/settings.json`. The
+  first three commits were rewritten and force-pushed, with Kai's approval. Git safety rules in the same file:
+  `git push` asks first; force-push, rebase, hard reset, filter-branch, `--no-verify` and `vercel` are denied.
+- **Alternatives:** leave the attribution line; allow the commands and rely on care.
+- **Consequences:** history rewrite was a one-off. Commit hashes before 2026-12-17 changed in the rewrite, so
+  check `git log` for current ones. Tonight's work is on local branch `overnight-2026-12-17`, nothing pushed.
+  Limits (reviewer, 2026-12-17): the deny rules match by prefix, so a flag placed later (`git push origin main
+  --force`, `git commit -m x --no-verify`) is not caught; the `git push` ask rule still catches every push, and the
+  local hook still runs. A future approved rewrite needs Kai to lift the rebase/reset deny first. The `vercel` deny
+  also blocks harmless commands like `vercel env pull`; Kai runs those himself or narrows the rule.
+
+### D-030 Hosted Neon database; $100 monthly model budget
+- **Date:** 2026-12-17
+- **Decided by:** Kai.
+- **Decision:** the database is hosted Neon, created through Vercel on the Launch plan, not local. The monthly budget
+  for model calls is $100; the real cap is set in the Anthropic Console by Kai (`docs/MODELS.md`). Connection
+  secrets stay in `.env`, never in docs or commits. The Neon project name is still to be chosen.
+- **Alternatives:** local Postgres or SQLite (rejected earlier in favour of hosted, open question 1); the free tier
+  (Kai chose Launch).
+- **Consequences:** the Launch plan is usage-priced, so it can add a cost beyond the $100 model budget. Measure it.
+  Step 1 is still not ticked until the database exists and the check passes. (Update: Neon project `open-kitchen`
+  created, schema applied, check passed, step 1 ticked on 2026-12-17.)
+
+### D-031 Step 2 split: demo now, real data later; sales looked up by date + city
+- **Date:** 2026-12-17 (night run, design-critic option B).
+- **Decided by:** main assistant on design-critic's recommendation; Kai to confirm.
+- **Decision:** build step 2 as 2a (three read-only MCP tools on fabricated demo data) and leave 2b (real data) open
+  until Kai says where the data lives. `sales_for_event` looks up by date + city, with `event_id` optional, because a
+  register export usually knows only time and place. Demo files come from a seeded generator with made-up event and
+  drink names, which proves no real figure is in the repo. MCP Python SDK 2.x (`MCPServer`), bounded version ranges.
+  The tools never write and never log events; the calling agent logs `tool_call` and `tool_result` (step 3). Calls
+  made by hand through Claude Code's `/mcp` are not logged; acceptable for development.
+- **Alternatives:** `event_id` as the main key (may not exist in real data); plain functions with no interface
+  (real data would touch every call site); exact pins (rejected) or open `>=` ranges (would pull in a breaking 3.x).
+- **Consequences:** if real sales do carry event ids, `event_id` becomes the fast path with no contract change.
+  Trade-off kept: `sales_for_event` takes three optional inputs rather than a union, so a call with neither id nor
+  day + city fails at call time (as a tool error), not in the schema. If both are given, `event_id` wins and the day
+  and city must agree with it. Two events on the same day and city is an error asking for `event_id`. Input limits:
+  month 1-12, limit 1-20, attendance 0 or more, calendar at most 366 days per call.
