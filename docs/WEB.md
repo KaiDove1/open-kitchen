@@ -24,6 +24,23 @@ reading mid-run. `web-data` runs before both in every web step, so the clock is 
 and the pin rules (server) and the pin placement (clock) stay with one owner. No React, no fetching, no
 `server-only` or `pg` in this folder: the browser and the static public demo (step 13) import it.
 
+**Step 12 paths (cafe view of a replay, D-041).** No new folder; every path sits in a folder that already has an owner:
+| Path | Owner | What |
+| --- | --- | --- |
+| `web/lib/contracts/cafe.ts` | `web-architect` | frame, props and text shapes for the cafe replay |
+| `web/lib/cafe/cafeTimeline.ts` | `cafe-3d` | the pure events-to-character-state module (`buildCafeTimeline`, `cafeFrameAt`, `walkProgress`, `isOutside`, `handoffVisible`, `characterEvents`) |
+| `web/lib/cafe/wallMap.ts` | `cafe-3d` | pure: map viewBox (x, y) to a point on the wall map's paper |
+| `web/app/cafe/CafeReplayView.tsx`, `web/app/cafe/CafeReplay.tsx` (and any helper beside them) | `cafe-3d` | the client-only 3D room for a replay: walking characters, wall-map outline and pins, handoff line, bubble |
+| `WALL_MAP` in `web/lib/cafe/layout.ts`; the frame mesh in `web/app/cafe/room/` | `cafe-builder` | where the wall map hangs, and its frame and paper |
+| `web/components/CafeStaffList.tsx`, `web/components/AgentReplayPanel.tsx` | `web-ui` | the HTML staff list (text equivalent of the canvas) and the agent panel |
+| the toggle in `web/app/ops/[id]/replay/ReplayView.tsx` | `web-ui` | "Cafe view / Ops view" |
+| `toReplayEvent` in `web/lib/server/ops/rows.ts`, `replayFor` in `web/lib/server/ops/queries.ts` | `web-data` | `handoffFrom` / `handoffTo` |
+
+**Why the cafe module belongs to `cafe-3d` and not to `web-data` (step 12):** the events-to-state module is named
+in `cafe-3d`'s job above, and its rules (who goes outside, how long a walk takes) are cafe rules. `web-ui` reads it
+too (staff list and panel), so in step 12 `web-ui` runs AFTER `cafe-3d`, not beside it (section 2). `web-ui`'s two
+components take plain props from `web/lib/contracts/cafe.ts`; only `ReplayView` calls the module.
+
 **Why `blender/` and `web/public/cafe/` are split by subfolder:** an asset file has the same owner as the code that
 places it. Room props (walls, bar, desks, plants) live in `blender/room/` and their exported `.glb` files in
 `web/public/cafe/room/`, owned by `cafe-builder`. Characters and style assets (textures, palettes) stay in the rest of
@@ -54,6 +71,16 @@ web-architect  --contracts + plan-->  web-data  --working API-->  web-ui  ------
 6. Then the project-wide checks: `test-runner`, then `reviewer` and `privacy-check`.
 
 Skip a crew member when the step does not touch its area.
+
+**Step 12 order (D-041):** the style is already set, and two of the readers need a file another member writes, so:
+```
+web-architect --> web-data  ------------------+
+              --> cafe-builder (WALL_MAP) ----+--> cafe-3d (module + CafeReplay) --> web-ui (toggle, staff list, panel) --> web-qa
+```
+`web-data` and `cafe-builder` may run at the same time (no shared files). `cafe-builder` goes first this time
+because `cafe-3d` places the pins on `WALL_MAP`. `web-ui` waits for `cafe-3d` because it calls the module. If
+`cafe-3d` needs a room change, it sends `Request for cafe-builder:` and the main assistant runs `cafe-builder` after
+`cafe-3d` has finished.
 
 ## 3. Rules that prevent conflicts
 - **Stay in your lane.** Need a change in a file you do not own? Do not make it. Put a line in your reply:
@@ -96,6 +123,8 @@ Skip a crew member when the step does not touch its area.
   Virginia and DC with city-level pins; linked from `/ops/[id]`) with `GET /api/ops/missions/[id]/replay`. These sit
   in folders that already have an owner: `web/app/ops/[id]/replay/` (web-ui), `web/app/api/ops/missions/[id]/replay/`
   (web-data), plus the new `web/lib/replay/` (web-data, see section 1).
+  From step 12 (D-041) `/ops/[id]/replay` has a "Cafe view / Ops view" toggle (`?view=cafe` opens the cafe view;
+  `?stats` shows draw calls). No new route: the cafe view uses the same bundle, clock and controls.
   The ops view shows real (`is_demo = false`) missions, so it is never public.
 - Every page shown publicly uses demo data. Never the business's real name or real numbers.
 - Contracts today: `web/lib/contracts/crew.ts` (build-crew map), `web/lib/contracts/ops.ts` (missions, events,
@@ -153,11 +182,23 @@ Skip a crew member when the step does not touch its area.
   (city and region only, as pin fields); the server sends stored `createdAt` and the clock applies the running
   maximum; a pin's `atEventId` is computed in SQL; pins are city level, an unknown city is a hollow "approximate"
   pin at its region's centre, and only a lead with neither is listed "Not on the map".
+  From step 12 (cafe view; D-041): `replay.ts` gains `ReplayEvent.handoffFrom` / `handoffTo` (optional,
+  `HandoffAgent | null`), `HANDOFF_AGENTS`, `toHandoffAgent()`, `REPLAY_VIEWS`, `ReplayView`, `REPLAY_VIEW_PARAM`,
+  `parseReplayView()` and an optional `view` argument on `replayPagePath()`. New `web/lib/contracts/cafe.ts`:
+  `CafeRole`, `CAFE_ROLES`, `CAFE_ROLE_LABELS`, `OUTSIDE_AGENTS`, `CAFE_TIMING`, `CAFE_LIMITS`, `CafeWalk`,
+  `CafeCharacterFrame` (with the state rules), `CafePinFrame`, `CafeBubble`, `CafeHandoffLine`, `CafeFrame`,
+  `CafeTimeline` (and the module's function list), the props `CafeReplayProps`, `CafeStaffListProps`,
+  `AgentReplayPanelProps`, the texts `CAFE_TEXT`, `cafeStaffLine()`, `cafeHandoffText()`, and `CAFE_TEST_IDS`,
+  `cafeStaffTestId()`. Three rules: the agent panel is built from replay data up to t only, never from
+  `MissionDetailResponse`; the HTML staff list is the canvas's text equivalent and what tests click; a `CafeFrame`
+  changes only when the number of shown events changes (walk progress and the handoff line are read from `tRef` per
+  animation frame, with no React render).
   Shared colours and spacing: `web/lib/theme.ts` (`missionStatusColor` for mission states; it also covers every
   `TaskStatus`, so scout cards reuse it and `StatusBadge`; from step 7 `priceChangeColor` for the plan's change
   column and flag chips; from step 8 `findingBadgeColor` for the draft's "template paragraph" badge and the
   forecast's "private" tag; from step 9 `checkVerdictColor` and `approvalStatusColor`; from step 11
-  `replayMapColor` for the replay map and, in step 12, the cafe wall map).
+  `replayMapColor` for the replay map and, in step 12, the cafe wall map; from step 12 `cafeReplayColor` for the
+  handoff line, error mark, selection and bubble).
 - The one write from the website besides starting a mission (step 9): `POST /api/ops/approvals/[id]`, through
   `guard(req, true)` (host, origin, JSON). It updates `approvals` (pending only) and `missions` (waiting_approval
   only) and appends one `approval_decided` event by `owner`, all in one transaction. `events` stays append-only.
@@ -168,6 +209,9 @@ Skip a crew member when the step does not touch its area.
   `payload.duplicates[].id` to set `ReplayPin.mergedAwayAtEventId` (the merge event's id). From findings it reads
   only `title`, `data->>'city'` and `data->>'region'` (and the scout task's `input->>'region'` as a fallback), never
   `data` or `sources` as a whole.
+  Step 12 (D-041) widens it by exactly two text values: for `type = 'handoff'` events only, `payload->>'from'` and
+  `payload->>'to'`, sent as `ReplayEvent.handoffFrom` / `handoffTo` only when the value is a `HANDOFF_AGENTS` name
+  (`toHandoffAgent()`), else null. Nothing else from any payload.
 - Database: `pg` 8.23.1 (`@types/pg` 8.23.1), used only in `web/lib/server/ops/`, behind `import "server-only"`
   (`server-only` 0.0.1). Connection string: `DATABASE_URL` in `web/.env.local` (git-ignored by `web/.gitignore`'s
   `.env*`; same value as the repo-root `.env`). The website never holds the model API key and never starts Python:

@@ -47,7 +47,7 @@ Phase 2: real multi-agent (about weeks 4 to 5)
 
 Phase 3: the wow (about weeks 6 to 8)
 - [x] Step 11: replay with speed control and streaming pins on a map (2026-12-17; D-040 to confirm with Kai; replays at 20x from stored rows, $0, hand-made approximate outline)
-- [ ] Step 12: cafe view (3D room, characters with four states)
+- [x] Step 12: cafe view (3D room, characters with four states) (2026-12-17; D-041 to confirm with Kai; a toggle on the replay page, room in code, no Blender; $0)
 - [ ] Step 13: demo mode data, video, write-up
 
 ## Rules

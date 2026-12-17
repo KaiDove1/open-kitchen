@@ -667,3 +667,46 @@ Status is **made** unless marked **proposed** (waiting for Kai).
   replace it later.
 - **To confirm with Kai:** option A as above; web-data owning `web/lib/replay/`; the hand-made outline (or a
   Natural Earth download); fading duplicates rather than showing kept leads only; leaving `finding_id` out of the scout's event payload for now.
+
+## D-041 Step 12: the cafe view is a toggle on the replay page, driven by a pure function of replay time (2026-12-17, proposed: waits on Kai)
+- **Context:** step 12 shows a mission in the 3D coffee-shop room: the scout leaves, pins appear, the scout returns,
+  and the handoff to the analyst is visible. `/cafe` already draws the room in code (no Blender on this machine, no
+  downloads tonight), and step 11 built the replay clock. design-critic reviewed the plan.
+- **Decision:**
+  - The room stays built in code (instanced blocks, React Three Fiber); no Blender, no glTF tonight. Characters are
+    code shapes that slide along the existing routes. The step 12 text in docs/BUILD_STEPS.md is changed to say so.
+  - The cafe view is a "Cafe view / Ops view" toggle on `/ops/[id]/replay` (dev only), so it uses the step 11 clock,
+    controls and feed with no second clock. `/cafe` stays the showcase room until step 13's static demo.
+  - A pure module builds per-character segments from the replay bundle once and answers "what is each character
+    doing at replay time t" (state, walk progress, pins, latest bubble, handoff line). Walk time in replay time is
+    min(2.5 s x speed, time until that agent's next change). Seeking backwards works; node:test covers the
+    "done when" with no browser.
+  - Characters that go outside: scout and menu (the menu agent is a scout subclass). Scouts are numbered 1, 2, 3 by
+    their first event; a missing task id is scout 1. An error while away keeps the character away (red mark);
+    everyone away returns at the mission's end. `owner` events have no character.
+  - Handoffs: the replay route also sends `handoffFrom` / `handoffTo` for handoff events, read from the payload
+    only when they are known agent names (a narrow widening of D-040's payload rule; nothing else from payloads).
+  - A new shared detail panel built from the replay data up to time t (not the end-state ops panels, which show
+    results early and include private cup counts), opened from the 3D character or from an HTML staff list. The
+    staff list is the text equivalent of the canvas and what the tests click.
+  - Wall map: a framed outline with pins as one instanced mesh in 3D; the readable map stays the HTML `ReplayMap`.
+  - Performance: measure at the busiest moment; blueprint copies cast no shadows; handoff lines use plain three.js
+    lines. Scope tonight: only what the "done when" needs; the counter light, scoreboard and a realistic blueprint
+    overlay wait.
+- **Why:** $0 (reads stored rows only), no new package, no download, one clock for ops and cafe, testable as pure
+  code, and the public demo in step 13 can reuse it with static data.
+- **Alternatives:** `/cafe?mission=` with a shared clock hook (ownership change, and `/cafe` is public while the data
+  route is dev-only); a hand-written glTF room (a second copy of an existing room); guessing handoff receivers from
+  the next task (wrong for scouts to manager).
+- **Crew plan (web-architect):** contracts in `web/lib/contracts/cafe.ts` and `replay.ts` (`handoffFrom`/`handoffTo`
+  limited to `HANDOFF_AGENTS`; `?view=cafe` on the replay page). Order this step: web-data and cafe-builder (wall-map
+  frame, `WALL_MAP` in `layout.ts`) in parallel, then cafe-3d (pure `web/lib/cafe/cafeTimeline.ts`, `wallMap.ts`,
+  `web/app/cafe/CafeReplayView.tsx`), then web-ui (toggle, `CafeStaffList`, `AgentReplayPanel`), then web-qa.
+  cafe-builder goes before cafe-3d because the pins sit on `WALL_MAP`. Readings of this decision: an error while
+  away keeps the character away (red); its own later `task_finished` brings it back marked errored, and the
+  mission's end brings back anyone still away; a fourth scout task uses scout seat 3; "back with results" lasts
+  until that character's next change. After reviewer: a scout's walk back is not cut short by the scouts-to-manager
+  handoff (it stays back with results through it); a return at the mission's very end is instant, because replay
+  time never passes the last event.
+- **To confirm with Kai:** the toggle inside the replay page; the room in code with no Blender; handoff from/to names
+  in the replay data; tonight's reduced scope; the three readings above.

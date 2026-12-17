@@ -144,7 +144,7 @@ Replay any mission from `events` with a speed slider. A map where pins drop as l
 **Done when:** a finished mission replays at 20x with no model calls.
 
 ### Step 12. Cafe view
-One low-poly room (Blender -> glTF), React Three Fiber scene in `web/`, characters with four states driven by events.
+One low-poly room built in code (React Three Fiber in `web/`; Blender and glTF later, D-041), characters with four states driven by events.
 Click a character to open its detail panel. Toggle between cafe view and ops view.
 **Done when:** replaying a mission shows the scout leave, pins appear, the scout return, and the handoff to the analyst.
 
