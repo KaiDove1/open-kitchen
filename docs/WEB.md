@@ -1,0 +1,125 @@
+# Web crew: who builds what in `web/`
+
+Six subagents build the website. They never write the same file, and each one builds on what the one before it
+handed over. This file is the rulebook. `web-architect` keeps it current; everyone reads it before starting.
+
+## 1. Who owns which files
+Only the owner writes to a path. Everyone may read everything.
+
+| Subagent | Job | Owns (may write) |
+| --- | --- | --- |
+| `web-architect` | Plans pages and routes, defines the shared contracts (data shapes, theme), manages packages and config | `docs/WEB.md`, `web/lib/contracts/`, `web/lib/theme.ts`, `web/package.json`, `web/package-lock.json`, `web/next.config.ts`, `web/tsconfig.json`, `web/eslint.config.mjs` |
+| `web-data` | Server side: reads Postgres, API routes, the live event feed, the crew activity reader | `web/lib/server/` (includes `web/lib/server/crew/`), `web/app/api/` (includes `web/app/api/crew/`) |
+| `web-ui` | The ops view, the /crew page and shared UI: pages, components, layout, global CSS | `web/app/page.tsx`, `web/app/layout.tsx`, `web/app/globals.css`, `web/app/ops/`, `web/app/crew/`, `web/components/` |
+| `cafe-3d` | The look of the cafe view: art style, materials, blueprint effect, camera, lights, characters, the events-to-character-state module | `web/app/cafe/` (except `room/`), `web/app/styles/`, `web/lib/cafe/` (except `layout.ts`), `web/public/cafe/` (except `room/`), `blender/` (except `room/`), `docs/CAFE_VIEW.md` |
+| `cafe-builder` | The cafe room itself: floor plan, desk and prop positions, walls, bar, desks, booths, plants, lamps, door | `web/lib/cafe/layout.ts`, `web/app/cafe/room/`, `blender/room/`, `web/public/cafe/room/` |
+| `web-qa` | Browser tests, accessibility and performance checks of the finished pages | `web/tests/`, `web/playwright.config.ts` |
+
+A new path belongs to nobody until `web-architect` adds it to this table.
+
+**Why `blender/` and `web/public/cafe/` are split by subfolder:** an asset file has the same owner as the code that
+places it. Room props (walls, bar, desks, plants) live in `blender/room/` and their exported `.glb` files in
+`web/public/cafe/room/`, owned by `cafe-builder`. Characters and style assets (textures, palettes) stay in the rest of
+`blender/` and `web/public/cafe/`, owned by `cafe-3d`. So no folder has two writers, and the `room/` name means the
+same owner in all three places (`web/app/cafe/room/`, `blender/room/`, `web/public/cafe/room/`).
+
+**The seam between `cafe-3d` and `cafe-builder`:**
+- `cafe-builder` exports one component, `CafeRoom`, from `web/app/cafe/room/CafeRoom.tsx`. `cafe-3d` mounts it once
+  in the cafe canvas. After that, room changes stay inside `room/` and need no edit from `cafe-3d`.
+- Room components build every mesh from the shared `Part` in `web/app/styles/CornerScene.tsx` (owned by `cafe-3d`), so
+  the art style and blueprint effect apply to them. `cafe-builder` reads it and never edits it.
+- Agents and their desks: `layout.ts` holds the positions; `cafe-3d`'s character code reads them to seat each agent.
+
+## 2. Order of work for a web step
+```
+web-architect  --contracts + plan-->  web-data  --working API-->  web-ui  -------------------------------+
+                                                                   cafe-3d --style + effects--> cafe-builder --+--> web-qa --> test-runner, reviewer, privacy-check
+```
+1. **web-architect** first: the plan for the step, the route list, and any new or changed contract in `web/lib/contracts/`.
+2. **web-data** builds the server side against those contracts.
+3. **web-ui** runs alongside the cafe pair: its folders do not overlap with theirs, and all of them read data only
+   through the contracts and the API.
+4. **cafe-3d** then **cafe-builder**, one after the other, never at the same time. `cafe-3d` first sets the style,
+   `Part`, the blueprint effect, camera and lights, and mounts `CafeRoom`. `cafe-builder` then builds the room on top,
+   using its hand-off note. If `cafe-builder` needs a style or `Part` change, it sends `Request for cafe-3d:` and the
+   main assistant runs `cafe-3d` again after `cafe-builder` has finished, not during.
+5. **web-qa** tests the result in a browser. It reports bugs to the owner; it never fixes app code itself.
+6. Then the project-wide checks: `test-runner`, then `reviewer` and `privacy-check`.
+
+Skip a crew member when the step does not touch its area.
+
+## 3. Rules that prevent conflicts
+- **Stay in your lane.** Need a change in a file you do not own? Do not make it. Put a line in your reply:
+  `Request for <owner>: <what and why>`. The main assistant passes it on.
+- **Contracts are the handshake.** Data shapes shared between server, ops view and cafe view live in
+  `web/lib/contracts/`. Only `web-architect` changes them, and it lists every crew member who must update after a change.
+- **Build on top, do not rewrite.** Read the last hand-off and the current code first. Extend what is there.
+  Replacing another crew member's approach needs a reason and `design-critic`.
+- **One writer per area at a time.** The main assistant runs at most one crew member per row of the table at once.
+  Parallel runs only for rows that do not share files (for example `web-ui` with `cafe-3d`, or `web-ui` with
+  `cafe-builder`). `cafe-3d` and `cafe-builder` never run at the same time: their folders sit side by side and
+  `cafe-builder` imports `cafe-3d`'s `Part`, so a change on one side can break the other mid-run.
+- **Packages are pinned exactly** and only `web-architect` adds them. Ask for one with a request line.
+- **Hand-off note.** Every crew member ends its reply with: what it built (files), which contracts it used, what it
+  did not finish, and what the next crew member needs to know. The main assistant passes that note to the next one,
+  and the `documenter` records it.
+- **Cafe hand-offs.** `cafe-3d`'s note to `cafe-builder` names any change to `Part`, the palette, the blueprint effect
+  or the room size in `docs/CAFE_VIEW.md` 9.1 to 9.5. `cafe-builder`'s note names any change to `layout.ts` (added,
+  moved or removed desks), because `cafe-3d`'s characters read it.
+
+## 4. Shared facts
+- Stack: Next.js 16.5.2 (App Router, TypeScript), React 19.3.1, three 0.187.0, React Three Fiber 9.8.2, drei 10.7.9.
+- Dev server: `npm run dev` in `web/`, bound to 127.0.0.1 (this PC only), http://127.0.0.1:3000 (tests use this address, not
+  `localhost`, which on Windows can resolve to the IPv6 `::1` where nothing listens).
+- Pages today: `/` (home, will become the ops view), `/cafe` (pixel-retro coffee shop with the 10 staff), `/cafe/prototype` (one agent in the
+  cafe corner in Pixel retro with the blueprint effect; buttons stand in for events until step 12.4; owner `cafe-3d`).
+  The `/styles` picker (ten art styles) was removed once Pixel retro was chosen.
+  Dev only: `/crew` (live build-crew map) with its API `GET /api/crew`, and `/cafe/room/concepts` (four room
+  concepts side by side, owner `cafe-builder`).
+- Every page shown publicly uses demo data. Never the business's real name or real numbers.
+- Contracts today: `web/lib/contracts/crew.ts` (build-crew map). Shared colours and spacing: `web/lib/theme.ts`.
+- Test tools: `@playwright/test` 1.66.0 (browser tests, Chromium only) and Node's built-in `node:test` (unit tests,
+  no extra package). Node 24.19 runs the `.ts` test files directly by stripping the types.
+
+## 5. Dev-only pages
+Some pages read local files from this PC (for example `/crew` reads `.claude/agents/` and `.claude/crew-activity.jsonl`),
+or are only for design work (`/cafe/room/concepts`). Today: `/crew`, `/api/crew`, `/cafe/room/concepts`.
+- The page and its API route both answer 404 when `process.env.NODE_ENV === "production"`, checked first, before any file is read.
+- File paths are fixed in the server code and resolved from the repo root (`web/` is the working directory, so the
+  repo root is one level up). No part of a path ever comes from the request.
+- Never link a dev-only page from a public page.
+- Checked 2026-12-17 with `npm run build` and `next start`: `/crew`, `/api/crew` and `/cafe/room/concepts` answer 404;
+  `/`, `/cafe` and `/cafe/prototype` answer 200. Repeat this check when a dev-only page is added.
+
+## 6. Tests
+All tests live in `web/tests/` (owner `web-qa`). Run them from `web/`.
+
+| Command | What it runs |
+| --- | --- |
+| `npm run typecheck` | `tsc --noEmit`: type-checks the whole of `web/`, tests included |
+| `npm run test:unit` | `node --test "tests/unit/**/*.test.ts"`: unit tests of plain logic in `web/lib/`, no browser, no server |
+| `npm run test:e2e` | `playwright test`: browser tests against the dev server, which must already be running (`npm run dev`) |
+| `npm test` | typecheck, then unit, then e2e; stops at the first failure |
+
+Rules:
+- **Unit tests use `node --test`** (Node's built-in runner, `node:test` and `node:assert/strict`). Files are named
+  `*.test.ts` under `web/tests/unit/`. The glob is quoted so Node expands it the same way on Windows and Linux (a bare
+  folder name does not work on Node 24).
+- **Files in `web/lib/` import each other by relative path with the `.ts` extension** (`./walk.ts`,
+  `../../contracts/crew.ts`), never with `@/`. Node runs these files without Next.js, so it cannot resolve `@/` and
+  does not guess extensions. `tsconfig.json` allows `.ts` extensions (`allowImportingTsExtensions`, legal because
+  `noEmit` is on). Pages and components in `web/app/` and `web/components/` may keep using `@/`.
+- **No TypeScript-only runtime syntax in `web/lib/`**: no `enum`, no `namespace`, no constructor parameter properties
+  (`constructor(private x: number)`). Node only strips types; it cannot run these. Use a union of string literals or
+  an `as const` object instead of an enum.
+- **`tsc --noEmit` runs alongside the tests**, because Node's type stripping skips type checking: a unit test can pass
+  while the types are wrong.
+- **Do not add `"type": "module"`** to `package.json`. The test script turns off Node's warning about it instead.
+- **Playwright runs one worker at a time.** Each 3D page uses a WebGL context and parallel browsers run out of them.
+- **Performance gates.**
+  - Frames per second is a **manual, headed check on Kai's laptop** (the separate `perf` Playwright project, left out
+    of the default run). A headless browser renders without the real graphics card, so its fps means nothing.
+  - **Draw calls are the automatic gate**: `renderer.info.render.calls` on `/cafe` must be under the budget in
+    `docs/CAFE_VIEW.md` section 6 (under 150). This test **fails today**. That is the true state of the room, and the
+    test stays red until the room is merged and instanced. Do not loosen the budget to make it pass.
+- No `webServer` block in the Playwright config yet: Kai starts the dev server himself. Add one when tests move to CI.

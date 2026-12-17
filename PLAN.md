@@ -33,7 +33,7 @@ Phase 1: skeleton (about weeks 1 to 3)
 - [ ] Step 1: repo and database (committed and pushed; still needs: create database, run the two scripts)
 - [ ] Step 2: MCP server with three read-only business data tools
 - [ ] Step 3: one scout with raw tool calling, logging every step
-- [ ] Step 4: ops page: mission list and live event feed
+- [ ] Step 4: ops page: mission list and live event feed (Next.js app scaffolded in `web/` on 2026-12-16; `/cafe` already shows an early 3D coffee shop; the ops page itself is not built)
 - [ ] Step 5: analyst + move orchestration to LangGraph (two agents hand off)
 
 Phase 2: real multi-agent (about weeks 4 to 5)
