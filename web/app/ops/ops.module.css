@@ -25,3 +25,5 @@
 .summary { overflow-wrap: anywhere; }
 .facts { display: flex; flex-wrap: wrap; gap: var(--sp-md); margin: var(--sp-sm) 0; font-size: 0.95rem; }
 .sr { position: absolute; left: -9999px; }
+.scoutTag { color: var(--muted); }
+.dupList { margin: var(--sp-xs) 0 0 var(--sp-md); }

@@ -1,7 +1,8 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { closeDb, closeStrayTestMissions } from "./helpers/seed";
 
-// Needs the $0 demo worker: python -m cafe_agents.worker --fake. Submits a DEMO mission only.
+// Needs the $0 demo worker: python -m cafe_agents.worker --fake. Submits DEMO missions only.
+// Step 6: the manager splits a mission into scouts that run at once; the fake scouts play back made-up events.
 test.setTimeout(120_000);
 
 test.afterAll(async () => {
@@ -9,58 +10,50 @@ test.afterAll(async () => {
   await closeDb();
 });
 
-test("demo mission end to end through the fake worker", async ({ page }) => {
+// Starts a demo mission from the form, waits for the worker, samples the strip until done.
+// Returns the mission id and the largest "N scouts working" seen.
+async function runMission(page: Page, prompt: string): Promise<{ id: string; maxWorking: number }> {
   await closeStrayTestMissions();
   await page.goto("/ops");
-  const form = page.getByRole("form", { name: "New mission" });
-  await expect(form).toBeVisible();
+  await expect(page.getByRole("form", { name: "New mission" })).toBeVisible();
   await expect(page.getByLabel("Demo run ($0, made-up data)")).toBeChecked();
-  await page.getByLabel("Where and when, e.g. Charlottesville, March to May").fill("Test: e2e fake");
+  await page.getByLabel("Where and when, e.g. Charlottesville, March to May").fill(prompt);
   const button = page.getByRole("button", { name: "Start mission" });
-  await expect(button).toBeEnabled({ timeout: 15_000 }); // not busy
+  await expect(button).toBeEnabled({ timeout: 30_000 }); // not busy
   await button.click();
   await expect(page).toHaveURL(/\/ops\/[0-9a-f-]{36}$/);
   const id = page.url().split("/").pop()!;
-  await expect(page.getByTestId("mission-title")).toContainText("Test: e2e fake");
+  await expect(page.getByTestId("mission-title")).toContainText(prompt);
 
-  // Wait for the worker to pick it up.
-  const status = page.locator('[data-testid="status"]:visible');
+  const status = page.locator('[data-testid="status"]:visible').first();
   try {
     await expect(status).not.toContainText(/queued/i, { timeout: 30_000 });
   } catch (e) {
     if (!/Timeout/i.test(String(e))) throw e;
     await closeStrayTestMissions();
-    test.skip(true, "Mission still queued after 30 s: the fake worker is not running (python -m cafe_agents.worker --fake).");
+    throw new Error("Mission still queued after 30 s: the fake worker is not running (python -m cafe_agents.worker --fake).");
   }
 
-  // Events arrive live, with no reload.
+  // Events arrive live, with no reload. Sample the "N scouts working" line while the mission runs.
   let navigations = 0;
   page.on("framenavigated", () => navigations++);
-  await expect(page.getByTestId("event").first()).toBeVisible({ timeout: 30_000 });
-  await expect(status).toContainText(/done/i, { timeout: 60_000 });
+  let maxWorking = 0;
+  const deadline = Date.now() + 90_000;
+  while (Date.now() < deadline) {
+    const line = await page.locator('[data-testid="scouts-working"]:visible').first().textContent({ timeout: 500 }).catch(() => null);
+    const n = Number(/^(\d+) scouts? working$/.exec(line ?? "")?.[1] ?? 0);
+    maxWorking = Math.max(maxWorking, n);
+    if (/done|failed|cancelled/i.test((await status.textContent()) ?? "")) break;
+    await page.waitForTimeout(150);
+  }
+  await expect(status).toContainText(/done/i, { timeout: 10_000 });
   expect(navigations).toBe(0);
-  await expect(page.getByTestId("finding-row")).toHaveCount(3);
-  await expect(page.getByTestId("leads")).toHaveText("Leads 3"); // leads only, scores not counted
-  const hand = page.locator('[data-testid="event"][data-type="handoff"]');
-  await expect(hand).toHaveCount(1);
-  await expect(hand).toContainText(/Scout hands 3 leads to the analyst/);
-  await expectScoresRanked(page);
-  await expect(page.getByTestId("cost")).toHaveText(/^Cost \$0(\.0+)?$/);
+  return { id, maxWorking };
+}
 
-  await page.getByRole("link", { name: "Back to missions" }).click();
-  await expect(page).toHaveURL(/\/ops$/);
-  const link = page.locator(`[data-testid="mission-row"] a[href$="/ops/${id}"]`);
-  await expect(link).toBeVisible();
-  await link.click();
-  await expect(page).toHaveURL(new RegExp(`/ops/${id}$`));
-  await expect(page.getByTestId("finding-row")).toHaveCount(3);
-  await expectScoresRanked(page);
-});
-
-// Every lead has a number from the analyst, and the rows run from the highest down.
-async function expectScoresRanked(page: import("@playwright/test").Page) {
+async function expectScoresRanked(page: Page, count: number) {
   const texts = await page.getByTestId("analyst-score").allTextContents();
-  expect(texts).toHaveLength(3);
+  expect(texts).toHaveLength(count);
   const nums = texts.map((t) => Number(t));
   for (const n of nums) {
     expect(Number.isFinite(n)).toBe(true);
@@ -69,3 +62,56 @@ async function expectScoresRanked(page: import("@playwright/test").Page) {
   }
   expect([...nums].sort((a, b) => b - a)).toEqual(nums);
 }
+
+test("demo mission with no region: 3 region scouts, 7 leads, 0 duplicates", async ({ page }) => {
+  const { id, maxWorking } = await runMission(page, "Test: e2e fake");
+  expect(maxWorking, "at least 2 scouts were seen working at the same time").toBeGreaterThanOrEqual(2);
+
+  const strip = page.locator('[data-testid="scout-strip"]:visible');
+  await expect(strip.getByTestId("scouts-working")).toHaveText("3 scouts, all finished");
+  const cards = strip.getByTestId("scout-card");
+  await expect(cards).toHaveCount(3);
+  await expect(cards.filter({ hasText: "Charlottesville" })).toContainText("3 leads found");
+  await expect(cards.filter({ hasText: "Richmond" })).toContainText("2 leads found");
+  await expect(cards.filter({ hasText: "DC and Northern Virginia" })).toContainText("2 leads found");
+
+  await expect(page.getByTestId("finding-row")).toHaveCount(7);
+  await expect(page.getByTestId("leads")).toHaveText("Leads 7"); // leads only, scores not counted
+  await expect(page.locator('[data-testid="duplicates-merged"]:visible')).toContainText("0 duplicates merged");
+  const hand = page.locator('[data-testid="event"][data-type="handoff"]');
+  await expect(hand.filter({ hasText: /Manager hands 7 leads to the analyst/ })).toHaveCount(1);
+  expect(await page.locator('[data-testid="event-scout"]:visible').count()).toBeGreaterThan(0);
+  await expectScoresRanked(page, 7);
+  await expect(page.getByTestId("cost")).toHaveText(/^Cost \$0(\.0+)?$/);
+
+  await page.getByRole("link", { name: "Back to missions" }).click();
+  await expect(page).toHaveURL(/\/ops$/);
+  const link = page.locator(`[data-testid="mission-row"] a[href$="/ops/${id}"]`);
+  await expect(link).toBeVisible();
+  await link.click();
+  await expect(page).toHaveURL(new RegExp(`/ops/${id}$`));
+  await expect(page.getByTestId("finding-row")).toHaveCount(7);
+  await expectScoresRanked(page, 7);
+});
+
+test("demo mission naming Charlottesville: 3 scouts share the region, 3 leads, 6 duplicates merged", async ({ page }) => {
+  await runMission(page, "Test: Charlottesville e2e");
+  const strip = page.locator('[data-testid="scout-strip"]:visible');
+  await expect(strip.getByTestId("scouts-working")).toHaveText("3 scouts, all finished");
+  const cards = strip.getByTestId("scout-card");
+  await expect(cards).toHaveCount(3);
+  for (let i = 0; i < 3; i++) {
+    await expect(cards.nth(i)).toContainText("Charlottesville");
+    await expect(cards.nth(i)).toContainText("3 leads found");
+  }
+  await expect(page.getByTestId("finding-row")).toHaveCount(3);
+  await expect(page.getByTestId("leads")).toHaveText("Leads 3");
+  const note = page.locator('[data-testid="duplicates-merged"]:visible');
+  await expect(note).toContainText("6 duplicates merged");
+  await note.locator("summary").click();
+  await expect(note.getByTestId("duplicate")).toHaveCount(6);
+  const hand = page.locator('[data-testid="event"][data-type="handoff"]');
+  await expect(hand.filter({ hasText: /Manager hands 3 leads to the analyst/ })).toHaveCount(1);
+  await expectScoresRanked(page, 3);
+  await expect(page.getByTestId("cost")).toHaveText(/^Cost \$0(\.0+)?$/);
+});

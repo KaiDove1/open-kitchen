@@ -1,5 +1,5 @@
 // Shapes for the ops view (/ops and /ops/[id], dev only: they show real missions, so never public).
-// Mirrors db/schema.sql (missions, events, findings) as the API returns it, in camelCase.
+// Mirrors db/schema.sql (missions, tasks, events, findings) as the API returns it, in camelCase.
 // Node-safe: types plus one `as const` object, no enums, so plain Node can import it in unit tests.
 //
 // Database facts the server mapping must handle (pg returns these as strings or Dates):
@@ -39,10 +39,17 @@ export type Mission = {
   startedAt: string | null;
   finishedAt: string | null;
   costUsd: number; // SUM(events.cost_usd) for this mission
-  leadCount: number; // COUNT(findings) WHERE kind = 'event_lead'
+  // Merged lead count (step 6): event_lead findings whose id is NOT listed in payload.duplicates[].id of the
+  // mission's merge event(s) (see MergeView). Before the merge, and for older missions, that is every event_lead.
+  // Same rule as MissionDetailResponse.findings, so the list and the detail page agree.
+  leadCount: number;
 };
 
-// One events row, WITHOUT payload and without model/tokens/task_id: payload can hold fetched web text.
+// tasks.status, exactly the CHECK list in db/schema.sql. Every value is also a MissionStatus, so the
+// existing StatusBadge and theme.missionStatusColor can show it.
+export type TaskStatus = "queued" | "running" | "done" | "failed" | "cancelled";
+
+// One events row, WITHOUT payload and without model/tokens: payload can hold fetched web text.
 // Produced by: web-data. Read by: web-ui (the live feed). The worker writes the rows through cafe_agents.db.log_event.
 export type OpsEvent = {
   id: string; // bigserial as a string; also the feed cursor (?after=<id>)
@@ -51,6 +58,59 @@ export type OpsEvent = {
   summary: string; // one plain sentence; may quote web text
   costUsd: number;
   createdAt: string; // ISO 8601
+  // events.task_id (uuid), or null for mission-level events. Step 6: lets the feed say which scout a line
+  // came from by matching ScoutView.taskId.
+  taskId: string | null;
+};
+
+// The regions the manager hands to scouts: keys and labels mirror REGIONS in agents/cafe_agents/manager.py.
+// If a region is added there, add it here too.
+export const SCOUT_REGIONS = {
+  cville: "Charlottesville",
+  richmond: "Richmond",
+  dc_nova: "DC and Northern Virginia",
+} as const;
+export type ScoutRegion = keyof typeof SCOUT_REGIONS;
+
+// One scout of a mission: a tasks row with agent = 'scout' (kind 'scout_region'), step 6.
+// tasks.input is {region, focus, request} from the manager. Mapping rules (map defensively, input is jsonb):
+// - region: input.region when it is a key of SCOUT_REGIONS, else null (step 3-5 scouts have no region).
+// - regionLabel: SCOUT_REGIONS[region], or "All regions" when region is null.
+// - focus: input.focus when it is a string, else null (set only when several scouts share one region).
+// - leadsFound: COUNT(findings) WHERE task_id = this task AND kind = 'event_lead', duplicates INCLUDED
+//   (what this scout found, before the merge).
+// input.request is not sent: the page does not need it.
+// Produced by: web-data (lib/server/ops/). Read by: web-ui (the "who is working" strip on /ops/[id]).
+export type ScoutView = {
+  taskId: string; // tasks.id (uuid); matches OpsEvent.taskId
+  region: ScoutRegion | null;
+  regionLabel: string;
+  focus: string | null; // e.g. "farmers markets and recurring markets"
+  status: TaskStatus;
+  startedAt: string | null; // ISO 8601; several scouts running with overlapping times = working at once
+  finishedAt: string | null;
+  leadsFound: number;
+};
+
+// One lead the manager merged into another (one entry of the merge event's payload.duplicates).
+// The duplicate finding is still in `findings` the table, never deleted; the page only stops listing it.
+// Produced by: web-data. Read by: web-ui (the "N duplicates merged" note and, if shown, its list).
+export type DuplicateView = {
+  id: string; // uuid of the duplicate event_lead finding (payload.duplicates[].id)
+  title: string; // that finding's findings.title (NOT payload name); web text, render as text only
+  duplicateOf: string; // uuid of the kept lead it matched (payload.duplicates[].duplicate_of); a Finding.id
+  rule: string; // payload.duplicates[].rule, e.g. "same name, date and region"; written by manager.py
+};
+
+// The manager's merge (step 6): the ONE events row with type = 'handoff', agent = 'manager',
+// payload.from = 'scout' and payload.to = 'manager'. Payload: {from, to, found: int, kept: [finding ids],
+// duplicates: [{id, name, duplicate_of, rule}]}. The server reads this one payload to build the view and sends
+// only the fields below; it never sends the payload itself. If there were ever two, the newest (highest id) wins.
+// Produced by: web-data. Read by: web-ui (leads table note).
+export type MergeView = {
+  found: number; // payload.found when a non-negative integer, else the number of event_lead findings
+  kept: number; // payload.kept length (non-string entries ignored)
+  duplicates: DuplicateView[]; // entries whose id is a string; title "" if the finding is missing
 };
 
 // One entry of findings.sources ([{url, quote}], written by the scout).
@@ -122,15 +182,18 @@ export type MissionListResponse = {
 };
 
 // GET /api/ops/missions/[id]?after=<event id> -> the mission, events with id > after (all when after is absent),
-// all leads and all scores. The detail page polls this every OPS_LIMITS.pollMs until the mission is finished.
+// all leads, all scores, the scouts and the merge. The detail page polls this every OPS_LIMITS.pollMs until the
+// mission is finished.
 // Produced by: web-data (web/app/api/ops/missions/[id]/route.ts). Read by: web-ui (/ops/[id]).
 export type MissionDetailResponse = {
   mission: Mission;
   events: OpsEvent[]; // replay order (id ascending)
-  findings: Finding[]; // kind "event_lead" only, oldest first (so the leads table and leadCount agree)
-  // kind "event_score" only, oldest first; if two share a leadId, the last one wins.
-  // Optional only until web-data's route sends it (step 5); web-architect then makes it required. Read it as `scores ?? []`.
-  scores?: EventScoreView[];
+  // kind "event_lead" only, oldest first, WITHOUT the leads listed as duplicates in the merge (same rule as
+  // Mission.leadCount). Before the merge exists every lead is listed, so the table fills live while scouts work.
+  findings: Finding[];
+  scores: EventScoreView[]; // kind "event_score" only, oldest first; if two share a leadId, the last one wins
+  scouts: ScoutView[]; // step 6: tasks with agent 'scout', oldest first (created_at, id); [] for none
+  merge: MergeView | null; // step 6: null until the manager has merged
   serverTime: string; // ISO; compare with the last event's createdAt for "stalled", so the PC clock does not matter
 };
 
@@ -147,7 +210,7 @@ export type NewMissionResponse = { mission: Mission };
 
 // Any 4xx answer from the ops API. message is plain text for the page to show.
 // invalid (400): bad JSON, request too short/long, unknown fields. confirm_needed (400): real run without confirmSpend.
-// busy (409): a mission is queued or running. no_budget (409): real run with remainingUsd below taskLimitUsd.
+// busy (409): a mission is queued or running. no_budget (409): real run with remainingUsd below missionLimitUsd.
 // forbidden (403): wrong Origin or Host. not_found (404): production, or no such mission.
 export type OpsErrorCode = "invalid" | "confirm_needed" | "busy" | "no_budget" | "forbidden" | "not_found";
 export type OpsErrorResponse = { error: OpsErrorCode; message: string };
@@ -155,9 +218,14 @@ export type OpsErrorResponse = { error: OpsErrorCode; message: string };
 // Missions in these states never change again: stop polling.
 export const FINISHED_STATUSES: readonly MissionStatus[] = ["done", "failed", "cancelled"];
 
+// One mission's shared spend cap (step 6, D-035): 3 scouts at $0.25 each plus the analyst, all from one budget.
+// Mirrors MISSION_LIMIT_USD in agents/cafe_agents/llm.py (MissionBudget.from_env).
+const MISSION_LIMIT_USD = 1.0;
+
 // Numbers and texts shared by the server guards and the page. The spend values mirror the Python defaults
-// (agents/cafe_agents/llm.py TASK_LIMIT_USD and SPEND_LIMIT_USD, run_scout.py SPEND_SINCE, worker.py MAX_AGE_MIN):
-// if Kai changes them in agents/.env, change them here too. The Python guard is the one that really stops spending.
+// (agents/cafe_agents/llm.py MISSION_LIMIT_USD and SPEND_LIMIT_USD, run_scout.py SPEND_SINCE, worker.py
+// MAX_AGE_MIN): if Kai changes them in agents/.env, change them here too. The Python guard is the one that
+// really stops spending.
 export const OPS_LIMITS = {
   requestMinChars: 3,
   requestMaxChars: 120,
@@ -165,10 +233,10 @@ export const OPS_LIMITS = {
   pollMs: 2000,
   stalledAfterMs: 3 * 60 * 1000, // running with no new event for this long: show "stalled"
   queuedExpiresMinutes: 10, // the worker cancels queued missions older than this
-  taskLimitUsd: 0.5,
+  missionLimitUsd: MISSION_LIMIT_USD, // the POST refuses a real run when less than this is left overall
   spendLimitUsd: 10,
   spendSince: "2026-12-17",
   listLimit: 50,
-  confirmSpendLabel: "This spends up to $0.50",
+  confirmSpendLabel: `This spends up to $${MISSION_LIMIT_USD.toFixed(2)}`, // "This spends up to $1.00"
   workerCommand: "python -m cafe_agents.worker",
 } as const;

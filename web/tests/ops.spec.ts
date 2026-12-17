@@ -1,13 +1,16 @@
 import { test, expect } from "@playwright/test";
-import { BAD_URL, closeDb, closeStrayTestMissions, ERROR_SUMMARY, finishMission, RANKED_TITLES, seedDone, seedStalled, SEEDED_EVENTS, SEEDED_LEADS, SEEDED_TITLE } from "./helpers/seed";
+import { OPS_LIMITS } from "../lib/contracts/ops";
+import { BAD_URL, closeDb, closeStrayTestMissions, DUP_KEPT_TITLE, DUP_RULE, DUP_TITLE, ERROR_SUMMARY, finishMission, RANKED_TITLES, SCOUT_KEPT, SCOUT_REQUEST_SECRET, SCOUTS_TITLE, seedDone, seedScouts, seedStalled, SEEDED_EVENTS, SEEDED_LEADS, SEEDED_TITLE } from "./helpers/seed";
 
 // /ops and /ops/[id]: demo data only. Needs the dev server and the database.
 test.setTimeout(60_000);
 
 let doneId = "";
+let scoutsId = "";
 test.beforeAll(async () => {
   await closeStrayTestMissions();
   doneId = await seedDone();
+  scoutsId = await seedScouts();
 });
 test.afterAll(async () => {
   await closeStrayTestMissions();
@@ -194,13 +197,13 @@ test("form: real run needs the spend box (nothing is submitted)", async ({ page 
   const input = page.getByLabel("Where and when, e.g. Charlottesville, March to May");
   const button = page.getByRole("button", { name: "Start mission" });
   await input.fill("Testville, March");
-  await expect(page.getByText("This spends up to $0.50")).toHaveCount(0);
+  await expect(page.getByText(OPS_LIMITS.confirmSpendLabel)).toHaveCount(0);
   await page.getByLabel("Demo run ($0, made-up data)").uncheck();
   await expect(page.getByText("Tick the spend box to run for real.")).toBeVisible();
   await expect(button).toBeDisabled();
-  await page.getByLabel("This spends up to $0.50").check();
+  await page.getByLabel(OPS_LIMITS.confirmSpendLabel).check();
   await expect(button).toBeEnabled(); // not clicked: that would start a real run
-  await page.getByLabel("This spends up to $0.50").uncheck();
+  await page.getByLabel(OPS_LIMITS.confirmSpendLabel).uncheck();
   await expect(button).toBeDisabled();
   expect(posts).toBe(0);
 });
@@ -264,4 +267,95 @@ test("unknown id: No such mission.", async ({ page }) => {
   await expect(page.getByText("No such mission.")).toBeVisible();
   await page.goto("/ops/not-a-uuid");
   await expect(page.getByRole("alert").first()).toBeVisible();
+});
+
+// ---- Step 6: scouts and the merge ----
+
+test("scouts: strip shows 3 cards with labels, counts and 'all finished'", async ({ page }) => {
+  await page.goto(`/ops/${scoutsId}`);
+  const strip = page.locator('[data-testid="scout-strip"]:visible');
+  await expect(strip).toBeVisible();
+  await expect(strip).toHaveAttribute("aria-label", "Scouts");
+  await expect(strip.getByTestId("scouts-working")).toHaveText("3 scouts, all finished");
+  const cards = strip.getByTestId("scout-card");
+  await expect(cards).toHaveCount(3);
+  await expect(cards.nth(0)).toContainText("Charlottesville");
+  await expect(cards.nth(0)).toContainText("farmers markets and recurring markets");
+  await expect(cards.nth(0)).toContainText("2 leads found");
+  await expect(cards.nth(1)).toContainText("Richmond");
+  await expect(cards.nth(1)).toContainText("1 lead found");
+  await expect(cards.nth(2)).toContainText("DC and Northern Virginia");
+  await expect(cards.nth(2)).toContainText("2 leads found"); // counts what it found, duplicate included
+  for (let i = 0; i < 3; i++) await expect(cards.nth(i).getByTestId("status")).toContainText(/done/i);
+  await expect(strip).not.toContainText(SCOUT_REQUEST_SECRET);
+});
+
+test("merge: '1 duplicate merged', details list kept title and rule, duplicate not in table", async ({ page }) => {
+  await page.goto(`/ops/${scoutsId}`);
+  const note = page.locator('[data-testid="duplicates-merged"]:visible');
+  await expect(note).toContainText("1 duplicate merged");
+  const details = note.locator("details");
+  await expect(details.locator("summary")).toHaveText("Show merged duplicates");
+  await details.locator("summary").click();
+  const dup = note.getByTestId("duplicate");
+  await expect(dup).toHaveCount(1);
+  await expect(dup).toHaveText(`${DUP_TITLE} - merged into ${DUP_KEPT_TITLE} (${DUP_RULE})`);
+  await expect(page.getByTestId("finding-row")).toHaveCount(SCOUT_KEPT);
+  await expect(page.getByTestId("findings-table")).not.toContainText(DUP_TITLE);
+  await expect(page.getByTestId("findings-table")).toContainText(DUP_KEPT_TITLE);
+  await expect(page.getByTestId("leads")).toHaveText(`Leads ${SCOUT_KEPT}`);
+  await expect(page.getByRole("heading", { level: 2, name: "Leads" })).toBeVisible(); // not "(found so far)"
+});
+
+test("merge: a title like <b>Demo</b> renders as text, not HTML", async ({ page }) => {
+  await page.goto(`/ops/${scoutsId}`);
+  const note = page.locator('[data-testid="duplicates-merged"]:visible');
+  await note.locator("summary").click();
+  await expect(note.getByTestId("duplicate")).toContainText("<b>Demo</b>");
+  expect(await note.locator("b").count()).toBe(0);
+});
+
+test("feed: scout lines carry a region prefix", async ({ page }) => {
+  await page.goto(`/ops/${scoutsId}`);
+  const tags = page.locator('[data-testid="event-scout"]:visible');
+  await expect(tags).toHaveCount(3);
+  await expect(tags.first()).toContainText("[Charlottesville]");
+});
+
+test("list: leadCount equals the merged count", async ({ page, request }) => {
+  const list = (await (await request.get("http://127.0.0.1:3000/api/ops/missions")).json()) as { missions: { id: string; leadCount: number }[] };
+  const m = list.missions.find((x) => x.id === scoutsId);
+  expect(m?.leadCount).toBe(SCOUT_KEPT);
+  await page.goto("/ops");
+  const row = page.getByTestId("mission-row").filter({ hasText: SCOUTS_TITLE }).first();
+  await expect(row).toContainText(String(SCOUT_KEPT));
+});
+
+test("API: detail has merge without name or payload, scouts without request", async ({ request }) => {
+  const res = await request.get(`http://127.0.0.1:3000/api/ops/missions/${scoutsId}`);
+  const text = await res.text();
+  const j = JSON.parse(text) as { merge: { found: number; kept: number; duplicates: Record<string, unknown>[] }; scouts: Record<string, unknown>[]; findings: unknown[] };
+  expect(j.merge.found).toBe(5);
+  expect(j.merge.kept).toBe(4);
+  expect(j.merge.duplicates).toHaveLength(1);
+  expect(Object.keys(j.merge.duplicates[0]).sort()).toEqual(["duplicateOf", "id", "rule", "title"]);
+  expect(j.merge.duplicates[0]).not.toHaveProperty("name");
+  expect(j.scouts).toHaveLength(3);
+  expect(j.findings).toHaveLength(SCOUT_KEPT);
+  const keysDeep = (v: unknown): string[] =>
+    Array.isArray(v) ? v.flatMap(keysDeep) : v && typeof v === "object" ? Object.entries(v).flatMap(([k, x]) => [k, ...keysDeep(x)]) : [];
+  expect(keysDeep(j)).not.toContain("payload");
+  expect(keysDeep(j)).not.toContain("name");
+  expect(text).not.toContain(SCOUT_REQUEST_SECRET);
+  expect(text).not.toContain("secret payload text");
+});
+
+test("old mission without scouts: no strip, no merge note, heading plain", async ({ page, request }) => {
+  await page.goto(`/ops/${doneId}`);
+  await expect(page.getByTestId("finding-row")).toHaveCount(SEEDED_LEADS);
+  await expect(page.locator('[data-testid="scout-strip"]:visible')).toHaveCount(0);
+  await expect(page.locator('[data-testid="duplicates-merged"]:visible')).toHaveCount(0);
+  const j = (await (await request.get(`http://127.0.0.1:3000/api/ops/missions/${doneId}`)).json()) as { scouts: unknown[]; merge: unknown };
+  expect(j.scouts).toEqual([]);
+  expect(j.merge).toBeNull();
 });

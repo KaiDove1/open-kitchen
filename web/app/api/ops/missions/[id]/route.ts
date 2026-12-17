@@ -1,7 +1,7 @@
 // GET /api/ops/missions/[id]?after=<digits> -> MissionDetailResponse. Dev only (see guard.ts).
 import { connection } from "next/server";
 import type { MissionDetailResponse } from "@/lib/contracts/ops";
-import { eventsAfter, findingsFor, getMission, scoresFor } from "@/lib/server/ops/queries";
+import { eventsAfter, findingsFor, getMission, mergeFor, scoresFor, scoutsFor } from "@/lib/server/ops/queries";
 import { errorResponse, guard } from "../../guard";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -18,11 +18,13 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   }
   const mission = await getMission(id);
   if (!mission) return errorResponse(404, "not_found", "No such mission.");
-  const [events, findings, scores] = await Promise.all([
+  const [events, findings, scores, scouts, merge] = await Promise.all([
     eventsAfter(id, afterParam ?? "0"),
     findingsFor(id),
     scoresFor(id),
+    scoutsFor(id),
+    mergeFor(id),
   ]);
-  const body: MissionDetailResponse = { mission, events, findings, scores, serverTime: new Date().toISOString() };
+  const body: MissionDetailResponse = { mission, events, findings, scores, scouts, merge, serverTime: new Date().toISOString() };
   return Response.json(body, { headers: { "Cache-Control": "no-store" } });
 }

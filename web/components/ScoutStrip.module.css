@@ -1,0 +1,7 @@
+.strip { margin: var(--sp-md) 0; }
+.working { font-weight: 700; margin-bottom: var(--sp-sm); }
+.list { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--sp-sm); padding: 0; }
+.card { border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-sm) var(--sp-md); display: grid; gap: var(--sp-xs); }
+.region { font-weight: 700; }
+.focus { color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
+.leads { font-size: 0.9rem; font-variant-numeric: tabular-nums; }

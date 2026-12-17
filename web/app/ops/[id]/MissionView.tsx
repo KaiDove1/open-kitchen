@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import type { EventScoreView, Finding, Mission, MissionDetailResponse, OpsEvent } from "@/lib/contracts/ops";
+import type { EventScoreView, Finding, MergeView, Mission, MissionDetailResponse, OpsEvent, ScoutView } from "@/lib/contracts/ops";
 import { FINISHED_STATUSES, OPS_LIMITS } from "@/lib/contracts/ops";
 import FindingsTable from "@/components/FindingsTable";
+import ScoutStrip from "@/components/ScoutStrip";
 import StatusBadge from "@/components/StatusBadge";
 import { opsVars } from "../vars";
 import styles from "../ops.module.css";
@@ -16,6 +17,8 @@ export default function MissionView() {
   const [events, setEvents] = useState<OpsEvent[]>([]);
   const [findings, setFindings] = useState<Finding[]>([]);
   const [scores, setScores] = useState<EventScoreView[]>([]);
+  const [scouts, setScouts] = useState<ScoutView[]>([]);
+  const [merge, setMerge] = useState<MergeView | null>(null);
   const [serverTime, setServerTime] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -50,6 +53,8 @@ export default function MissionView() {
         setMission(data.mission);
         setFindings(data.findings);
         setScores(data.scores ?? []);
+        setScouts(data.scouts ?? []);
+        setMerge(data.merge ?? null);
         setServerTime(data.serverTime);
         setFailed(false);
         if (FINISHED_STATUSES.includes(data.mission.status)) done = true;
@@ -84,6 +89,12 @@ export default function MissionView() {
     serverTime !== null &&
     lastAt !== null &&
     Date.parse(serverTime) - Date.parse(lastAt) > OPS_LIMITS.stalledAfterMs;
+
+  // Feed prefix: which scout a line came from. Region label, or the focus when every scout has the same region.
+  const sameRegion = scouts.length > 1 && scouts.every((s) => s.region === scouts[0].region);
+  const scoutName = new Map(scouts.map((s) => [s.taskId, (sameRegion && s.focus) || s.regionLabel]));
+  const anyRunning = scouts.some((s) => s.status === "running");
+  const keptTitle = (id: string) => findings.find((f) => f.id === id)?.title ?? "another lead";
 
   return (
     <main className={styles.page} style={opsVars}>
@@ -135,6 +146,8 @@ export default function MissionView() {
             <p className={styles.note}>Updating every {OPS_LIMITS.pollMs / 1000} seconds while this tab is visible.</p>
           )}
 
+          <ScoutStrip scouts={scouts} />
+
           <h2 className={styles.h2}>Event feed</h2>
           {events.length === 0 && <p className={styles.note}>No events yet.</p>}
           <ol className={styles.feed} aria-live="polite" aria-label="Event feed" data-testid="feed">
@@ -143,12 +156,36 @@ export default function MissionView() {
                 <span className={styles.time}>{new Date(e.createdAt).toLocaleTimeString()}</span>
                 <span>{e.agent}</span>
                 <span>{e.type === "error" ? "ERROR" : e.type}</span>
-                <span className={styles.summary}>{e.summary}</span>
+                <span className={styles.summary}>
+                  {e.taskId && scoutName.has(e.taskId) && (
+                    <span className={styles.scoutTag} data-testid="event-scout">
+                      [{scoutName.get(e.taskId)}]{" "}
+                    </span>
+                  )}
+                  {e.summary}
+                </span>
               </li>
             ))}
           </ol>
 
-          <h2 className={styles.h2}>Leads</h2>
+          <h2 className={styles.h2}>Leads{merge === null && anyRunning ? " (found so far)" : ""}</h2>
+          {merge !== null && (
+            <div className={styles.note} data-testid="duplicates-merged">
+              {merge.duplicates.length} {merge.duplicates.length === 1 ? "duplicate" : "duplicates"} merged
+              {merge.duplicates.length > 0 && (
+                <details>
+                  <summary>Show merged duplicates</summary>
+                  <ul className={styles.dupList}>
+                    {merge.duplicates.map((d) => (
+                      <li key={d.id} data-testid="duplicate">
+                        {d.title || "(untitled)"} - merged into {keptTitle(d.duplicateOf)} ({d.rule})
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </div>
+          )}
           <FindingsTable findings={findings} scores={scores} />
         </>
       )}

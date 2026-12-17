@@ -129,3 +129,74 @@ export async function finishMission(id: string): Promise<void> {
 export async function closeStrayTestMissions(): Promise<void> {
   await db().query(`UPDATE missions SET status = 'cancelled', finished_at = now() WHERE (title LIKE 'Test:%' OR prompt LIKE 'Test:%') AND is_demo AND status IN ('queued','running')`);
 }
+
+// ---- Step 6: a finished mission with 3 scouts running at once and one merged duplicate -----------------------
+export const SCOUTS_TITLE = "Test: scouts";
+export const SCOUT_REQUEST_SECRET = "Test: secret scout request text";
+export const SCOUT_FOCUS = "farmers markets and recurring markets";
+export const DUP_TITLE = "<b>Demo</b>";
+export const DUP_KEPT_TITLE = "Test Scout Alpha";
+export const DUP_RULE = "same name, date and region";
+export const SCOUT_KEPT = 4; // leads in the table after the merge
+export const SCOUT_FOUND = 5; // leads the scouts saved before the merge
+
+// Idempotent: found by title; the tasks, leads and merge event are added once, never deleted.
+export async function seedScouts(): Promise<string> {
+  const found = await db().query(`SELECT id, created_at FROM missions WHERE title = $1 AND is_demo AND status = 'done' ORDER BY created_at DESC LIMIT 1`, [SCOUTS_TITLE]);
+  let id: string;
+  let t0: number;
+  if (found.rows[0]) {
+    id = found.rows[0].id;
+    t0 = new Date(found.rows[0].created_at).getTime();
+  } else {
+    t0 = Date.now() - 1800_000;
+    const ins = await db().query(
+      `INSERT INTO missions (title, prompt, status, is_demo, created_at, started_at, finished_at)
+       VALUES ($1, 'Test: scouts prompt', 'done', true, $2, $2, $3) RETURNING id`,
+      [SCOUTS_TITLE, new Date(t0), new Date(t0 + 40_000)],
+    );
+    id = ins.rows[0].id;
+  }
+  const at = (s: number) => new Date(t0 + s * 1000);
+  const had = await db().query(`SELECT 1 FROM tasks WHERE mission_id = $1 AND agent = 'scout'`, [id]);
+  if (had.rowCount! > 0) return id;
+
+  const addTask = async (agent: string, kind: string, input: unknown, parent: string | null, from: number, to: number): Promise<string> =>
+    (await db().query(
+      `INSERT INTO tasks (mission_id, parent_task_id, agent, kind, input, status, created_at, started_at, finished_at)
+       VALUES ($1, $2, $3, $4, $5, 'done', $6, $6, $7) RETURNING id`,
+      [id, parent, agent, kind, JSON.stringify(input), at(from), at(to)],
+    )).rows[0].id;
+  const manager = await addTask("manager", "plan_scouts", {}, null, 1, 2);
+  // Overlapping start and finish times: the three scouts worked at the same time.
+  const cville = await addTask("scout", "scout_region", { region: "cville", focus: SCOUT_FOCUS, request: SCOUT_REQUEST_SECRET }, manager, 2, 20);
+  const richmond = await addTask("scout", "scout_region", { region: "richmond", focus: null, request: SCOUT_REQUEST_SECRET }, manager, 2.5, 22);
+  const nova = await addTask("scout", "scout_region", { region: "dc_nova", request: SCOUT_REQUEST_SECRET }, manager, 3, 24);
+
+  const lead = async (task: string, title: string, secs: number): Promise<string> =>
+    (await db().query(
+      `INSERT INTO findings (mission_id, task_id, agent, kind, title, data, sources, score, created_at)
+       VALUES ($1, $2, 'scout', 'event_lead', $3, $4, '[]', 0.7, $5) RETURNING id`,
+      [id, task, title, JSON.stringify({ city: "Testville", start_date: "2026-04-04", event_type: "market", quotes_checked_on_page: true }), at(secs)],
+    )).rows[0].id;
+  const alpha = await lead(cville, DUP_KEPT_TITLE, 10);
+  const delta = await lead(cville, "Test Scout Delta", 11);
+  const beta = await lead(richmond, "Test Scout Beta", 12);
+  const dup = await lead(nova, DUP_TITLE, 13);
+  const gamma = await lead(nova, "Test Scout Gamma", 14);
+
+  const ev = async (task: string | null, agent: string, type: string, summary: string, payload: unknown, secs: number) =>
+    db().query(
+      `INSERT INTO events (mission_id, task_id, agent, type, summary, payload, cost_usd, created_at) VALUES ($1, $2, $3, $4, $5, $6, 0, $7)`,
+      [id, task, agent, type, summary, JSON.stringify(payload), at(secs)],
+    );
+  await ev(null, "manager", "mission_started", "Test scouts mission started", {}, 0.5);
+  await ev(cville, "scout", "tool_call", "Test: cville scout searching", { q: "secret payload text" }, 5);
+  await ev(richmond, "scout", "tool_call", "Test: richmond scout searching", {}, 6);
+  await ev(nova, "scout", "tool_call", "Test: nova scout searching", {}, 7);
+  await ev(null, "manager", "handoff", "Manager merged 5 leads into 4.", {
+    from: "scout", to: "manager", found: SCOUT_FOUND, kept: [alpha, delta, beta, gamma],
+    duplicates: [{ id: dup, name: DUP_TITLE, duplicate_of: alpha, rule: DUP_RULE }],
+  }, 30);
+  return id;
+}

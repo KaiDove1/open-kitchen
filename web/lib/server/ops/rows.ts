@@ -2,15 +2,20 @@
 import type {
   EventScoreView,
   Finding,
+  DuplicateView,
   FindingSource,
+  MergeView,
   Mission,
   MissionStatus,
   NewMissionRequest,
   OpsErrorResponse,
   OpsEvent,
   OpsEventType,
+  ScoutRegion,
+  ScoutView,
+  TaskStatus,
 } from "../../contracts/ops.ts";
-import { OPS_LIMITS } from "../../contracts/ops.ts";
+import { OPS_LIMITS, SCOUT_REGIONS } from "../../contracts/ops.ts";
 
 type Row = Record<string, unknown>;
 
@@ -70,6 +75,7 @@ export function toOpsEvent(r: Row): OpsEvent {
     summary: String(r.summary),
     costUsd: num(r.cost_usd),
     createdAt: iso(r.created_at),
+    taskId: r.task_id === null || r.task_id === undefined ? null : String(r.task_id),
   };
 }
 
@@ -119,6 +125,50 @@ export function toEventScore(r: Row): EventScoreView {
     reasons: strList(d.reasons),
     risks: strList(d.risks),
   };
+}
+
+export function toScoutView(r: Row): ScoutView {
+  const input = obj(r.input);
+  const region: ScoutRegion | null =
+    typeof input.region === "string" && Object.hasOwn(SCOUT_REGIONS, input.region) ? (input.region as ScoutRegion) : null;
+  return {
+    taskId: String(r.id),
+    region,
+    regionLabel: region ? SCOUT_REGIONS[region] : "All regions",
+    focus: str(input.focus),
+    status: r.status as TaskStatus,
+    startedAt: safeIso(r.started_at),
+    finishedAt: safeIso(r.finished_at),
+    leadsFound: num(r.leads_found),
+  };
+}
+
+function safeIso(v: unknown): string | null {
+  if (v === null || v === undefined) return null;
+  const d = v instanceof Date ? v : new Date(String(v));
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+// payload is the manager's merge event payload (jsonb). Only counts, ids and rule text come out of it.
+// titlesById maps event_lead finding id -> title. leadCount is the fallback for `found`.
+export function toMergeView(payload: unknown, titlesById: Map<string, string>, leadCount: number): MergeView {
+  const p = obj(payload);
+  const found = typeof p.found === "number" && Number.isInteger(p.found) && p.found >= 0 ? p.found : leadCount;
+  const kept = Array.isArray(p.kept) ? p.kept.filter((x) => typeof x === "string").length : 0;
+  const duplicates: DuplicateView[] = [];
+  if (Array.isArray(p.duplicates)) {
+    for (const item of p.duplicates) {
+      const o = obj(item);
+      if (typeof o.id !== "string") continue;
+      duplicates.push({
+        id: o.id,
+        title: titlesById.get(o.id) ?? "",
+        duplicateOf: str(o.duplicate_of) ?? "",
+        rule: str(o.rule) ?? "",
+      });
+    }
+  }
+  return { found, kept, duplicates };
 }
 
 function bad(error: OpsErrorResponse["error"], message: string): OpsErrorResponse {

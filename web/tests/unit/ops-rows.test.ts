@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { checkNewMission, isErrorResponse, safeHref, toEventScore, toFinding, toMission, toOpsEvent } from "../../lib/server/ops/rows.ts";
+import { checkNewMission, isErrorResponse, safeHref, toEventScore, toFinding, toMergeView, toMission, toOpsEvent, toScoutView } from "../../lib/server/ops/rows.ts";
 
 test("toMission: numeric strings, Dates, nulls", () => {
   const m = toMission({
@@ -155,4 +155,100 @@ test("toEventScore: data that is not an object never throws", () => {
     assert.deepEqual(v.risks, []);
   }
   assert.equal(toEventScore({ id: 3, data: null }).title, "");
+});
+
+// ---- step 6: scouts and the merge ----
+
+const scoutRow = (over: Record<string, unknown> = {}) => ({
+  id: "t1",
+  input: { region: "richmond", focus: "festivals", request: "SECRET request text" },
+  status: "running",
+  started_at: new Date("2026-01-01T00:00:00Z"),
+  finished_at: null,
+  leads_found: "2",
+  ...over,
+});
+
+test("toScoutView: normal row", () => {
+  const s = toScoutView(scoutRow());
+  assert.equal(s.taskId, "t1");
+  assert.equal(s.region, "richmond");
+  assert.equal(s.regionLabel, "Richmond");
+  assert.equal(s.focus, "festivals");
+  assert.equal(s.status, "running");
+  assert.equal(s.startedAt, "2026-01-01T00:00:00.000Z");
+  assert.equal(s.finishedAt, null);
+  assert.equal(s.leadsFound, 2);
+});
+
+test("toScoutView: unknown, missing or non-string region gives All regions", () => {
+  for (const region of ["mars", 5, null, undefined, "__proto__", "toString"]) {
+    const s = toScoutView(scoutRow({ input: { region } }));
+    assert.equal(s.region, null);
+    assert.equal(s.regionLabel, "All regions");
+  }
+  assert.equal(toScoutView(scoutRow({ input: null })).region, null);
+  assert.equal(toScoutView(scoutRow({ input: "text" })).regionLabel, "All regions");
+});
+
+test("toScoutView: focus is null when missing or not a string", () => {
+  assert.equal(toScoutView(scoutRow({ input: { region: "cville" } })).focus, null);
+  assert.equal(toScoutView(scoutRow({ input: { region: "cville", focus: 7 } })).focus, null);
+  assert.equal(toScoutView(scoutRow({ input: { region: "cville", focus: { a: 1 } } })).focus, null);
+});
+
+test("toScoutView: never exposes input.request", () => {
+  const s = toScoutView(scoutRow());
+  assert.ok(!JSON.stringify(s).includes("SECRET"));
+  assert.ok(!("request" in s) && !("input" in s));
+});
+
+test("toScoutView: null or bad dates become null, junk lead count becomes 0", () => {
+  const s = toScoutView(scoutRow({ started_at: null, finished_at: "not a date", leads_found: "x" }));
+  assert.equal(s.startedAt, null);
+  assert.equal(s.finishedAt, null);
+  assert.equal(s.leadsFound, 0);
+  assert.equal(toScoutView(scoutRow({ started_at: undefined })).startedAt, null);
+});
+
+test("toMergeView: normal payload, titles looked up, kept counted", () => {
+  const titles = new Map([["d1", "Dup title"]]);
+  const m = toMergeView({ found: 5, kept: ["a", "b", "c", "d"], duplicates: [{ id: "d1", name: "ignored", duplicate_of: "a", rule: "same name" }] }, titles, 99);
+  assert.deepEqual(m, { found: 5, kept: 4, duplicates: [{ id: "d1", title: "Dup title", duplicateOf: "a", rule: "same name" }] });
+  assert.ok(!JSON.stringify(m).includes("ignored")); // payload name is never sent
+});
+
+test("toMergeView: non-array duplicates and kept give empty results", () => {
+  for (const bad of ["x", {}, null, 3, undefined]) {
+    const m = toMergeView({ found: 2, kept: bad, duplicates: bad }, new Map(), 2);
+    assert.deepEqual(m.duplicates, []);
+    assert.equal(m.kept, 0);
+  }
+  assert.deepEqual(toMergeView(null, new Map(), 4), { found: 4, kept: 0, duplicates: [] });
+  assert.deepEqual(toMergeView("junk", new Map(), 1), { found: 1, kept: 0, duplicates: [] });
+});
+
+test("toMergeView: entries with null or non-string ids are skipped; missing fields are empty text", () => {
+  const m = toMergeView(
+    { duplicates: [{ id: null }, { id: 5 }, null, "str", { duplicate_of: "a" }, { id: "x", duplicate_of: 3, rule: null }] },
+    new Map(),
+    0,
+  );
+  assert.deepEqual(m.duplicates, [{ id: "x", title: "", duplicateOf: "", rule: "" }]);
+});
+
+test("toMergeView: missing title in the map gives empty title", () => {
+  const m = toMergeView({ duplicates: [{ id: "gone", duplicate_of: "a", rule: "r" }] }, new Map([["other", "T"]]), 0);
+  assert.equal(m.duplicates[0].title, "");
+});
+
+test("toMergeView: found falls back to leadCount unless a non-negative integer", () => {
+  assert.equal(toMergeView({ found: 7 }, new Map(), 3).found, 7);
+  assert.equal(toMergeView({ found: 0 }, new Map(), 3).found, 0);
+  for (const bad of [-1, 2.5, "5", null, NaN]) assert.equal(toMergeView({ found: bad }, new Map(), 3).found, 3);
+  assert.equal(toMergeView({}, new Map(), 3).found, 3);
+});
+
+test("toMergeView: kept ignores non-string entries", () => {
+  assert.equal(toMergeView({ kept: ["a", 1, null, "b", {}] }, new Map(), 0).kept, 2);
 });

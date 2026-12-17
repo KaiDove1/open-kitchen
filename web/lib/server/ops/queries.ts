@@ -1,12 +1,30 @@
 import "server-only";
-import type { EventScoreView, Finding, Mission, NewMissionRequest, OpsEvent, SpendBudget } from "../../contracts/ops.ts";
+import type {
+  EventScoreView,
+  Finding,
+  MergeView,
+  Mission,
+  NewMissionRequest,
+  OpsEvent,
+  ScoutView,
+  SpendBudget,
+} from "../../contracts/ops.ts";
 import { OPS_LIMITS } from "../../contracts/ops.ts";
 import { getPool } from "./db.ts";
-import { toEventScore, toFinding, toMission, toOpsEvent } from "./rows.ts";
+import { toEventScore, toFinding, toMergeView, toMission, toOpsEvent, toScoutView } from "./rows.ts";
+
+// Leads the manager merged into another are listed in its merge event's payload.duplicates[].id.
+// This is the one place the server reads a payload (ids only); a non-array duplicates field counts as [].
+// Uses the outer alias f (a findings row) and, for the mission, f.mission_id.
+const NOT_DUPLICATE = `NOT EXISTS (SELECT 1 FROM events e,
+    jsonb_array_elements(CASE WHEN jsonb_typeof(e.payload->'duplicates') = 'array'
+      THEN e.payload->'duplicates' ELSE '[]'::jsonb END) d
+  WHERE e.mission_id = f.mission_id AND e.type = 'handoff' AND e.agent = 'manager'
+    AND e.payload->>'from' = 'scout' AND e.payload->>'to' = 'manager' AND d->>'id' = f.id::text)`;
 
 const MISSION_COLUMNS = `m.id, m.title, m.prompt, m.status, m.is_demo, m.created_at, m.started_at, m.finished_at,
   (SELECT COALESCE(SUM(e.cost_usd), 0) FROM events e WHERE e.mission_id = m.id) AS cost_usd,
-  (SELECT COUNT(*) FROM findings f WHERE f.mission_id = m.id AND f.kind = 'event_lead') AS lead_count`;
+  (SELECT COUNT(*) FROM findings f WHERE f.mission_id = m.id AND f.kind = 'event_lead' AND ${NOT_DUPLICATE}) AS lead_count`;
 
 const BUSY_SQL = `SELECT EXISTS (SELECT 1 FROM missions WHERE status = 'running'
   OR (status = 'queued' AND created_at > now() - make_interval(mins => $1))) AS busy`;
@@ -24,10 +42,10 @@ export async function getMission(id: string): Promise<Mission | null> {
   return res.rows[0] ? toMission(res.rows[0]) : null;
 }
 
-// Never selects payload: it can hold fetched web text.
+// Never selects payload: it can hold fetched web text (the one exception is mergeFor, ids and rule text only).
 export async function eventsAfter(id: string, afterId: string): Promise<OpsEvent[]> {
   const res = await getPool().query(
-    `SELECT id, agent, type, summary, cost_usd, created_at FROM events
+    `SELECT id, agent, type, summary, cost_usd, created_at, task_id FROM events
      WHERE mission_id = $1 AND id > $2 ORDER BY id`,
     [id, afterId],
   );
@@ -36,10 +54,39 @@ export async function eventsAfter(id: string, afterId: string): Promise<OpsEvent
 
 export async function findingsFor(id: string): Promise<Finding[]> {
   const res = await getPool().query(
-    `SELECT id, kind, title, data, sources, score FROM findings WHERE mission_id = $1 AND kind = 'event_lead' ORDER BY created_at, id`,
+    `SELECT f.id, f.kind, f.title, f.data, f.sources, f.score FROM findings f
+     WHERE f.mission_id = $1 AND f.kind = 'event_lead' AND ${NOT_DUPLICATE} ORDER BY f.created_at, f.id`,
     [id],
   );
   return res.rows.map(toFinding);
+}
+
+export async function scoutsFor(id: string): Promise<ScoutView[]> {
+  const res = await getPool().query(
+    `SELECT t.id, t.status, t.input, t.started_at, t.finished_at,
+       (SELECT COUNT(*) FROM findings f WHERE f.task_id = t.id AND f.kind = 'event_lead') AS leads_found
+     FROM tasks t WHERE t.mission_id = $1 AND t.agent = 'scout' ORDER BY t.created_at, t.id`,
+    [id],
+  );
+  return res.rows.map(toScoutView);
+}
+
+// Newest merge event only. Reads its payload (ids, counts, rule text), never sends it.
+export async function mergeFor(id: string): Promise<MergeView | null> {
+  const pool = getPool();
+  const ev = await pool.query(
+    `SELECT payload FROM events WHERE mission_id = $1 AND type = 'handoff' AND agent = 'manager'
+       AND payload->>'from' = 'scout' AND payload->>'to' = 'manager' ORDER BY id DESC LIMIT 1`,
+    [id],
+  );
+  if (!ev.rows[0]) return null;
+  const [titles, count] = await Promise.all([
+    pool.query(`SELECT id, title FROM findings WHERE mission_id = $1 AND kind = 'event_lead'`, [id]),
+    pool.query(`SELECT COUNT(*) AS n FROM findings WHERE mission_id = $1 AND kind = 'event_lead'`, [id]),
+  ]);
+  const byId = new Map<string, string>();
+  for (const r of titles.rows) byId.set(String(r.id), String(r.title ?? ""));
+  return toMergeView(ev.rows[0].payload, byId, Number(count.rows[0].n));
 }
 
 export async function scoresFor(id: string): Promise<EventScoreView[]> {
@@ -88,7 +135,7 @@ export async function insertQueuedMission(
         `SELECT COALESCE(SUM(cost_usd), 0) AS spent FROM events WHERE model IS NOT NULL AND created_at >= $1`,
         [OPS_LIMITS.spendSince],
       );
-      if (OPS_LIMITS.spendLimitUsd - Number(sp.rows[0].spent) < OPS_LIMITS.taskLimitUsd) {
+      if (OPS_LIMITS.spendLimitUsd - Number(sp.rows[0].spent) < OPS_LIMITS.missionLimitUsd) {
         await client.query("ROLLBACK");
         return { refused: "no_budget" };
       }
