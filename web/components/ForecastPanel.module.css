@@ -1,0 +1,16 @@
+.note { font-size: 0.9rem; margin: 4px 0 8px; }
+.tag { display: inline-block; color: #fff; border-radius: 999px; padding: 0 8px; font-size: 0.75rem; font-weight: 700; margin-right: 8px; }
+.wrap { overflow-x: auto; }
+.table { width: 100%; max-width: 560px; border-collapse: collapse; font-size: 0.9rem; }
+.table th, .table td { text-align: left; padding: 8px; border-bottom: 1px solid #d1d5db; }
+.table thead th { font-size: 0.8rem; color: #6b7280; }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.total th, .total td { font-weight: 700; }
+.muted { color: #6b7280; }
+.list { margin: 4px 0 8px; padding-left: 20px; font-size: 0.9rem; }
+.h3 { font-size: 0.95rem; margin: 12px 0 4px; }
+.text { overflow-wrap: anywhere; }
+.letter { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; border: 1px solid #d1d5db; border-radius: 6px; padding: 12px; max-width: 70ch; }
+.link { color: #2563eb; }
+.link:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.warn { border: 1px solid #d1d5db; border-left: 4px solid #ea580c; padding: 6px 12px; margin: 4px 0 8px; border-radius: 6px; font-weight: 700; font-size: 0.9rem; }

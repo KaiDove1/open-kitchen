@@ -1,6 +1,12 @@
 // Pure row mapping and request checks for the ops API. No pg, no server-only: node --test imports this file.
 import type {
   AgentTaskView,
+  BaselineView,
+  DraftNumberView,
+  DraftView,
+  ForecastDrinkRow,
+  ForecastView,
+  LaterAgent,
   MenuDrink,
   MenuItemView,
   PricedItemView,
@@ -20,7 +26,15 @@ import type {
   ScoutView,
   TaskStatus,
 } from "../../contracts/ops.ts";
-import { OPS_AGENTS, OPS_LIMITS, PRICED_DRINKS, SCOUT_REGIONS } from "../../contracts/ops.ts";
+import {
+  BASELINE_LABELS,
+  LATER_AGENTS,
+  OPS_AGENTS,
+  OPS_LIMITS,
+  PRICED_DRINKS,
+  SCOUT_REGIONS,
+  draftNumberSource,
+} from "../../contracts/ops.ts";
 
 type Row = Record<string, unknown>;
 
@@ -183,7 +197,8 @@ function finiteOrNull(v: unknown): number | null {
 }
 
 export function toAgentTask(r: Row): AgentTaskView {
-  const agent = r.agent === "pricer" ? "pricer" : "menu";
+  const agent: LaterAgent =
+    typeof r.agent === "string" && (LATER_AGENTS as readonly string[]).includes(r.agent) ? (r.agent as LaterAgent) : "menu";
   return {
     taskId: String(r.id),
     agent,
@@ -282,6 +297,106 @@ export function toPricePlan(r: Row, menuById: Map<string, MenuItemView>): PriceP
     city: str(d.city) ?? "",
     items,
     skipped: strList(d.skipped),
+  };
+}
+
+// ---- Step 8: forecaster and drafter ----
+
+function stripPrefix(title: string, prefix: string): string {
+  return title.startsWith(prefix) ? title.slice(prefix.length) : title;
+}
+
+// cups_by_drink -> Map of drink -> cups; only finite numbers >= 0 (others are dropped, i.e. null in the table).
+function cupsMap(v: unknown): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const [k, n] of Object.entries(obj(v))) {
+    if (typeof n === "number" && Number.isFinite(n) && n >= 0) out.set(k, n);
+  }
+  return out;
+}
+
+function toBaseline(d: Row): { view: BaselineView; cups: Map<string, number>; keys: string[] } | null {
+  const same = d.baseline_same_event_last_time;
+  const near = d.baseline_nearest_past_event;
+  const isObj = (v: unknown) => v !== null && typeof v === "object" && !Array.isArray(v);
+  const kind = isObj(same) ? "same event last time" : isObj(near) ? "nearest past event" : null;
+  if (kind === null) return null;
+  const b = obj(kind === "same event last time" ? same : near);
+  const cups = cupsMap(b.cups_by_drink);
+  let total = 0;
+  for (const n of cups.values()) total += n;
+  return {
+    view: {
+      kind,
+      label: BASELINE_LABELS[kind],
+      eventId: str(b.event_id) ?? "",
+      eventName: str(b.event_name) ?? "",
+      date: str(b.date) ?? "",
+      totalCups: total,
+    },
+    cups,
+    keys: Object.keys(obj(b.cups_by_drink)),
+  };
+}
+
+function drinkOrder(a: string, b: string): number {
+  const order = PRICED_DRINKS as readonly string[];
+  const ia = order.indexOf(a);
+  const ib = order.indexOf(b);
+  if (ia >= 0 && ib >= 0) return ia - ib;
+  if (ia >= 0) return -1;
+  if (ib >= 0) return 1;
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+export function toForecast(r: Row): ForecastView {
+  const d = obj(r.data);
+  const base = toBaseline(d);
+  const cups = cupsMap(d.cups_by_drink);
+  const names = new Set<string>([...Object.keys(obj(d.cups_by_drink)), ...(base ? base.keys : [])]);
+  const drinks: ForecastDrinkRow[] = [...names].sort(drinkOrder).map((drink) => ({
+    drink,
+    cups: cups.get(drink) ?? null,
+    baselineCups: base ? (base.cups.get(drink) ?? null) : null,
+  }));
+  return {
+    id: String(r.id),
+    leadId: str(d.lead_id),
+    leadName: str(d.lead_name) ?? stripPrefix(String(r.title ?? ""), "Forecast for "),
+    basedOn: strList(d.based_on),
+    drinks,
+    totalCups: finiteOrNull(d.total_cups),
+    peakHourCups: finiteOrNull(d.peak_hour_cups),
+    staffNeeded: finiteOrNull(d.staff_needed),
+    prepList: strList(d.prep_list),
+    baseline: base ? base.view : null,
+    notes: strList(d.notes),
+    assumptions: strList(d.assumptions),
+  };
+}
+
+export function toDraft(r: Row): DraftView {
+  const d = obj(r.data);
+  const inputs = obj(d.inputs);
+  const numbersUsed: DraftNumberView[] = Object.entries(obj(d.numbers_used))
+    .filter((e): e is [string, string] => typeof e[1] === "string")
+    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+    .map(([field, value]) => ({ field, value, from: draftNumberSource(field) }));
+  return {
+    id: String(r.id),
+    leadId: str(d.lead_id),
+    leadName: stripPrefix(String(r.title ?? ""), "Application for "),
+    kind: str(d.kind) ?? "application",
+    text: str(d.text) ?? "",
+    numbersUsed,
+    inputs: {
+      leadId: str(inputs.lead_id),
+      pricePlanId: str(inputs.price_plan_id),
+      forecastId: str(inputs.forecast_id),
+      profileVersion: str(inputs.profile_version),
+    },
+    paragraphFrom: d.paragraph_from === "model" || d.paragraph_from === "template" ? d.paragraph_from : null,
+    missing: strList(d.missing),
   };
 }
 

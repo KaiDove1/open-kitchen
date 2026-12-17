@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
-import { PRICE_PLAN_NOTE } from "../lib/contracts/ops";
+import { DRAFT_NOTE, FORECAST_NOTE, PRICE_PLAN_NOTE } from "../lib/contracts/ops";
 import { closeDb, closeStrayTestMissions } from "./helpers/seed";
+import { cupsLeakedIntoLetter } from "./helpers/cups";
 
 // Needs the $0 demo worker: python -m cafe_agents.worker --fake. Submits DEMO missions only.
 // Step 6: the manager splits a mission into scouts that run at once; the fake scouts play back made-up events.
@@ -87,8 +88,9 @@ test("demo mission with no region: 3 region scouts, 7 leads, 0 duplicates", asyn
 
   // Step 7: the menu agent and the pricer ran after the analyst.
   const agentCards = page.locator('[data-testid="agent-task-strip"]:visible').getByTestId("agent-task-card");
-  await expect(agentCards).toHaveCount(2);
+  await expect(agentCards).toHaveCount(4); // menu, pricer, forecaster, drafter
   for (const c of await agentCards.all()) await expect(c.getByTestId("status")).toContainText(/done/i);
+  for (const a of ["menu", "pricer", "forecaster", "drafter"]) await expect(page.locator(`[data-testid="agent-task-card"][data-agent="${a}"]`)).toHaveCount(1);
   await expect(page.getByTestId("menu-item")).toHaveCount(10);
   await expect(page.locator('[data-testid="menu-item"][data-drink="other"]')).toHaveCount(1);
   await expect(page.getByRole("heading", { level: 2, name: "Menu prices collected (10)" })).toBeVisible();
@@ -102,6 +104,31 @@ test("demo mission with no region: 3 region scouts, 7 leads, 0 duplicates", asyn
   for (const h of hosts) expect(h).toMatch(/^demo-cafe-[a-d]\.example\.org$/);
   await expect(page.getByTestId("feed")).toContainText("Menu agent");
   await expect(page.getByTestId("feed")).toContainText("Pricer");
+
+  // Step 8: the forecaster and drafter ran after the pricer.
+  await expect(page.getByTestId("forecast")).toBeVisible();
+  await expect(page.getByTestId("forecast-note")).toContainText(FORECAST_NOTE);
+  expect(await page.getByTestId("forecast-row").count()).toBeGreaterThan(0);
+  await expect(page.getByTestId("forecast-total")).toBeVisible();
+  await expect(page.getByTestId("draft")).toBeVisible();
+  await expect(page.getByTestId("draft-note")).toHaveText(DRAFT_NOTE);
+  expect(((await page.getByTestId("draft-text").textContent()) ?? "").trim().length).toBeGreaterThan(20);
+  await expect(page.getByTestId("draft-template-badge")).toHaveCount(0); // the fake draft's paragraph is from the model
+  await expect(page.getByTestId("forecast-pending")).toHaveCount(0);
+  await expect(page.getByTestId("draft-pending")).toHaveCount(0);
+  const inputs = page.getByTestId("draft-input");
+  await expect(inputs).toHaveCount(2);
+  await expect(inputs.nth(0).getByRole("link")).toHaveAttribute("href", "#price-plan-section");
+  await expect(inputs.nth(1).getByRole("link")).toHaveAttribute("href", "#forecast-section");
+  // no forecast cup number (any forecast, baseline or total cell) appears as a whole number in the letter text
+  const { cups, leaked } = await cupsLeakedIntoLetter(page);
+  expect(cups.length).toBeGreaterThan(0);
+  expect(leaked).toEqual([]);
+  const y = async (sel: string) => (await page.locator(sel).first().evaluate((e) => e.getBoundingClientRect().top + window.scrollY));
+  const ys = [await y("#price-plan-section"), await y("#forecast-section"), await y("#draft-section"), await y('[data-testid="menu-items"]')];
+  expect([...ys].sort((a, b) => a - b)).toEqual(ys); // price plan, forecast, draft, menu prices
+  await expect(page.getByTestId("feed")).toContainText("Forecaster");
+  await expect(page.getByTestId("feed")).toContainText("Drafter");
 
   await page.getByRole("link", { name: "Back to missions" }).click();
   await expect(page).toHaveURL(/\/ops$/);

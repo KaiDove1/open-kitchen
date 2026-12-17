@@ -293,3 +293,176 @@ export async function seedPricePlan(): Promise<string> {
 export async function bumpToTop(id: string): Promise<void> {
   await db().query(`UPDATE missions SET created_at = now() WHERE id = $1 AND is_demo AND title LIKE 'Test:%'`, [id]);
 }
+
+// ---- Step 8: forecast and draft -----------------------------------------------------------------------------
+export const FD_TITLE_FULL = "Test: forecast full";
+export const FD_TITLE_ODD = "Test: forecast odd";
+export const FD_TITLE_PLAIN = "Test: forecast plain";
+export const FD_LEAD = "Test Forecast Fair";
+export const FD_TEXT_HAZARD = "Dear <script>alert(1)</script> team,\n\n**not bold** and <b>not html</b>\n  indented line\nBye";
+export const FD_FORECAST_LATTE = 137; // a made-up cup count that must never appear inside the draft
+export const FD_UNKNOWN_ID = "00000000-0000-4000-8000-00000000f00d";
+
+type FdOpts = {
+  title: string;
+  forecast: Record<string, unknown> | null; // data of the forecast finding, null = none
+  draftText: string;
+  paragraphFrom: "model" | "template";
+  // which ids the draft records: "match" = the plan/forecast ids seeded here, "wrong" = ids not on the page, "none" = null
+  planRef: "match" | "wrong" | "none";
+  forecastRef: "match" | "wrong" | "none";
+  withPlan: boolean;
+  numbers: Record<string, unknown>;
+  missing?: unknown; // data.missing of the draft, left out when undefined
+  noDraft?: boolean; // save no draft finding (and no drafter task)
+};
+
+// Idempotent: found by title, the tasks and findings are added once and never deleted. All names are made up.
+async function seedFd(o: FdOpts): Promise<string> {
+  const found = await db().query(`SELECT id, created_at FROM missions WHERE title = $1 AND is_demo AND status = 'done' ORDER BY created_at DESC LIMIT 1`, [o.title]);
+  let id: string;
+  let t0: number;
+  if (found.rows[0]) {
+    id = found.rows[0].id;
+    t0 = new Date(found.rows[0].created_at).getTime();
+  } else {
+    t0 = Date.now() - 900_000;
+    const ins = await db().query(
+      `INSERT INTO missions (title, prompt, status, is_demo, created_at, started_at, finished_at)
+       VALUES ($1, 'Test: forecast prompt', 'done', true, $2, $2, $3) RETURNING id`,
+      [o.title, new Date(t0), new Date(t0 + 40_000)],
+    );
+    id = ins.rows[0].id;
+  }
+  const at = (s: number) => new Date(t0 + s * 1000);
+  const had = await db().query(`SELECT 1 FROM tasks WHERE mission_id = $1 AND agent = 'manager'`, [id]);
+  if (had.rowCount! > 0) return id;
+
+  const addTask = async (agent: string, kind: string, parent: string | null, from: number, to: number): Promise<string> =>
+    (await db().query(
+      `INSERT INTO tasks (mission_id, parent_task_id, agent, kind, input, status, created_at, started_at, finished_at)
+       VALUES ($1, $2, $3, $4, '{}', 'done', $5, $5, $6) RETURNING id`,
+      [id, parent, agent, kind, at(from), at(to)],
+    )).rows[0].id;
+  const manager = await addTask("manager", "plan_scouts", null, 1, 2);
+  const tForecast = await addTask("forecaster", "forecast", manager, 31, 35);
+  const tDraft = o.noDraft ? null : await addTask("drafter", "draft_application", manager, 36, 40);
+
+  const lead = (await db().query(
+    `INSERT INTO findings (mission_id, agent, kind, title, data, sources, score, created_at)
+     VALUES ($1, 'scout', 'event_lead', $2, $3, '[]', 0.7, $4) RETURNING id`,
+    [id, FD_LEAD, JSON.stringify({ city: "Testville", start_date: "2027-05-02", event_type: "market", quotes_checked_on_page: true }), at(5)],
+  )).rows[0].id;
+
+  let planId: string | null = null;
+  if (o.withPlan) {
+    const tPricer = await addTask("pricer", "price_plan", manager, 21, 30);
+    planId = (await db().query(
+      `INSERT INTO findings (mission_id, task_id, agent, kind, title, data, sources, created_at) VALUES ($1, $2, 'pricer', 'price_plan', $3, $4, '[]', $5) RETURNING id`,
+      [id, tPricer, `Price plan for ${FD_LEAD}`, JSON.stringify({ lead_id: lead, lead_name: FD_LEAD, city: "Testville", items: [], skipped: [] }), at(29)],
+    )).rows[0].id;
+  }
+  let forecastId: string | null = null;
+  if (o.forecast) {
+    forecastId = (await db().query(
+      `INSERT INTO findings (mission_id, task_id, agent, kind, title, data, sources, created_at) VALUES ($1, $2, 'forecaster', 'forecast', $3, $4, '[]', $5) RETURNING id`,
+      [id, tForecast, `Forecast for ${FD_LEAD}`, JSON.stringify({ lead_id: lead, lead_name: FD_LEAD, ...o.forecast }), at(34)],
+    )).rows[0].id;
+  }
+  const ref = (kind: "match" | "wrong" | "none", real: string | null) => (kind === "none" ? null : kind === "wrong" ? FD_UNKNOWN_ID : real);
+  if (!o.noDraft) {
+    await db().query(
+      `INSERT INTO findings (mission_id, task_id, agent, kind, title, data, sources, created_at) VALUES ($1, $2, 'drafter', 'draft', $3, $4, '[]', $5)`,
+      [id, tDraft, `Application for ${FD_LEAD}`, JSON.stringify({
+        lead_id: lead, kind: "application", text: o.draftText, numbers_used: o.numbers, paragraph_from: o.paragraphFrom,
+        ...(o.missing === undefined ? {} : { missing: o.missing }),
+        inputs: { lead_id: lead, price_plan_id: ref(o.planRef, planId), forecast_id: ref(o.forecastRef, forecastId), profile_version: "demo-1" },
+      }), at(39)],
+    );
+  }
+  await db().query(`INSERT INTO events (mission_id, task_id, agent, type, summary, cost_usd, created_at) VALUES ($1, NULL, 'manager', 'mission_started', 'Test forecast mission started', 0, $2)`, [id, at(0.5)]);
+  await db().query(`INSERT INTO events (mission_id, task_id, agent, type, summary, cost_usd, created_at) VALUES ($1, $2, 'forecaster', 'tool_call', 'Test: forecaster reading past events', 0, $3)`, [id, tForecast, at(32)]);
+  await db().query(`INSERT INTO events (mission_id, task_id, agent, type, summary, cost_usd, created_at) VALUES ($1, $2, 'drafter', 'tool_call', 'Test: drafter writing the letter', 0, $3)`, [id, tDraft, at(37)]);
+  await db().query(`INSERT INTO events (mission_id, task_id, agent, type, summary, cost_usd, created_at) VALUES ($1, NULL, 'manager', 'mission_finished', 'Test forecast mission finished', 0, $2)`, [id, at(41)]);
+  return id;
+}
+
+const NUMBERS_FULL = { "price.latte": "$4.50", "lead.start_date": "2027-05-02", "price.cold brew": "$5.00", mystery_field: "42", ignored: 5 };
+
+// Everything present; the draft links to the plan and forecast on the page; paragraph from the model.
+export function seedForecastFull(): Promise<string> {
+  return seedFd({
+    title: FD_TITLE_FULL,
+    forecast: {
+      based_on: ["demo-001", "demo-002"],
+      cups_by_drink: { latte: FD_FORECAST_LATTE, "cold brew": 61, "iced tea": 23, "zebra tea": 5 },
+      total_cups: 226, peak_hour_cups: 48, staff_needed: 4,
+      prep_list: ["latte: 137 cups", "cold brew: 61 cups"],
+      baseline_same_event_last_time: { event_id: "demo-002", event_name: "Test Forecast Fair 2026", date: "2026-05-03", cups_by_drink: { latte: 120, "cold brew": 55, chai: 9 } },
+      baseline_nearest_past_event: null,
+      notes: ["based on only 2 past event(s)", "<b>note</b> stays literal"],
+      assumptions: ["Demo assumption one", "Demo assumption two"],
+    },
+    draftText: "Dear organiser,\n\nWe would love to serve at your fair.\nLatte $4.50, cold brew $5.00.\n",
+    paragraphFrom: "model", planRef: "match", forecastRef: "match", withPlan: true, numbers: NUMBERS_FULL,
+  });
+}
+
+// No baseline, some null cells, hazard text in the draft, ids that are not on the page.
+export function seedForecastOdd(): Promise<string> {
+  return seedFd({
+    title: FD_TITLE_ODD,
+    forecast: {
+      based_on: [],
+      cups_by_drink: { latte: 77, "cold brew": -3, "iced tea": "x" },
+      total_cups: null, peak_hour_cups: null, staff_needed: null,
+      prep_list: [], notes: [], assumptions: [],
+      baseline_same_event_last_time: null, baseline_nearest_past_event: null,
+    },
+    draftText: FD_TEXT_HAZARD,
+    paragraphFrom: "model", planRef: "wrong", forecastRef: "wrong", withPlan: true, numbers: {},
+  });
+}
+
+// Nearest-past-event baseline, template paragraph, no plan id, a forecast id with no forecast on the page.
+export function seedForecastPlain(): Promise<string> {
+  return seedFd({
+    title: FD_TITLE_PLAIN,
+    forecast: null,
+    draftText: "Plain template letter.",
+    paragraphFrom: "template", planRef: "none", forecastRef: "wrong", withPlan: false, numbers: { "lead.start_date": "2027-05-02" },
+  });
+}
+
+export const FD_TITLE_INCOMPLETE = "Test: draft incomplete";
+export const FD_TITLE_PLAN_ONLY = "Test: plan only";
+
+// A draft saved without prices and forecast: data.missing = ["prices", "forecast"].
+export function seedDraftIncomplete(): Promise<string> {
+  return seedFd({
+    title: FD_TITLE_INCOMPLETE, forecast: null, draftText: "Short letter with no figures.",
+    paragraphFrom: "template", planRef: "none", forecastRef: "none", withPlan: false, numbers: {}, missing: ["prices", "forecast"],
+  });
+}
+
+// Finished, has a price plan, but no forecast and no draft were saved.
+export function seedPlanOnly(): Promise<string> {
+  return seedFd({
+    title: FD_TITLE_PLAN_ONLY, forecast: null, draftText: "", paragraphFrom: "model",
+    planRef: "none", forecastRef: "none", withPlan: true, numbers: {}, noDraft: true,
+  });
+}
+
+// A running mission with a running forecaster task and nothing saved yet. Call finishMission afterwards.
+export async function seedForecastRunning(): Promise<string> {
+  const now = Date.now();
+  const ins = await db().query(
+    `INSERT INTO missions (title, prompt, status, is_demo, created_at, started_at)
+     VALUES ('Test: forecast running', 'Test: forecast running prompt', 'running', true, $1, $1) RETURNING id`,
+    [new Date(now - 20_000)],
+  );
+  const id: string = ins.rows[0].id;
+  await db().query(`INSERT INTO tasks (mission_id, agent, kind, input, status, created_at, started_at) VALUES ($1, 'forecaster', 'forecast', '{}', 'running', $2, $2)`, [id, new Date(now - 5_000)]);
+  await addEvent(id, "mission_started", "Test forecast running started", 0, new Date(now - 10_000));
+  return id;
+}

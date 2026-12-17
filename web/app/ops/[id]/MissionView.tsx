@@ -5,7 +5,9 @@ import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type {
   AgentTaskView,
+  DraftView,
   EventScoreView,
+  ForecastView,
   Finding,
   MenuItemView,
   MergeView,
@@ -15,10 +17,12 @@ import type {
   PricePlanView,
   ScoutView,
 } from "@/lib/contracts/ops";
-import { FINISHED_STATUSES, OPS_LIMITS, opsAgentLabel } from "@/lib/contracts/ops";
+import { DRAFT_NOT_SAVED, FINISHED_STATUSES, FORECAST_NOT_SAVED, OPS_LIMITS, OPS_SECTION_IDS, opsAgentLabel } from "@/lib/contracts/ops";
 import AgentTaskStrip from "@/components/AgentTaskStrip";
 import MenuItemsList from "@/components/MenuItemsList";
 import PricePlanTable from "@/components/PricePlanTable";
+import DraftPanel from "@/components/DraftPanel";
+import ForecastPanel from "@/components/ForecastPanel";
 import FindingsTable from "@/components/FindingsTable";
 import ScoutStrip from "@/components/ScoutStrip";
 import StatusBadge from "@/components/StatusBadge";
@@ -35,6 +39,8 @@ export default function MissionView() {
   const [agentTasks, setAgentTasks] = useState<AgentTaskView[]>([]);
   const [menuItems, setMenuItems] = useState<MenuItemView[]>([]);
   const [pricePlan, setPricePlan] = useState<PricePlanView | null>(null);
+  const [forecast, setForecast] = useState<ForecastView | null>(null);
+  const [draft, setDraft] = useState<DraftView | null>(null);
   const [merge, setMerge] = useState<MergeView | null>(null);
   const [serverTime, setServerTime] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -75,6 +81,8 @@ export default function MissionView() {
         setAgentTasks(data.agentTasks ?? []);
         setMenuItems(data.menuItems ?? []);
         setPricePlan(data.pricePlan ?? null);
+        setForecast(data.forecast ?? null);
+        setDraft(data.draft ?? null);
         setServerTime(data.serverTime);
         setFailed(false);
         if (FINISHED_STATUSES.includes(data.mission.status)) done = true;
@@ -210,18 +218,54 @@ export default function MissionView() {
           <FindingsTable findings={findings} scores={scores} />
 
           {pricePlan ? (
-            <>
+            <section id={OPS_SECTION_IDS.pricePlan} aria-label="Price plan" tabIndex={-1}>
               <h2 className={styles.h2}>
                 Price plan for {pricePlan.leadName}
                 {pricePlan.city ? ` (${pricePlan.city})` : ""}
               </h2>
               <PricePlanTable plan={pricePlan} />
-            </>
+            </section>
           ) : (
             !finished &&
             mission.status !== "queued" && (
               <p className={styles.note} data-testid="price-plan-pending">
                 No price plan yet.
+              </p>
+            )
+          )}
+
+          {forecast ? (
+            <section id={OPS_SECTION_IDS.forecast} aria-label="Forecast" tabIndex={-1}>
+              <h2 className={styles.h2}>Forecast for {forecast.leadName}</h2>
+              <ForecastPanel forecast={forecast} />
+            </section>
+          ) : finished && pricePlan ? (
+            <p className={styles.note} data-testid="forecast-missing">
+              {FORECAST_NOT_SAVED}
+            </p>
+          ) : (
+            !finished &&
+            mission.status !== "queued" && (
+              <p className={styles.note} data-testid="forecast-pending">
+                No forecast yet.
+              </p>
+            )
+          )}
+
+          {draft ? (
+            <section id={OPS_SECTION_IDS.draft} aria-label="Draft">
+              <h2 className={styles.h2}>Application for {draft.leadName}</h2>
+              <DraftPanel draft={draft} pricePlan={pricePlan} forecast={forecast} />
+            </section>
+          ) : finished && pricePlan ? (
+            <p className={styles.note} data-testid="draft-missing">
+              {DRAFT_NOT_SAVED}
+            </p>
+          ) : (
+            !finished &&
+            mission.status !== "queued" && (
+              <p className={styles.note} data-testid="draft-pending">
+                No draft yet.
               </p>
             )
           )}

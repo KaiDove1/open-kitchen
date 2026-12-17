@@ -53,7 +53,7 @@ export type TaskStatus = "queued" | "running" | "done" | "failed" | "cancelled";
 // Produced by: web-data. Read by: web-ui (the live feed). The worker writes the rows through cafe_agents.db.log_event.
 export type OpsEvent = {
   id: string; // bigserial as a string; also the feed cursor (?after=<id>)
-  agent: string; // "manager", "scout", "analyst", "menu", "pricer" (see OPS_AGENTS); show with opsAgentLabel()
+  agent: string; // a key of OPS_AGENTS ("manager", "scout", ... "drafter"); show with opsAgentLabel()
   type: OpsEventType;
   summary: string; // one plain sentence; may quote web text
   costUsd: number;
@@ -176,6 +176,8 @@ export const OPS_AGENTS = {
   analyst: "Analyst",
   menu: "Menu agent",
   pricer: "Pricer",
+  forecaster: "Forecaster", // step 8
+  drafter: "Drafter", // step 8
 } as const;
 export type OpsAgent = keyof typeof OPS_AGENTS;
 export function opsAgentLabel(agent: string): string {
@@ -187,13 +189,18 @@ export const PRICED_DRINKS = ["latte", "cold brew", "matcha latte", "iced tea", 
 // A menu item's drink: one of PRICED_DRINKS, or "other" (saved but never used for pricing).
 export type MenuDrink = (typeof PRICED_DRINKS)[number] | "other";
 
-// One task of the menu agent or the pricer: a tasks row with agent 'menu' (kind 'collect_menu_prices') or
-// 'pricer' (kind 'price_plan'), children of the manager task. Created only when the mission reaches them,
-// so a mission that stops after the analyst has none.
+// The agents that run after the analyst, one task each, in mission order (step 7: menu, pricer; step 8:
+// forecaster, drafter).
+export const LATER_AGENTS = ["menu", "pricer", "forecaster", "drafter"] as const;
+export type LaterAgent = (typeof LATER_AGENTS)[number];
+
+// One task of an agent in LATER_AGENTS: a tasks row with agent 'menu' (kind 'collect_menu_prices'), 'pricer'
+// (kind 'price_plan'), 'forecaster' (kind 'forecast') or 'drafter' (kind 'draft_application'), children of the
+// manager task. Created only when the mission reaches them, so a mission that stops after the analyst has none.
 // Produced by: web-data (lib/server/ops/). Read by: web-ui (the "who is working" strip, beside the scouts).
 export type AgentTaskView = {
   taskId: string; // tasks.id (uuid); matches OpsEvent.taskId
-  agent: "menu" | "pricer";
+  agent: LaterAgent;
   label: string; // OPS_AGENTS[agent]
   status: TaskStatus;
   startedAt: string | null; // ISO 8601
@@ -274,6 +281,136 @@ export type PricePlanView = {
 // Fixed text shown above the price plan. web-qa checks for it.
 export const PRICE_PLAN_NOTE = "Proposal only. Nothing changes a price; approvals come in step 9.";
 
+// ---- Step 8: forecaster and drafter ----------------------------------------------------------------------------
+
+// HTML ids of the sections on /ops/[id], so the draft can link to the price plan and forecast it used
+// (href="#forecast-section"). Fixed strings, never built from data.
+export const OPS_SECTION_IDS = {
+  pricePlan: "price-plan-section",
+  forecast: "forecast-section",
+  draft: "draft-section",
+} as const;
+
+// Baseline.kind in agents/cafe_agents/forecaster.py, with the label the page shows.
+export const BASELINE_LABELS = {
+  "same event last time": "Same event last time",
+  "nearest past event": "Nearest past event (no same-name event found)",
+} as const;
+export type BaselineKind = keyof typeof BASELINE_LABELS;
+
+// The past event shown beside the forecast (Baseline in forecaster.py). The forecast stores two fields and fills
+// at most one: baseline_same_event_last_time, else baseline_nearest_past_event.
+// Mapping rule: kind comes from WHICH field held an object (same_event_last_time first), not from data.kind.
+export type BaselineView = {
+  kind: BaselineKind;
+  label: string; // BASELINE_LABELS[kind]
+  eventId: string; // event_id, else ""; a past-event id of the business (demo ids in demo mode)
+  eventName: string; // event_name, else ""
+  date: string; // "YYYY-MM-DD" as stored, else ""
+  totalCups: number; // sum of the baseline's cups_by_drink (finite, >= 0 values only)
+};
+
+// One drink row of the forecast table: the forecast and the baseline side by side.
+export type ForecastDrinkRow = {
+  drink: string;
+  cups: number | null; // data.cups_by_drink[drink]; null when this drink is only in the baseline
+  baselineCups: number | null; // baseline cups_by_drink[drink]; null when there is no baseline or no such drink
+};
+
+// The forecaster's forecast for the top lead: the ONE findings row of kind "forecast" (agent 'forecaster') of the
+// mission; if there were ever two, the newest (created_at, then id) wins. data = Forecast in forecaster.py:
+// {lead_id, lead_name, based_on[], cups_by_drink{drink:int}, total_cups, peak_hour_cups, staff_needed, prep_list[],
+// baseline_same_event_last_time, baseline_nearest_past_event, notes[], assumptions[]}.
+// PRIVATE: cups are the business's sales volume. Shown on the dev-only ops page only, never in a draft, never on a
+// public page. The Draft panel links to this section; it never copies a number from it.
+// Mapping rules (map defensively, data is jsonb):
+// - drinks: the union of the forecast's and the baseline's cups_by_drink keys. jsonb does not keep key order, so
+//   sort: PRICED_DRINKS order first, then any other drink alphabetically. Cups: finite numbers >= 0, else null.
+// - totalCups, peakHourCups, staffNeeded: finite numbers, else null.
+// - basedOn, prepList, notes, assumptions: the string entries only, else [].
+// - leadName: data.lead_name, else findings.title without "Forecast for "; web text.
+// Produced by: web-data (lib/server/ops/). Read by: web-ui (the Forecast panel on /ops/[id]).
+export type ForecastView = {
+  id: string; // uuid of the forecast finding; DraftView.inputs.forecastId points here
+  leadId: string | null;
+  leadName: string;
+  basedOn: string[]; // past event ids the forecast is the median of (0 to 3)
+  drinks: ForecastDrinkRow[];
+  totalCups: number | null;
+  peakHourCups: number | null; // cups in the busiest hour
+  staffNeeded: number | null;
+  prepList: string[]; // e.g. "latte: 52 cups", written by code
+  baseline: BaselineView | null; // null when no past event had sales
+  notes: string[]; // written by code, e.g. "based on only 2 past event(s)"
+  assumptions: string[]; // fixed demo assumptions, shown under FORECAST_ASSUMPTIONS_HEADING
+};
+
+// Fixed texts for the Forecast panel. web-qa checks for them.
+export const FORECAST_NOTE = "Private: these cups are the business's sales volume. They stay on this page and never go into a draft.";
+export const FORECAST_ASSUMPTIONS_HEADING = "Demo assumptions (to confirm)";
+
+// One number in the draft and where it came from (one entry of Draft.numbers_used).
+export type DraftNumberView = {
+  field: string; // e.g. "price.latte", "lead.start_date"
+  value: string; // the value as written in the text, e.g. "$4.50", "2027-05-01"
+  from: string; // draftNumberSource(field), e.g. "price plan: proposed price for latte"
+};
+
+// Plain words for a numbers_used field. Mirrors the slots in render() in agents/cafe_agents/drafter.py.
+export function draftNumberSource(field: string): string {
+  if (field.startsWith("price.")) return `price plan: proposed price for ${field.slice(6)}`;
+  const lead: Record<string, string> = {
+    "lead.start_date": "lead: start date",
+    "lead.name": "lead: event name",
+    "lead.venue": "lead: venue",
+    "lead.city": "lead: city",
+  };
+  return Object.hasOwn(lead, field) ? lead[field] : field;
+}
+
+// The drafter's application for the top lead: the ONE findings row of kind "draft" (agent 'drafter') of the
+// mission; if there were ever two, the newest (created_at, then id) wins. data = Draft in drafter.py:
+// {lead_id, kind: "application", text, numbers_used{field: value}, inputs{lead_id, price_plan_id, forecast_id,
+// profile_version}, paragraph_from: "model" | "template"}.
+// text holds web text (the lead name, venue) and one model-written paragraph: UNTRUSTED. Render it as React text
+// inside <pre> (white-space: pre-wrap), never as HTML or Markdown, never with dangerouslySetInnerHTML.
+// Nothing is sent: the checker and approvals come in step 9.
+// Mapping rules (map defensively, data is jsonb):
+// - text: data.text when a string, else "".
+// - numbersUsed: entries whose value is a string, sorted by field (jsonb does not keep key order); from =
+//   draftNumberSource(field).
+// - inputs: each value a string, else null. paragraphFrom: "model" or "template", else null.
+// - leadName: findings.title without "Application for "; web text.
+// - missing: the string entries of data.missing ("prices" and/or "forecast": the draft was made without
+//   them), else [] when data.missing is absent or not an array.
+// Produced by: web-data (lib/server/ops/). Read by: web-ui (the Draft panel on /ops/[id]).
+export type DraftView = {
+  id: string; // uuid of the draft finding
+  leadId: string | null;
+  leadName: string;
+  kind: string; // "application" today (quote mode waits on Kai)
+  text: string;
+  numbersUsed: DraftNumberView[];
+  inputs: {
+    leadId: string | null;
+    pricePlanId: string | null; // link to OPS_SECTION_IDS.pricePlan only when it equals PricePlanView.id
+    forecastId: string | null; // link to OPS_SECTION_IDS.forecast only when it equals ForecastView.id
+    profileVersion: string | null; // e.g. "demo-1"
+  };
+  paragraphFrom: "model" | "template" | null;
+  missing: string[]; // inputs the draft was made without, e.g. ["prices", "forecast"]; [] when complete
+};
+
+// Fixed texts for the Draft panel. web-qa checks for them.
+export const DRAFT_NOTE = "Draft only. Nothing is sent; the checker and approvals come in step 9.";
+export const DRAFT_TEMPLATE_BADGE = "template paragraph"; // shown when paragraphFrom is "template"
+// When DraftView.missing is not empty: DRAFT_INCOMPLETE_PREFIX + missing.join(", no "),
+// e.g. "Incomplete: no prices, no forecast".
+export const DRAFT_INCOMPLETE_PREFIX = "Incomplete: no ";
+// Shown on finished missions that have no forecast / no draft finding.
+export const FORECAST_NOT_SAVED = "No forecast was saved for this mission.";
+export const DRAFT_NOT_SAVED = "No draft was saved for this mission.";
+
 // Overall model spend since the guard's start date (the same sum the Python spend guard uses).
 // remainingUsd = limitUsd - SUM(events.cost_usd) WHERE model IS NOT NULL AND created_at >= since. Can go below 0.
 export type SpendBudget = {
@@ -305,9 +442,12 @@ export type MissionDetailResponse = {
   scouts: ScoutView[]; // step 6: tasks with agent 'scout', oldest first (created_at, id); [] for none
   merge: MergeView | null; // step 6: null until the manager has merged
   // Step 7. Optional only so an older server answer still parses; web-data always sends them.
-  agentTasks?: AgentTaskView[]; // tasks with agent 'menu' or 'pricer', oldest first (created_at, id); [] for none
+  agentTasks?: AgentTaskView[]; // tasks with agent in LATER_AGENTS, oldest first (created_at, id); [] for none
   menuItems?: MenuItemView[]; // kind "menu_item" only, oldest first, including drink "other"; [] for none
   pricePlan?: PricePlanView | null; // kind "price_plan", newest; null until the pricer has saved one
+  // Step 8. Optional for the same reason; web-data always sends them.
+  forecast?: ForecastView | null; // kind "forecast", newest; null until the forecaster has saved one
+  draft?: DraftView | null; // kind "draft", newest; null until the drafter has saved one
   serverTime: string; // ISO; compare with the last event's createdAt for "stalled", so the PC clock does not matter
 };
 

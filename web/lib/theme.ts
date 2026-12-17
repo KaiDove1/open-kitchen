@@ -37,6 +37,12 @@ export const priceChangeColor = {
   flag: "#ca8a04", // dark yellow chip for flags such as "above market"
 } as const;
 
+// Forecast and draft panels (step 8). Badges always show their word too; colour is a hint only.
+export const findingBadgeColor = {
+  template: "#92400e", // dark amber (about 7:1 with white text): the draft's paragraph came from the template
+  private: "#7c3aed", // violet: "private" tag on the forecast (business sales volume, ops page only)
+} as const;
+
 // Light tints for the lanes of the crew map.
 export const groupTint = {
   main: "#f3f4f6",

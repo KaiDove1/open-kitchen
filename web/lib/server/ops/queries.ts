@@ -1,6 +1,8 @@
 import "server-only";
 import type {
   AgentTaskView,
+  DraftView,
+  ForecastView,
   MenuItemView,
   PricePlanView,
   EventScoreView,
@@ -17,8 +19,10 @@ import { getPool } from "./db.ts";
 import {
   citedMenuItemIds,
   toAgentTask,
+  toDraft,
   toEventScore,
   toFinding,
+  toForecast,
   toMenuItem,
   toMergeView,
   toMission,
@@ -115,7 +119,7 @@ export async function scoresFor(id: string): Promise<EventScoreView[]> {
 export async function agentTasksFor(id: string): Promise<AgentTaskView[]> {
   const res = await getPool().query(
     `SELECT id, agent, status, started_at, finished_at FROM tasks
-     WHERE mission_id = $1 AND agent IN ('menu', 'pricer') ORDER BY created_at, id`,
+     WHERE mission_id = $1 AND agent IN ('menu', 'pricer', 'forecaster', 'drafter') ORDER BY created_at, id`,
     [id],
   );
   return res.rows.map(toAgentTask);
@@ -140,6 +144,27 @@ export async function menuAndPlanFor(id: string): Promise<{ menuItems: MenuItemV
   const menuItems: MenuItemView[] = menu.rows.map((r) => toMenuItem(r, cited));
   const byId = new Map(menuItems.map((m) => [m.id, m]));
   return { menuItems, pricePlan: planRow ? toPricePlan(planRow, byId) : null };
+}
+
+// Step 8. Newest forecast and newest draft of the mission. Selects findings only, never events.payload.
+export async function forecastAndDraftFor(id: string): Promise<{ forecast: ForecastView | null; draft: DraftView | null }> {
+  const pool = getPool();
+  const [fc, dr] = await Promise.all([
+    pool.query(
+      `SELECT id, title, data FROM findings WHERE mission_id = $1 AND kind = 'forecast'
+       ORDER BY created_at DESC, id DESC LIMIT 1`,
+      [id],
+    ),
+    pool.query(
+      `SELECT id, title, data FROM findings WHERE mission_id = $1 AND kind = 'draft'
+       ORDER BY created_at DESC, id DESC LIMIT 1`,
+      [id],
+    ),
+  ]);
+  return {
+    forecast: fc.rows[0] ? toForecast(fc.rows[0]) : null,
+    draft: dr.rows[0] ? toDraft(dr.rows[0]) : null,
+  };
 }
 
 // Same SQL as cafe_agents.db.model_spend_since.

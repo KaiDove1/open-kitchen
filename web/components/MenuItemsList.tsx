@@ -28,7 +28,7 @@ export default function MenuItemsList({ items }: { items: MenuItemView[] }) {
       <div className={styles.wrap}>
         <table className={styles.table}>
           <caption className={styles.muted} style={{ textAlign: "left" }}>
-            Prices read from other cafes' own menu pages.
+            Prices read from other cafes&apos; own menu pages.
           </caption>
           <thead>
             <tr>

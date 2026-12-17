@@ -167,7 +167,7 @@ test("<script> cafe name in a plan citation is literal text", async ({ page }) =
 test("agent task cards: menu agent and pricer, with status", async ({ page }) => {
   await page.goto(`/ops/${priceId}`);
   const strip = page.locator('[data-testid="agent-task-strip"]:visible');
-  await expect(strip).toHaveAttribute("aria-label", "Menu agent and pricer");
+  await expect(strip).toHaveAttribute("aria-label", "Menu, pricer, forecaster and drafter");
   const cards = strip.getByTestId("agent-task-card");
   await expect(cards).toHaveCount(2);
   await expect(page.locator('[data-testid="agent-task-card"][data-agent="menu"]')).toContainText("Menu agent");
