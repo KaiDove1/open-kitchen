@@ -359,6 +359,13 @@ Status is **made** unless marked **proposed** (waiting for Kai).
   model lines may contain only words and plain punctuation (no links, domains, emails, paths). If the analyst
   scores fewer leads than it was given, its task is marked failed and the `mission_finished` event says how many
   were scored; the mission itself stays done, because the leads are still useful.
+- **Why:** the same lead always gets the same score; it can be tested at $0; web text and the model cannot move
+  it; Kai can explain every point. LangGraph was already chosen for this step (D-002).
+- **Alternatives:** the model picks tools and the score (more "agent-like", but a different answer each run and
+  can invent numbers); code only (no model at all; stiff wording).
+- **Consequences:** the weights are a first guess on demo data (about 30 made-up past events); the evals (step
+  10) should test them against real history. Also fixed: `llm.PRICES` now lists Sonnet and Opus, because an
+  unknown model was priced at Haiku's rate (20-40x too low).
 
 ### D-035 Manager in code, 3 parallel scouts, one shared $1.00 mission budget
 - **Date:** 2026-12-17 (night run; design-critic and agent-director agreed). To confirm with Kai.
@@ -394,10 +401,61 @@ Status is **made** unless marked **proposed** (waiting for Kai).
   (simpler, but hides the parallel scouts from the graph); scouts one after another (fails the done-when).
 - **Consequences:** a `run_scout` CLI run started during a worker mission is not seen by the mission budget (the
   Console limit is the backstop). The merge weights (85%) are a first guess; the evals (step 10) should check them.
-- **Why:** the same lead always gets the same score; it can be tested at $0; web text and the model cannot move
-  it; Kai can explain every point. LangGraph was already chosen for this step (D-002).
-- **Alternatives:** the model picks tools and the score (more "agent-like", but a different answer each run and
-  can invent numbers); code only (no model at all; stiff wording).
-- **Consequences:** the weights are a first guess on demo data (about 30 made-up past events); the evals (step
-  10) should test them against real history. Also fixed: `llm.PRICES` now lists Sonnet and Opus, because an
-  unknown model was priced at Haiku's rate (20-40x too low).
+
+### D-036 Menu agent keeps only checked prices; the pricer is plain code and every price cites its evidence
+- **Date:** 2026-12-17 (night run; design-critic and agent-director agreed). To confirm with Kai.
+- **Decided by:** main assistant on both subagents' recommendation, while Kai was asleep; easy to change.
+- **Decision:**
+  - **Where it runs:** inside the event mission, after the analyst: one menu agent for the top-scored lead's city,
+    then the pricer. One menu-wide plan for that lead (no per-event markup: there is no evidence for one yet).
+  - **Menu agent (Haiku 5.5, `agents/cafe_agents/menu.py`):** the scout's loop with a `save_menu_item` tool. A
+    price is kept only from a page it opened with web_fetch, with the quote found on that page and the price inside
+    the quote, $1-15. Delivery and review sites are blocked in the web tools and again at save. The drink is mapped
+    to the business's fixed drink list, and code re-files a mismatch ("Chai Latte" saved as latte) as `other`,
+    which is never priced. 4 searches, 4 page reads, $0.25 of the $1.00 mission budget (first set at $0.15; the
+    first real run stopped early on it, see Consequences).
+  - **robots.txt (`robots.py`):** the fetch runs on Anthropic's side, so we cannot stop the visit; we decide what
+    we keep. Data from a host whose robots.txt disallows the page for `Claude-User` or `*` is not kept. No
+    robots.txt (404) = allowed; any other error = not kept. Read once per host per run, 5 s, 64 KB, no redirect to
+    another host. Policy for site terms (cannot be checked in code): only a cafe's own site, only the facts (drink,
+    size, price, link, a short quote).
+  - **Pricer (plain code, no model; `pricer.py`):** for each drink start from today's price (MCP `price_history`,
+    which cites the past events it was charged at). Competitor range = 25th-75th percentile of regular-size items
+    (10-16 oz or no size; not "large") when there are at least 3 items from 2 cafes. Inside the range: keep. Outside:
+    nearest edge. Never below the price floor (MCP `drink_costs`, the lowest price that meets the target margin);
+    if the floor is above the range, propose it and flag "above market". Round to $0.25. A `PricedItem` cannot be
+    built without a citation (past event ids or menu-item finding ids).
+  - **Costs stay private:** `drink_costs` returns only the floor, never the cost per cup; the plan stores
+    `above_cost_floor`, not a cost. Demo prices, costs and margin in `agents/demo_data/prices.json` are invented
+    and fixed (not drawn from the random seed, so the other demo files did not change).
+- **Why:** the same evidence always gives the same price; it is tested at $0; web text cannot move a price; every
+  number can be traced to a past event or a saved quote; Kai can explain each step.
+- **Alternatives:** a separate "price check" mission (cheaper over time, but needs a schema change and a second
+  flow); Sonnet as the pricer (MODELS.md had it; costs money and can invent numbers); saving prices from search
+  results (cannot be checked, and a number must be checkable).
+- **Consequences:** many cafe menus are images or built with JavaScript, so expect few usable prices; "too little
+  evidence, keep today's price" is a normal answer. When the floor sets the price, the plan shows the floor (not
+  the cost). First real run (Charlottesville, $0.155 for the whole mission): the menu agent read 6 pages and kept 4
+  prices from 2 cafes, then stopped on its $0.15 share (worst-case check at the over-100K-token rate) after
+  spending $0.043; no drink reached 3 prices from 2 cafes, so the plan kept today's prices (each citing past
+  events) and raised one drink to its floor. Share raised to $0.25.
+- **Review fixes (same night):**
+  - A cut-off quote ("$4.2") was found inside "$4.25" because quotes matched as plain substrings. They now match
+    whole words only.
+  - Any number in a quote counted as the price ("12 oz" passed as $12). Now only "$N" or "N.NN" counts, and the
+    quote must also name the drink.
+  - "2 cafes" counted the model's typed cafe names. A cafe is now a website (host), and each cafe counts once
+    (its median price).
+  - A pricer error would have marked the whole mission failed. The menu and pricer nodes now log the error and
+    keep the leads and scores.
+  - Also fixed:
+    - the blocked-site check now reads the real host name, so a port, a user name or a trailing dot can't slip
+      past it;
+    - drink checks match whole words only ("tea" is not in "steamer");
+    - a "large" written only in the menu name is not treated as regular size;
+    - prices are rounded before the floor check;
+    - robots.txt is read by our own small matcher, since Python's parser ignores `*` and `$`, so a wildcard rule
+      would have let data through;
+    - a redirect to "www." is followed;
+    - the lead's city is cleaned before it goes into the menu agent's prompt, and the lead's name is not passed. To confirm with Kai: which cafes count as competitors, the robots policy, "regular size", the demo
+  margin.

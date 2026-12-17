@@ -42,9 +42,9 @@ Why each one is a separate agent (if a reason stops being true, merge it into a 
 | --- | --- | --- | --- | --- |
 | Manager | Splits a mission into up to 3 scout tasks, merges their leads (dedupe), hands them to the analyst | Owns the plan and nothing else | none: plain code in `manager.py` and `graph.py` (D-035) | no model |
 | Scout (up to 3 at once) | Finds events in one region (or one kind of event in a region), writes leads with sources | Runs in parallel (LangGraph `Send`); isolated web context; one shared mission budget | web search, fetch page, write finding | Haiku 5.5 |
-| Menu agent | Reads public menus and prices of other cafes | Different sources and schedule from scouts | web search, fetch page | cheap |
+| Menu agent | Collects drink prices from other cafes' own menus in the top lead's city | Different sources and stricter checks than scouts (only opened pages, price inside the quote, robots.txt, no delivery or review sites) | web search, fetch page, save menu item (D-036) | Haiku 5.5 |
 | Analyst | Scores each lead against similar past events | Needs private data tools; scouts must not have them | MCP: similar_past_events, calendar (score computed in code; the model only writes reasons, no tools) | Haiku 5.5 |
-| Pricer | Sets event menu and prices | Combines analyst output and menu agent output | MCP: price_history, drink_costs | mid |
+| Pricer | Proposes a price per drink for the top lead, each with citations | Combines analyst output, menu agent output and private price data | MCP: price_history, drink_costs (plain code in `pricer.py`, D-036) | no model |
 | Forecaster | Cups per drink, prep list, staff | Numeric; scored against history | MCP: sales_for_event, calendar | mid |
 | Drafter | Writes the application or quote | Writing task with fixed inputs | none (reads findings) | mid |
 | Checker | Verifies numbers add up and every claim has a source; sends failures back | Must not see the doer's reasoning, only outputs | read findings; arithmetic in code | mid or strong |
@@ -88,20 +88,34 @@ class EventScore(BaseModel):        # analyst -> pricer, forecaster (kind = 'eve
     reasons: list[str]              # one per point added, plus up to 2 written by the model
     risks: list[str]                # one per point taken away, plus up to 2 written by the model
 
-class PricePlan(BaseModel):         # pricer -> forecaster, drafter (kind = 'price_plan')
-    lead_id: UUID
-    items: list[PricedItem]         # drink, price, basis ('past events', 'competitor range')
-    competitor_evidence: list[Source]
+class MenuItem(BaseModel):          # menu agent -> pricer (kind = 'menu_item'), agents/cafe_agents/menu.py
+    cafe_name: str
+    city: str
+    drink: str                      # one of the business's drinks, or 'other' (never priced)
+    menu_name: str                  # the menu's own wording
+    size_oz: float | None
+    size_label: str | None
+    price_usd: float                # $1-15, and written inside the quote
+    source: Source                  # a page the agent opened; the quote is on it
+
+class PricePlan(BaseModel):         # pricer -> forecaster, drafter (kind = 'price_plan'), agents/cafe_agents/pricer.py
+    lead_id: str                    # finding id of the top-scored lead
+    lead_name: str
+    city: str
+    items: list[PricedItem]         # drink, current and proposed price, change, competitor range, basis
+                                    # ('past events' | 'competitor range' | 'both'), above_cost_floor, flags,
+                                    # reason, citations (past event ids and/or menu_item finding ids; never empty)
+    skipped: list[str]              # drinks with no evidence at all
 
 class Forecast(BaseModel):          # forecaster -> drafter (kind = 'forecast')
-    lead_id: UUID
+    lead_id: str
     cups_by_drink: dict[str, int]
     prep_list: list[str]
     staff_needed: int
     baseline_same_event_last_time: dict[str, int] | None
 
 class Draft(BaseModel):             # drafter -> checker (kind = 'draft')
-    lead_id: UUID
+    lead_id: str
     kind: str                       # application / quote
     text: str
     numbers_used: dict[str, float]  # every number in the text, so the checker can recompute
@@ -121,15 +135,15 @@ The table is append-only, and `id` is the replay order.
 
 ## 4. Business data tools (MCP server, read-only)
 
-Step 2 builds the first three. Later ones are added when an agent needs them.
+Step 2 built the first three; step 7 added the two price tools. Later ones are added when an agent needs them.
 
 | Tool | Input | Output | Used by |
 | --- | --- | --- | --- |
 | sales_for_event | event id or date + location | sales by drink and by hour | analyst, forecaster |
 | similar_past_events | event type, city, month, attendance | list of past events with profit band | analyst |
 | calendar | date range | booked events and free days | manager, analyst |
-| drink_costs (later) | drink | cost per cup and margin band | pricer |
-| price_history (later) | drink | prices charged over time | pricer |
+| drink_costs | drink | the price floor (lowest price that meets the target margin); never the cost itself | pricer |
+| price_history | drink | today's price, since when, and the latest past events it was charged at | pricer |
 
 In demo mode every tool returns made-up data of the same shape, from `agents/demo_data/`.
 

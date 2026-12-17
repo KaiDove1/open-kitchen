@@ -98,6 +98,14 @@ Menu agent collects public menu prices from other cafes (respect robots.txt and 
 Pricer produces a `PricePlan` using analyst output, competitor ranges and the business's costs.
 **Done when:** every price in a plan cites either past events or a competitor source.
 
+Passed 2026-12-17 (D-036): a `PricedItem` cannot be built without a citation (tested). One real mission,
+"Charlottesville, April to May", ran scouts, analyst, menu agent and pricer for $0.155 in all. The menu agent read
+6 cafe pages and kept 4 checked prices from 2 cafes ($0.043) before its first $0.15 share stopped it (now $0.25).
+No drink had 3 prices from 2 cafes, so the plan kept today's prices, each citing past events, and raised one drink
+to its price floor. The $0 fake run gives a full range (prices kept, raised to the range, raised to the floor) and
+shows the plan on `/ops/[id]`. Tests: 108 Python (28 for menu agent, robots.txt and pricer), 68 web unit, 64
+Playwright.
+
 ### Step 8. Forecaster and drafter
 Forecaster produces a `Forecast` with the "same event last time" baseline beside it. Drafter writes the application or quote
 and lists every number it used.

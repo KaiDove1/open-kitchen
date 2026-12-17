@@ -22,6 +22,11 @@ Status words used below:
 3. ~~Git permission rules~~ Done 2026-12-17: Kai approved; applied in `.claude/settings.json` (tool finding 3).
 4. **Confirm D-035 (step 6 missions)**: Manager as plain code, 3 parallel scouts at 6 searches each, one $1.00
    budget per mission, 429 retry. Lowers cost per scout and adds no powers; recommended by `design-critic`.
+5. **Confirm D-036 (step 7 menu agent and pricer)**: (a) which competitor cafes count (any cafe the search finds
+   in the top lead's city, minus the blocked domains); (b) the robots policy (our own check for `Claude-User` and
+   `*`, 404 = allowed, error = reject); (c) "regular size" as the one size compared; (d) the invented demo cost and
+   target margin used for the cost floor. Adds about $0.04 to $0.10 per mission inside the existing $1.00 cap;
+   the pricer goes from sonnet to no model. Recommended by `design-critic`.
 
 ## Budget and hosting (Kai, 2026-12-17)
 
@@ -93,9 +98,9 @@ Fable is not used by any cafe staff agent.
 | --- | --- | --- | --- | --- | --- |
 | Manager | none (plain code, D-035) | none; code creates up to 3 tasks and logs the split with `log_event` | Splitting by keyword is fixed logic, so a model adds cost and randomness for nothing. Regions cville, richmond, dc_nova; none named gives all 3; one named gives 3 source angles in that region (markets, university, festivals/city). | proposed. Unit tests on the keyword split; step 6 real runs: tasks match the mission. Cost $0. | 2026-12-17 |
 | Scout (x3, parallel) | haiku | web search, fetch page, write finding (unchanged) | High volume, narrow job: turn web pages into `EventLead` fields. Code guardrails carry the quality (below). No private data, cannot send. Step 6: max 6 searches (was 12), target 3 leads (was 5), $0.25 cap each. Agent name stays `scout`; told apart by task id and region. | measured for cost (step 3: $0.04 to $0.10 per run at up to 12 searches). Quality proposed: `docs/EVALS.md` scout row (recall of known events, share of leads with a working source); check that 3 scouts at 6 searches find at least as many good leads as 1 scout at 12. | 2026-12-17 |
-| Menu agent | haiku | web search, fetch page | Same shape as a scout: extract menu items and prices into fixed fields. | proposed. Share of extracted prices whose quote is found on the page; owner spot check. | 2026-12-17 |
+| Menu agent | haiku (Haiku 5.5, D-036) | web search (max ~4), web fetch (max ~4), both with fixed `blocked_domains`; one client tool `save_menu_item` | Same shape as a scout: extract menu items and prices into fixed fields. One run per mission, for the top lead's city. Saves only from pages it fetched; code checks the rest (see "Menu agent and pricer"). No private data, cannot send. | proposed. Cost per mission from `events.cost_usd` (expect $0.04 to $0.10, cap $0.25; first real run $0.043). Count of saves rejected by code, by reason; owner spot check of saved prices. | 2026-12-17 |
 | Analyst | haiku (`claude-haiku-5-5`), text only; the score is plain code | Model: none (no tools at all). Code, not the model, calls MCP: similar_past_events, calendar (sales_for_event later, when the forecaster needs it) | Step 5 decision (below): the score, band and similar-event ids are computed in Python, so the model only writes a short plain-language reason from fixed fields. That is narrow writing, so haiku, not sonnet. No tools means lead text (web, untrusted) cannot make it call anything. | proposed. Cost per lead and per mission from `events.cost_usd` (target under $0.01 per mission). `docs/EVALS.md` analyst row measures the code score (baseline: rank by attendance). Reason text: spot check 2 to 3 missions against the same inputs on sonnet; switch only if haiku's reasons are wrong or misleading. | 2026-12-17 |
-| Pricer | sonnet | MCP: price_history, drink_costs | Combines analyst and menu output into prices with cited evidence. A price is a business decision; it only proposes, never changes a price. | proposed. `docs/EVALS.md` pricer row (share of prices with evidence; owner agreement). | 2026-12-17 |
+| Pricer | none (plain code, D-036; was sonnet) | none for a model. Code calls MCP `drink_costs` and `price_history` | Pricing is a fixed rule (below), so a model adds cost and randomness and would put private costs in a prompt. It only proposes a `PricePlan`; it never changes a price. A Haiku sentence per drink may come later (needs its own row). | proposed. Unit tests on the rule (range, floor, rounding, refusal). `docs/EVALS.md` pricer row: share of priced items with cited ids (must be 100%), owner agreement. Cost $0. | 2026-12-17 |
 | Forecaster | haiku | MCP: sales_for_event, calendar; arithmetic in Python tools | The numbers come from Python tools, not the model; the model fills the `Forecast` object. The drafter uses the `Forecast` numbers as given. | proposed. `docs/EVALS.md` forecaster row (error in cups per drink; baseline: same event last time). If it loses to the baseline, try sonnet. | 2026-12-17 |
 | Drafter | sonnet | none (reads findings) | Writing task with fixed inputs; tone and accuracy matter because Kai sends the result. | proposed. Whole-mission row: share of drafts approved with no human edits. | 2026-12-17 |
 | Checker | opus | read findings; arithmetic in code | Independent check of the drafter. Independence comes mainly from seeing only outputs and recomputing every number in code; a stronger model than the drafter adds a second, different view. Inputs are small, so the higher price per token costs little. | proposed. `docs/EVALS.md` checker row (30 drafts, half with a seeded error; caught versus false alarms). If sonnet catches as many, switch down. | 2026-12-17 |
@@ -148,6 +153,24 @@ code" is a design choice: run `design-critic` on the step 5 plan as usual.
   $0.30); count of 429 retries per mission (if often more than 0, lower concurrency to 2); leads per mission and
   duplicates across scouts.
 
+### Menu agent and pricer (build step 7, D-036, to confirm with Kai)
+
+- **Menu agent.** Scout-like loop on Haiku 5.5. `save_menu_item` is checked in code: the page must be one this
+  run fetched; the price digits must sit inside the exact quote found on that page; price $1 to $15; the drink is
+  mapped to the business's fixed drink list at save time (anything else is saved as "other" and never priced).
+  Before keeping data from a host, code checks that host's robots.txt itself (see guardrails).
+- **Budget.** Takes up to $0.25 of the $1.00 `MissionBudget` (MENU_LIMIT_USD; it runs after the analyst, so it gets
+  at most what the scouts and analyst left). Raised from $0.15 after the first real run: read pages pushed the
+  context past 100K tokens, where the worst-case check prices the next call at 5x, so it stopped after spending
+  $0.043 with 4 prices saved. Measured whole mission (3 scouts, analyst, menu agent, pricer): $0.155. Pricer $0.
+- **Pricer rule (code).** Competitor range = 25th to 75th percentile of at least 3 menu items from at least 2 cafes
+  for that drink at regular size. Keep the current price if it is in range and above the cost floor, else move to
+  the nearest edge; never below the floor; round to $0.25. Every priced item cites past event ids and/or
+  `menu_item` finding ids, or it is refused.
+- **Measure next.** Menu agent cost per mission over the first 3 runs (compare to $0.04 to $0.10); saves rejected
+  by reason (quote, price range, robots, other drink); drinks per mission that reach the 3-items-2-cafes bar. If
+  few do, the fix is more fetches or a wider city, not a bigger model.
+
 ### Guardrails in code (part of option B)
 
 These are what make haiku good enough for the scouts and menu agent. Each is checked by a test.
@@ -160,6 +183,12 @@ These are what make haiku good enough for the scouts and menu agent. Each is che
 - A fixed cap on how many scouts call the API at once (step 6: `max_concurrency=3`), with retry on HTTP 429
   (rate limited): wait 2 s, then 5 s, at most 2 retries. A 429 is not billed. Other errors are not retried.
 - Per-task caps on tool calls and web searches (web search is likely the biggest cost per scout, see below).
+- Robots policy (step 7): before keeping any data from a host, code reads that host's robots.txt and applies the
+  rules for `Claude-User` and `*`. 404 = allowed; any other error or timeout = reject the host.
+- Fixed `blocked_domains` (delivery apps and review sites) on the menu agent's web search and web fetch. The list
+  lives in code, not in the prompt, so page text cannot change it.
+- Costs never leave the tool caller: the pricer code uses the `drink_costs` cost only to compute the floor. A
+  `PricePlan` stores `above_cost_floor` (true/false), never the cost or margin, and no cost reaches any model.
 
 ### Model config (planned)
 
@@ -197,6 +226,9 @@ for every agent that searches. Search caps per task, not the model price, decide
   says "mid"; option B says cheap or plain code. Fix once Kai accepts option B.
 - `docs/ARCHITECTURE.md` lines 250 to 251: the list of subagents is out of date (missing web-architect, web-data,
   web-ui, web-qa, agent-visualizer, documenter, agent-director).
+- `docs/ARCHITECTURE.md` line 45 (Menu agent) and line 47 (Pricer): tools and "Model tier" predate D-036 (menu agent:
+  add `save_menu_item`, Haiku 5.5; pricer: plain code, no model). Line 131: `drink_costs` returns a cost floor for
+  code only; "margin band" should not reach the `PricePlan`.
 
 ## Change log
 
@@ -218,3 +250,8 @@ for every agent that searches. Search caps per task, not the model price, decide
 - 2026-12-17: Step 6 (D-035, to confirm with Kai). Manager is plain code, no model. Scouts: 3 in parallel, haiku,
   same tools, 6 searches and 3 leads each, $0.25 cap each, under one $1.00 `MissionBudget` per mission. 429 retry
   (2 s, 5 s, max 2). Lower cost per scout, no new powers, so no extra approval beyond D-035. Option B marked accepted.
+- 2026-12-17: Step 7 (D-036, to confirm with Kai). Menu agent: Haiku 5.5, max ~4 searches and ~4 fetches, one
+  client tool `save_menu_item` (writes a finding only; no send, spend or price power), $0.15 of the mission budget
+  (raised to $0.25 after the first real run; see "Menu agent and pricer").
+  Pricer: sonnet to plain code, no model, $0. Added robots policy, blocked domains and "cost never in plans" to the
+  guardrails; "Waiting on Kai" item 5.

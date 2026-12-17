@@ -76,7 +76,8 @@ Skip a crew member when the step does not touch its area.
   The `/styles` picker (ten art styles) was removed once Pixel retro was chosen.
   Dev only: `/crew` (live build-crew map) with its API `GET /api/crew`, `/cafe/room/concepts` (four room
   concepts side by side, owner `cafe-builder`), and from step 4 `/ops` (mission list and new-mission form) and
-  `/ops/[id]` (mission detail with live feed; from step 6 also a strip of scout cards and merged leads) with
+  `/ops/[id]` (mission detail with live feed; from step 6 also a strip of scout cards and merged leads; from step 7
+  the menu agent and pricer in the strip, the collected menu prices and the price plan with its citations) with
   `GET`/`POST /api/ops/missions` and `GET /api/ops/missions/[id]`.
   The ops view shows real (`is_demo = false`) missions, so it is never public.
 - Every page shown publicly uses demo data. Never the business's real name or real numbers.
@@ -90,8 +91,16 @@ Skip a crew member when the step does not touch its area.
   duplicate in the merge is left out of `findings` and of `Mission.leadCount` (one rule for both); before the merge
   every lead is listed, so the table fills live. One spend cap per mission: `OPS_LIMITS.missionLimitUsd` ($1.00,
   mirror of `MISSION_LIMIT_USD` in `agents/cafe_agents/llm.py`); the form label and the POST budget check both use it.
+  From step 7 (menu agent and pricer): `OPS_AGENTS` and `opsAgentLabel()` (agent names and labels for the feed;
+  `OpsEvent.agent` stays a string), `PRICED_DRINKS` and `MenuDrink` (mirror of `DRINKS` in
+  `agents/cafe_agents/menu.py`), `AgentTaskView` (the `menu` and `pricer` task rows), `MenuItemView` (`menu_item`
+  findings), `PricePlanView`, `PricedItemView`, `PriceCitationsView` and `PriceBasis` (the one `price_plan` finding,
+  mirror of `PricePlan` in `agents/cafe_agents/pricer.py`), and `PRICE_PLAN_NOTE` (the fixed "Proposal only" line).
+  They travel in `MissionDetailResponse.agentTasks`, `.menuItems` and `.pricePlan`. Every query that reads
+  `findings` filters by `kind`, so `menu_item` and `price_plan` rows never count as leads; keep it that way.
   Shared colours and spacing: `web/lib/theme.ts` (`missionStatusColor` for mission states; it also covers every
-  `TaskStatus`, so scout cards reuse it and `StatusBadge`).
+  `TaskStatus`, so scout cards reuse it and `StatusBadge`; from step 7 `priceChangeColor` for the plan's change
+  column and flag chips).
 - Event payloads: the server never sends `events.payload` to the browser. One narrow exception from step 6: the
   server reads the payload of the manager's merge event (`handoff`, `scout` to `manager`) to build `MergeView`,
   and sends only ids, counts and the rule text. Duplicate names come from `findings.title`, not from the payload.
@@ -128,7 +137,7 @@ All tests live in `web/tests/` (owner `web-qa`). Run them from `web/`.
 | `npm run test:unit` | `node --test "tests/unit/**/*.test.ts"`: unit tests of plain logic in `web/lib/`, no browser, no server |
 | `npm run test:e2e` | `playwright test --project=functional`: headless browser tests against the dev server, which must already be running (`npm run dev`) |
 | `npm run test:perf` | `playwright test --project=perf`: the manual, headed fps check; opens a browser window. Run it by hand only |
-| `npm test` | typecheck, then unit, then e2e (functional only, never perf); stops at the first failure |
+| `npm test` | typecheck, then unit, then e2e (functional only, never perf); stops at the first failure. The fake e2e (`ops-e2e-fake.spec.ts`) also needs the $0 worker running: `python -m cafe_agents.worker --fake` from `agents/` |
 
 Rules:
 - **Unit tests use `node --test`** (Node's built-in runner, `node:test` and `node:assert/strict`). Files are named

@@ -2,6 +2,17 @@
 
 Newest first.
 
+## 2026-12-17 (night): step 7, menu prices and the price plan
+
+- Step 7 is done: a menu agent reads menu prices and keeps only the ones that pass checks, a robots.txt matcher gates page fetches, and a code-only pricer builds a price plan with a citation for each number.
+- The ops page shows the price plan and the menu prices for each mission.
+- Added demo prices and the price_history and drink_costs tools.
+- Measured real run: $0.155 in total, and the menu agent kept 4 prices.
+- Fixes from review were applied before this commit.
+- Open web items: show "no price plan was made" for finished missions without one, tell an unreadable plan apart from an empty one, and make the price-plan test seed atomic.
+- Tests: 108 Python, 68 web unit, 64 end-to-end, and the web type check is clean.
+- Recorded as D-036. Updated the plan, build steps, decisions, architecture, models and web docs.
+
 ## 2026-12-17 (night): step 6, the manager and three scouts
 
 - Step 6 is done: a manager splits a mission into three scout tasks (by region, or by source type in one region) and runs them in parallel.
