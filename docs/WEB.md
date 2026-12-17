@@ -76,14 +76,25 @@ Skip a crew member when the step does not touch its area.
   The `/styles` picker (ten art styles) was removed once Pixel retro was chosen.
   Dev only: `/crew` (live build-crew map) with its API `GET /api/crew`, `/cafe/room/concepts` (four room
   concepts side by side, owner `cafe-builder`), and from step 4 `/ops` (mission list and new-mission form) and
-  `/ops/[id]` (mission detail with live feed) with `GET`/`POST /api/ops/missions` and `GET /api/ops/missions/[id]`.
+  `/ops/[id]` (mission detail with live feed; from step 6 also a strip of scout cards and merged leads) with
+  `GET`/`POST /api/ops/missions` and `GET /api/ops/missions/[id]`.
   The ops view shows real (`is_demo = false`) missions, so it is never public.
 - Every page shown publicly uses demo data. Never the business's real name or real numbers.
 - Contracts today: `web/lib/contracts/crew.ts` (build-crew map), `web/lib/contracts/ops.ts` (missions, events,
   findings, spend budget, the ops API bodies, `OPS_LIMITS`; from step 5 the analyst's scores, `EventScoreView`,
   in `MissionDetailResponse.scores`, while `findings` carries `event_lead` rows only). Two score scales: a lead's
-  `Finding.score` is the scout's 0..1 confidence, `EventScoreView.score` is the analyst's 0..100. Shared colours and spacing: `web/lib/theme.ts`
-  (`missionStatusColor` for mission states).
+  `Finding.score` is the scout's 0..1 confidence, `EventScoreView.score` is the analyst's 0..100.
+  From step 6 (manager and parallel scouts): `ScoutView` (one per `tasks` row with agent `scout`, for the
+  "who is working" strip), `MergeView` and `DuplicateView` (the manager's merge), `TaskStatus`, `SCOUT_REGIONS`
+  (region keys and labels, mirror of `agents/cafe_agents/manager.py`) and `OpsEvent.taskId`. A lead listed as a
+  duplicate in the merge is left out of `findings` and of `Mission.leadCount` (one rule for both); before the merge
+  every lead is listed, so the table fills live. One spend cap per mission: `OPS_LIMITS.missionLimitUsd` ($1.00,
+  mirror of `MISSION_LIMIT_USD` in `agents/cafe_agents/llm.py`); the form label and the POST budget check both use it.
+  Shared colours and spacing: `web/lib/theme.ts` (`missionStatusColor` for mission states; it also covers every
+  `TaskStatus`, so scout cards reuse it and `StatusBadge`).
+- Event payloads: the server never sends `events.payload` to the browser. One narrow exception from step 6: the
+  server reads the payload of the manager's merge event (`handoff`, `scout` to `manager`) to build `MergeView`,
+  and sends only ids, counts and the rule text. Duplicate names come from `findings.title`, not from the payload.
 - Database: `pg` 8.23.1 (`@types/pg` 8.23.1), used only in `web/lib/server/ops/`, behind `import "server-only"`
   (`server-only` 0.0.1). Connection string: `DATABASE_URL` in `web/.env.local` (git-ignored by `web/.gitignore`'s
   `.env*`; same value as the repo-root `.env`). The website never holds the model API key and never starts Python:

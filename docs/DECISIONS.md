@@ -359,6 +359,41 @@ Status is **made** unless marked **proposed** (waiting for Kai).
   model lines may contain only words and plain punctuation (no links, domains, emails, paths). If the analyst
   scores fewer leads than it was given, its task is marked failed and the `mission_finished` event says how many
   were scored; the mission itself stays done, because the leads are still useful.
+
+### D-035 Manager in code, 3 parallel scouts, one shared $1.00 mission budget
+- **Date:** 2026-12-17 (night run; design-critic and agent-director agreed). To confirm with Kai.
+- **Decided by:** main assistant on both subagents' recommendation, while Kai was asleep; easy to change.
+- **Decision:**
+  - **Split (plain code, `agents/cafe_agents/manager.py`):** look for region keywords in the request (whole words).
+    No region named: one scout per region (Charlottesville, Richmond, DC and Northern Virginia). One region named:
+    3 scouts there, each looking for a different kind of event (markets, university, festivals and city events).
+    The rest of the request (the dates) goes to every scout, so "Charlottesville, March" never makes "March" a
+    region. At most 3 scouts. A scout refuses leads outside its region.
+  - **Parallel (LangGraph `Send`):** the manager node sends one `Send("scout", ...)` per assignment; LangGraph runs
+    them in one step on threads, `max_concurrency=3`. Their results are joined by a list reducer; a merge node runs
+    once all are back, then the analyst. Each scout: Haiku, 6 searches (was 12), aims for 3 leads (was 5).
+  - **Merge:** same event = same city (whole name), same venue when both leads give one, same start date, and
+    names equal after cleaning (no "the", "annual", years, or notes in brackets) or at least 85% alike; with no
+    date on either, only an exact cleaned name counts. A shared link alone never merges (one calendar page lists
+    many events). Nothing is deleted or updated: every scout's leads stay in `findings`, and the merge is one
+    `handoff` event (kept ids, and each duplicate with the lead it matched and the rule). The first lead found is
+    kept as it is (the duplicate's extra sources are not copied over).
+  - **Review fixes (same night):** the first rule ignored city and venue, so two generic "Farmers Market" leads in
+    different towns of one region could merge and vanish from the page; a failed model call left its money held
+    for the rest of the mission (agents now `release()` when they finish); a scout that found nothing was marked
+    failed and one that crashed after a lead was marked done (now: failed only if its run ended on an error).
+    Re-running the final rule on both real missions' stored leads gives the same merges as the live runs.
+  - **Money:** one `MissionBudget` per mission, $1.00 (MISSION_LIMIT_USD), shared under a lock: before a call an
+    agent reserves its worst case, after the call it pays the real cost. Scouts get $0.25 each, the analyst what is
+    left. The $10 overall limit still applies. The ops page label and its "not enough left" check use the same $1.00.
+  - **Rate limits:** an HTTP 429 (not billed) is retried after 2 s, then 5 s; nothing else is retried.
+- **Why:** splitting by region is fixed logic, so code is free, the same every time and testable; the per-agent
+  $0.50 caps of D-034 would have let a 3-scout mission spend up to $2.00 while each scout read the same "money left".
+  A Postgres advisory lock was rejected: the scouts share one connection (one session), so it would not exclude them.
+- **Alternatives:** a model splits the mission (costs money, can invent regions); a thread pool inside one node
+  (simpler, but hides the parallel scouts from the graph); scouts one after another (fails the done-when).
+- **Consequences:** a `run_scout` CLI run started during a worker mission is not seen by the mission budget (the
+  Console limit is the backstop). The merge weights (85%) are a first guess; the evals (step 10) should check them.
 - **Why:** the same lead always gets the same score; it can be tested at $0; web text and the model cannot move
   it; Kai can explain every point. LangGraph was already chosen for this step (D-002).
 - **Alternatives:** the model picks tools and the score (more "agent-like", but a different answer each run and

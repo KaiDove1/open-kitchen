@@ -13,14 +13,15 @@ Status words used below:
 
 ## Waiting on Kai
 
-1. **Accept option B for the cafe staff** (the table below). `design-critic` has reviewed it and recommends it.
-   Until Kai accepts, every cafe staff row stays "proposed", and `docs/ARCHITECTURE.md` section 1 keeps its old
-   "Model tier" column (see "Docs to fix" below).
+1. ~~Accept option B for the cafe staff~~ Done 2026-12-17: Kai accepted option B (open question 6 notes).
+   `docs/ARCHITECTURE.md` section 1 "Model tier" column still to fix (see "Docs to fix" below).
 2. **Set the $100 spend cap in the Anthropic Console.** Kai set the monthly API budget to $100 (2026-12-17, open
    question 6). The Console cap is the real limit and only Kai can set it. Code still adds per-task caps (max
    tokens, max tool calls, max web searches per agent run). The public demo never holds an API key: it replays
    recorded missions only.
 3. ~~Git permission rules~~ Done 2026-12-17: Kai approved; applied in `.claude/settings.json` (tool finding 3).
+4. **Confirm D-035 (step 6 missions)**: Manager as plain code, 3 parallel scouts at 6 searches each, one $1.00
+   budget per mission, 429 retry. Lowers cost per scout and adds no powers; recommended by `design-critic`.
 
 ## Budget and hosting (Kai, 2026-12-17)
 
@@ -83,15 +84,15 @@ rule (see "Tool findings").
    untracked (gone for good), but it has no Bash, by design. The main assistant should run `git status` /
    `git ls-files` on the approved items before deleting and correct that column. Do not add Bash to the deleter.
 
-## Cafe staff (option B, all proposed)
+## Cafe staff (option B, accepted by Kai 2026-12-17)
 
-Nothing here is built or measured. Recommended by `design-critic` as "option B"; waiting on Kai.
+Recommended by `design-critic` as "option B". Rows not yet measured stay "proposed".
 Fable is not used by any cafe staff agent.
 
 | Agent | Model | Tools | Why | How it is measured | Last changed |
 | --- | --- | --- | --- | --- | --- |
-| Manager | haiku (or plain code) | create_task, read board, MCP: calendar | Splitting a mission by region is close to fixed logic. Once the region split is fixed, replace the model call with plain code. | proposed. Step 3/5 real runs: tasks created match the mission; cost per mission. | 2026-12-17 |
-| Scout (x3) | haiku | web search, fetch page, write finding | High volume, narrow job: turn web pages into `EventLead` fields. Code guardrails carry the quality (below). No private data, cannot send. | proposed. `docs/EVALS.md` scout row: recall of known events, share of leads with a working source. In step 3 also run 2 to 3 missions on sonnet as a quality ceiling. | 2026-12-17 |
+| Manager | none (plain code, D-035) | none; code creates up to 3 tasks and logs the split with `log_event` | Splitting by keyword is fixed logic, so a model adds cost and randomness for nothing. Regions cville, richmond, dc_nova; none named gives all 3; one named gives 3 source angles in that region (markets, university, festivals/city). | proposed. Unit tests on the keyword split; step 6 real runs: tasks match the mission. Cost $0. | 2026-12-17 |
+| Scout (x3, parallel) | haiku | web search, fetch page, write finding (unchanged) | High volume, narrow job: turn web pages into `EventLead` fields. Code guardrails carry the quality (below). No private data, cannot send. Step 6: max 6 searches (was 12), target 3 leads (was 5), $0.25 cap each. Agent name stays `scout`; told apart by task id and region. | measured for cost (step 3: $0.04 to $0.10 per run at up to 12 searches). Quality proposed: `docs/EVALS.md` scout row (recall of known events, share of leads with a working source); check that 3 scouts at 6 searches find at least as many good leads as 1 scout at 12. | 2026-12-17 |
 | Menu agent | haiku | web search, fetch page | Same shape as a scout: extract menu items and prices into fixed fields. | proposed. Share of extracted prices whose quote is found on the page; owner spot check. | 2026-12-17 |
 | Analyst | haiku (`claude-haiku-5-5`), text only; the score is plain code | Model: none (no tools at all). Code, not the model, calls MCP: similar_past_events, calendar (sales_for_event later, when the forecaster needs it) | Step 5 decision (below): the score, band and similar-event ids are computed in Python, so the model only writes a short plain-language reason from fixed fields. That is narrow writing, so haiku, not sonnet. No tools means lead text (web, untrusted) cannot make it call anything. | proposed. Cost per lead and per mission from `events.cost_usd` (target under $0.01 per mission). `docs/EVALS.md` analyst row measures the code score (baseline: rank by attendance). Reason text: spot check 2 to 3 missions against the same inputs on sonnet; switch only if haiku's reasons are wrong or misleading. | 2026-12-17 |
 | Pricer | sonnet | MCP: price_history, drink_costs | Combines analyst and menu output into prices with cited evidence. A price is a business decision; it only proposes, never changes a price. | proposed. `docs/EVALS.md` pricer row (share of prices with evidence; owner agreement). | 2026-12-17 |
@@ -129,6 +130,24 @@ code" is a design choice: run `design-critic` on the step 5 plan as usual.
   Measured 2026-12-17 on the first real step 5 mission (7 leads): $0.0008 for all 7 write-ups, about $0.0001 per
   lead, below the estimate. The model's lines passed the filter on every lead; no fallback was needed.
 
+### Missions (build step 6, D-035, to confirm with Kai)
+
+- **Flow.** Plain-code Manager splits the mission into up to 3 tasks; scouts run in parallel (LangGraph `Send()`,
+  `max_concurrency=3`); the analyst runs on all leads after the scouts finish.
+- **One budget per mission.** A shared, lock-protected `MissionBudget` with a $1.00 cap: 3 scouts at $0.25 each,
+  and the analyst uses what is left. It sits inside the $10 overall code limit and replaces the $0.50 per-task cap
+  for missions. The lock must cover check-and-reserve together, or 3 scouts can each pass the check and overshoot;
+  test this with 3 threads against a nearly spent budget.
+- **Expected cost (estimate).** Step 3 measured $0.04 to $0.10 per scout run at up to 12 searches, mostly searches.
+  At 6 searches a scout should land at or below that, so about $0.12 to $0.30 per 3-scout mission; the analyst adds
+  about $0.001. Hard ceiling $1.00. At $0.30 a mission, $100 a month covers about 300 missions.
+  Measured 2026-12-17 on the first 2 real missions: $0.114 (3 regions, 11 leads) and $0.102 (one region, 3 kinds of
+  event, 12 found, 10 after the merge): about $0.037 per scout and $0.001 for the analyst, at the low end of the
+  estimate. No 429s.
+- **Measure next.** `events.cost_usd` summed per mission over the first 3 real missions (compare to $0.12 to
+  $0.30); count of 429 retries per mission (if often more than 0, lower concurrency to 2); leads per mission and
+  duplicates across scouts.
+
 ### Guardrails in code (part of option B)
 
 These are what make haiku good enough for the scouts and menu agent. Each is checked by a test.
@@ -138,7 +157,8 @@ These are what make haiku good enough for the scouts and menu agent. Each is che
   prompts over 100K tokens).
 - Prompt caching for the fixed system prompt and tool list.
 - Count tokens before each call; refuse a call over the per-task cap.
-- A fixed cap on how many scouts call the API at once, with retry and backoff on HTTP 429 (rate limited).
+- A fixed cap on how many scouts call the API at once (step 6: `max_concurrency=3`), with retry on HTTP 429
+  (rate limited): wait 2 s, then 5 s, at most 2 retries. A 429 is not billed. Other errors are not retried.
 - Per-task caps on tool calls and web searches (web search is likely the biggest cost per scout, see below).
 
 ### Model config (planned)
@@ -195,3 +215,6 @@ for every agent that searches. Search caps per task, not the model price, decide
   fewer powers. Main assistant reports Kai accepted option B; to confirm in "Waiting on Kai" item 1.
   Found: `llm._prices` prices an unknown model at the dearest known price, which today is haiku, so a sonnet or opus
   call would be under-counted 20x to 40x. Add every model used to `llm.PRICES` before calling it.
+- 2026-12-17: Step 6 (D-035, to confirm with Kai). Manager is plain code, no model. Scouts: 3 in parallel, haiku,
+  same tools, 6 searches and 3 leads each, $0.25 cap each, under one $1.00 `MissionBudget` per mission. 429 retry
+  (2 s, 5 s, max 2). Lower cost per scout, no new powers, so no extra approval beyond D-035. Option B marked accepted.

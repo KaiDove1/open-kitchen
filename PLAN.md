@@ -39,7 +39,7 @@ Phase 1: skeleton (about weeks 1 to 3)
   a real mission scored and ranked 7 leads, $0.04 in all)
 
 Phase 2: real multi-agent (about weeks 4 to 5)
-- [ ] Step 6: manager and parallel scouts
+- [x] Step 6 (2026-12-17; manager in code, 3 parallel scouts, shared $1.00 mission budget, D-035; real runs $0.10-0.11): manager and parallel scouts
 - [ ] Step 7: menu agent and pricer
 - [ ] Step 8: forecaster and drafter
 - [ ] Step 9: checker, approvals, scoreboard

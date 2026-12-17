@@ -85,6 +85,14 @@ This completes the walking skeleton.
 Manager splits a mission into regions or sources and runs 3 to 5 scouts in parallel. De-duplicate leads on the board.
 **Done when:** a mission shows several scouts working at once and merged, de-duplicated leads.
 
+Passed 2026-12-17 (D-035): two real missions started from `/ops`. "Charlottesville, Richmond, DC and Northern
+Virginia, March to May": the page showed "3 scouts working" (one per region, all started in the same second,
+finished 23-29 s later), 11 leads, 0 duplicates (the regions don't overlap), all 11 scored, $0.11.
+"Charlottesville, April to June": 3 scouts in one region (markets, university, festivals), 12 leads found, 2 merged
+as duplicates (the same farmers market under two names; one festival found by two scouts), 10 shown and scored,
+$0.10. Tests: 17 new Python tests (split, merge, shared budget under 3 threads, 429 retry, parallel graph), 11 new
+web unit tests, 7 new Playwright tests, and the $0 fake run covers both kinds of split.
+
 ### Step 7. Menu agent and pricer
 Menu agent collects public menu prices from other cafes (respect robots.txt and site terms; store source links).
 Pricer produces a `PricePlan` using analyst output, competitor ranges and the business's costs.

@@ -2,6 +2,16 @@
 
 Newest first.
 
+## 2026-12-17 (night): step 6, the manager and three scouts
+
+- Step 6 is done: a manager splits a mission into three scout tasks (by region, or by source type in one region) and runs them in parallel.
+- Leads are merged and de-duplicated by city and venue. The scouts share one mission budget, and the analyst scores the merged leads.
+- The ops page shows the scouts working at once and how many duplicates were merged.
+- Fixes from review: merging needs the same city or venue, budget is released after failed calls, and scout status is reported correctly.
+- Added tests (80 Python, 54 web unit, 50 end-to-end).
+- Recorded as D-035, with the mission budget and measured cost in the models doc.
+- Updated the plan, build steps, decisions, architecture, models and web docs.
+
 ## 2026-12-17 (night): step 5, the analyst
 
 - Step 5 is done: an analyst agent scores each lead the scout saves, and a LangGraph graph runs scout then analyst in one mission.

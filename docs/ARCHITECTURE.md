@@ -40,8 +40,8 @@ Why each one is a separate agent (if a reason stops being true, merge it into a 
 
 | Agent | Job | Why separate | Tools | Model tier |
 | --- | --- | --- | --- | --- |
-| Manager | Splits a mission into tasks, starts scouts, decides when the mission is done | Owns the plan and nothing else | create_task, read board, MCP: calendar | mid |
-| Scout (many) | Finds events in one region or source, writes leads with sources | Runs in parallel; isolated web context | web search, fetch page, write finding | cheap |
+| Manager | Splits a mission into up to 3 scout tasks, merges their leads (dedupe), hands them to the analyst | Owns the plan and nothing else | none: plain code in `manager.py` and `graph.py` (D-035) | no model |
+| Scout (up to 3 at once) | Finds events in one region (or one kind of event in a region), writes leads with sources | Runs in parallel (LangGraph `Send`); isolated web context; one shared mission budget | web search, fetch page, write finding | Haiku 5.5 |
 | Menu agent | Reads public menus and prices of other cafes | Different sources and schedule from scouts | web search, fetch page | cheap |
 | Analyst | Scores each lead against similar past events | Needs private data tools; scouts must not have them | MCP: similar_past_events, calendar (score computed in code; the model only writes reasons, no tools) | Haiku 5.5 |
 | Pricer | Sets event menu and prices | Combines analyst output and menu agent output | MCP: price_history, drink_costs | mid |
