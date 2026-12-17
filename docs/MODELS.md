@@ -14,7 +14,7 @@ Status words used below:
 ## Waiting on Kai
 
 1. ~~Accept option B for the cafe staff~~ Done 2026-12-17: Kai accepted option B (open question 6 notes).
-   `docs/ARCHITECTURE.md` section 1 "Model tier" column still to fix (see "Docs to fix" below).
+   `docs/ARCHITECTURE.md` section 1 "Model tier" column fixed (steps 6-8).
 2. **Set the $100 spend cap in the Anthropic Console.** Kai set the monthly API budget to $100 (2026-12-17, open
    question 6). The Console cap is the real limit and only Kai can set it. Code still adds per-task caps (max
    tokens, max tool calls, max web searches per agent run). The public demo never holds an API key: it replays
@@ -33,6 +33,15 @@ Status words used below:
    deferred (they involve customer email); (e) 30 cups per staff-hour, minimum 2 staff; (f) +15% prep buffer;
    (g) proposed for step 9: no automated send for applications, Kai pastes the approved text. Lowers cost and adds
    no powers; recommended by `design-critic`.
+7. **Confirm D-038 (step 9 checker and approvals)**: (a) checker = plain code plus one Haiku 5.5 claim check
+   (opus was planned); (b) retry policy: only paragraph problems retry (attempt 2 model with the checker's fixed
+   problem sentences, attempt 3 template paragraph), number, source and private problems go straight to a human;
+   (c) approval step after the graph, mission `waiting_approval` then `done` or `cancelled`; (d) a failed check
+   makes no approval row and has no override; (e) approvals for the application only, no `change_price`; (f) a draft
+   with no prices passes but shows "incomplete"; (g) web: existing guard, no shared secret, `decided_by` = 'owner';
+   (h) scoreboard counts real missions only, shown as counts with totals. Lowers cost (about $0.0002 per check
+   versus opus) and adds no send, spend or price power: approving records Kai's decision, Kai pastes the text
+   himself. Recommended by `design-critic`.
 
 ## Budget and hosting (Kai, 2026-12-17)
 
@@ -109,7 +118,7 @@ Fable is not used by any cafe staff agent.
 | Pricer | none (plain code, D-036; was sonnet) | none for a model. Code calls MCP `drink_costs` and `price_history` | Pricing is a fixed rule (below), so a model adds cost and randomness and would put private costs in a prompt. It only proposes a `PricePlan`; it never changes a price. A Haiku sentence per drink may come later (needs its own row). | proposed. Unit tests on the rule (range, floor, rounding, refusal). `docs/EVALS.md` pricer row: share of priced items with cited ids (must be 100%), owner agreement. Cost $0. | 2026-12-17 |
 | Forecaster | none (plain code, D-037; was haiku) | none for a model. Code calls MCP `sales_for_event` through the in-process client (each call logged) | The forecast is a fixed rule (below), so a model adds cost and randomness only. Writes a `Forecast` finding; the drafter uses its numbers as given. | proposed. Unit tests on the rule (median, staff, buffer, baseline choice). `docs/EVALS.md` forecaster row: error in cups per drink against the baseline. Cost $0. | 2026-12-17 |
 | Drafter | haiku (Haiku 5.5, D-037; was sonnet) | none. No tools, thinking off | Code builds the whole application from a whitelist `DraftInput`; the model writes only one short "why we fit this event" paragraph from event type, city and month. Narrow writing with code filters, so haiku. Nothing is sent (step 9 adds checker and approvals). | proposed. Expect about $0.0003 per draft from `events.cost_usd`. Count of paragraphs rejected by the filter (template used instead). Whole-mission row: share of drafts approved with no human edits. If many are edited for tone, try sonnet on the same saved inputs. | 2026-12-17 |
-| Checker | opus | read findings; arithmetic in code | Independent check of the drafter. Independence comes mainly from seeing only outputs and recomputing every number in code; a stronger model than the drafter adds a second, different view. Inputs are small, so the higher price per token costs little. | proposed. `docs/EVALS.md` checker row (30 drafts, half with a seeded error; caught versus false alarms). If sonnet catches as many, switch down. | 2026-12-17 |
+| Checker | plain code + one Haiku 5.5 claim check (D-038; was opus) | Model: none (no tools, thinking off). Code reads the draft, lead, price plan and forecast from the database by the ids in `draft.inputs` | Code does every numeric, date, source and privacy check by recomputing from stored findings (see "Checker"). Haiku answers one narrow JSON question: does the one model-written paragraph claim something not in the fixed business profile. It can only fail a draft, never pass one. Same family as the drafter; mitigated because code does all numeric checks and the model can only fail. | proposed. `docs/EVALS.md` checker row (30 drafts, half with a seeded error) plus seeded invented claims ("award-winning", "organic", "licensed"); count caught versus false alarms. If Haiku misses seeded claims, move the claim check to opus. Cost from `events.cost_usd` (expect about $0.0002 per check). | 2026-12-17 |
 
 ### Analyst (build step 5)
 
@@ -195,6 +204,26 @@ code" is a design choice: run `design-critic` on the step 5 plan as usual.
 - **Measure next.** Forecaster: error against the baseline once real past events are in the eval set. Drafter: filter
   rejections per run, fallbacks used, and how much Kai edits before approving (step 9).
 
+### Checker (build step 9, D-038, to confirm with Kai)
+
+- **Code (`agents/cafe_agents/checker.py`).** Loads the draft, lead, price plan and forecast from the database by
+  the ids in `draft.inputs`: never from graph state, and never by calling the drafter's own render or number
+  functions. Checks each finding belongs to the mission and has the right kind, then recomputes: every price line =
+  `proposed_price` in the stored plan; the date = lead `start_date`; every number token maps to a recomputed value;
+  `numbers_used` matches; the lead has an http(s) source and each priced item has citations; no private values
+  (cups, staff, prep, cost floors) or private words; template structure.
+- **Haiku claim check.** One call, no tools, thinking off, small `max_tokens`, JSON answer. Input: the paragraph and
+  the fixed demo business profile only. It can only add a failure. A model error, bad JSON or a spend-guard refusal
+  = "needs a human", never a pass.
+- **Retries.** Paragraph problems only: attempt 2 asks the drafter's model again with the checker's fixed problem
+  sentences (no free text), attempt 3 uses the template paragraph. Number, source and private problems go straight
+  to a human. Worst case per draft: 2 drafter calls and 3 claim checks, under $0.002.
+- **Cost.** About $0.0002 per check (about 1K input, 100 output on Haiku 5.5); budget share $0.02 inside the $1.00
+  `MissionBudget`. Opus would be about 40x that per check, still small, so it stays the upgrade path if the eval
+  asks for it.
+- **Measure next.** Step 10 checker eval with seeded invented claims (Haiku catch rate, false alarms); per mission:
+  checks run, retries used, "needs a human" count, and cost from `events.cost_usd`.
+
 ### Guardrails in code (part of option B)
 
 These are what make haiku good enough for the scouts and menu agent. Each is checked by a test.
@@ -216,6 +245,9 @@ These are what make haiku good enough for the scouts and menu agent. Each is che
 - `DraftInput` whitelist (step 8): the drafter's input type has no field for reasons, flags, current price, price
   change, cups, cost floor or cost, so D-008 holds by construction, not by prompt. The model sees only event type,
   city and month; its paragraph is filtered by code (no digits, links, domains, emails, phones; under 300 chars).
+- Checker (step 9): reads inputs only from the database by id, recomputes every number in its own code, and the
+  claim-check model can only fail a draft. A failed check writes no approval row and has no override. Approvals
+  cover the application only (no `change_price`); approving sends nothing, Kai pastes the text.
 
 ### Model config (planned)
 
@@ -224,17 +256,19 @@ million input and output tokens. The code reads it, so models change without cod
 `cost_usd` from the token counts and those prices, and writes the model ID to `events.model`.
 Evals (step 10) use the Batch API and saved inputs, so a re-run does not repeat web searches and costs less.
 
-### Prices (to confirm)
+### Prices (confirmed 2026-12-17)
 
-Found by `design-critic` on third-party pages. Not yet checked on Anthropic's own pricing page. Confirm before the
-config file is written.
+First found by `design-critic` on third-party pages; checked by `agent-director` on Anthropic's own pricing page
+(platform.claude.com/docs/en/about-claude/pricing) on 2026-12-17. The design-critic's caution that Sonnet's $2/$10
+"may be introductory": the official page marks that only for Sonnet 5 (introductory through 2026-08-31, now the
+standard price, no rise planned). Sonnet 5.5 is listed at $2/$10 with no such note. Re-check before choosing Sonnet.
 
 | Item | Input per million tokens | Output per million tokens | Note |
 | --- | --- | --- | --- |
-| Haiku 5.5 | $0.10 | $0.50 | reportedly 5x for prompts over 100K tokens |
-| Sonnet 5.5 | $2 | $10 | |
-| Opus 5.5 | $4 | $20 | roughly 2x sonnet |
-| Web search tool | $10 per 1,000 searches | | billed per search, on top of tokens |
+| Haiku 5.5 | $0.10 | $0.50 | $0.50 / $2.50 for prompts over 100K tokens (confirmed) |
+| Sonnet 5.5 | $2 | $10 | cache hits 0.05x input |
+| Opus 5.5 | $4 | $20 | cache hits 0.05x input |
+| Web search tool | $10 per 1,000 searches | | billed per search, on top of tokens; failed searches not billed |
 
 Exact model IDs: to confirm when the config file is written (only the opus ID, `claude-opus-5-5`, is known here).
 
@@ -249,15 +283,10 @@ for every agent that searches. Search caps per task, not the model price, decide
 
 ## Docs to fix (reported, not edited)
 
-- `docs/ARCHITECTURE.md` line 48: Forecaster "Model tier" says "mid"; option B says cheap (haiku). Line 43: Manager
-  says "mid"; option B says cheap or plain code. Fix once Kai accepts option B.
-- `docs/ARCHITECTURE.md` lines 250 to 251: the list of subagents is out of date (missing web-architect, web-data,
-  web-ui, web-qa, agent-visualizer, documenter, agent-director).
-- `docs/ARCHITECTURE.md` line 45 (Menu agent) and line 47 (Pricer): tools and "Model tier" predate D-036 (menu agent:
-  add `save_menu_item`, Haiku 5.5; pricer: plain code, no model). Line 131: `drink_costs` returns a cost floor for
-  code only; "margin band" should not reach the `PricePlan`.
-- `docs/ARCHITECTURE.md` section 1, Forecaster and Drafter rows: model tier and tools predate D-037 (forecaster:
-  plain code, no model; drafter: Haiku 5.5, no tools, `DraftInput` whitelist, kind `application` only).
+- `docs/ARCHITECTURE.md` section 1: the Checker row ("mid or strong") should now say plain code plus one Haiku 5.5
+  claim check that can only fail (D-038). Main assistant to fix with the step 9 commit.
+- `docs/EVALS.md` checker row: add seeded invented claims (e.g. "award-winning", "organic", "licensed") to the
+  seeded errors, since that is what decides Haiku versus opus.
 
 ## Change log
 
@@ -288,3 +317,7 @@ for every agent that searches. Search caps per task, not the model price, decide
   to Haiku 5.5, no tools, thinking off, one filtered paragraph; code builds the rest from a whitelist `DraftInput`
   (about $0.0003 per draft). Lower cost, no new send, spend or price power. Checker stays opus, now a stronger model
   than the drafter. Added the `DraftInput` guardrail and "Waiting on Kai" item 6.
+- 2026-12-17: Step 9 (D-038, to confirm with Kai). Checker: opus to plain code plus one Haiku 5.5 claim check (no
+  tools, thinking off, can only fail; error = needs a human), about $0.0002 per check, $0.02 budget share. Opus is
+  the upgrade path if the step 10 eval shows Haiku misses seeded claims. Lower cost, no new send, spend or price
+  power. Added the checker guardrail, "Waiting on Kai" item 7, and confirmed all prices on Anthropic's own page.

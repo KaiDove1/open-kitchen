@@ -78,8 +78,13 @@ Skip a crew member when the step does not touch its area.
   concepts side by side, owner `cafe-builder`), and from step 4 `/ops` (mission list and new-mission form) and
   `/ops/[id]` (mission detail with live feed; from step 6 also a strip of scout cards and merged leads; from step 7
   the menu agent and pricer in the strip, the collected menu prices and the price plan with its citations; from
-  step 8 the forecaster and drafter in the strip, a Forecast panel and a Draft panel) with
-  `GET`/`POST /api/ops/missions` and `GET /api/ops/missions/[id]`.
+  step 8 the forecaster and drafter in the strip, a Forecast panel and a Draft panel; from step 9 the checker in the
+  strip, a Check panel and an Approval panel) with `GET`/`POST /api/ops/missions` and `GET /api/ops/missions/[id]`.
+  From step 9 also `/ops/scoreboard` (per-agent counts, real missions only, linked from `/ops`) with
+  `GET /api/ops/scoreboard`, and `POST /api/ops/approvals/[id]` (the owner's Approve or Reject). These new paths
+  sit inside folders that already have an owner: `web/app/ops/scoreboard/` (web-ui), `web/app/api/ops/approvals/`
+  and `web/app/api/ops/scoreboard/` (web-data), `web/lib/server/ops/` (web-data), `web/lib/contracts/scoreboard.ts`
+  (web-architect).
   The ops view shows real (`is_demo = false`) missions, so it is never public.
 - Every page shown publicly uses demo data. Never the business's real name or real numbers.
 - Contracts today: `web/lib/contracts/crew.ts` (build-crew map), `web/lib/contracts/ops.ts` (missions, events,
@@ -109,10 +114,32 @@ Skip a crew member when the step does not touch its area.
   `MissionDetailResponse.forecast` and `.draft` (optional, like step 7). Two rules: forecast cups are private
   business volume, shown only on the dev-only ops page and never inside the Draft panel (it links, never copies);
   and the draft text is untrusted, rendered as React text in a `<pre>`, never as HTML or Markdown.
+  From step 9 (checker, approvals, scoreboard; D-038): `OPS_AGENTS` gains `checker` and `owner`, `LATER_AGENTS`
+  gains `checker`; `MISSION_STATUS_LABELS` (StatusBadge's word, "waiting for approval"); `DraftView.attempt` (up to
+  `CHECK_MAX_ATTEMPTS` = 3 drafts per mission, the newest counts); `CheckView` with `CheckProblemView`,
+  `CheckVerdict`, `CheckProblemKind` and `CHECK_VERDICT_LABELS` (the newest `check_result` finding; `checked`
+  reuses `DraftNumberView`); `ApprovalView` and `ApprovalStatus` (the newest `approvals` row; `textMatches` is the
+  server's sha256 check of the draft text; `checkPassed` is the server's check that `payload.check_id` names a
+  passed `check_result` of the same draft in the same mission); `ApprovalDecisionRequest`, `ApprovalDecision`,
+  `ApprovalDecisionResponse`, `APPROVAL_LIMITS` (note up to 500 chars) and `APPROVAL_DECIDED_SUMMARIES` (the fixed
+  `approval_decided` event sentence); fixed texts `APPROVAL_NOTE`, `CHECK_NO_OVERRIDE_NOTE`, `CHECK_RETRY_NOTE`,
+  `CHECK_OLDER_DRAFT_NOTE`, `CHECK_NOT_SAVED`, `APPROVAL_TEXT_CHANGED`, `APPROVAL_CHECK_NOT_PASSED`,
+  `APPROVAL_CONFIRM`, `APPROVAL_COPY_LABEL`, and `APPROVAL_ERROR_MESSAGES` (the fixed 409 messages);
+  `OpsErrorCode` gains `already_decided`, `text_changed` and `check_not_passed` (all 409). `text_changed` and
+  `check_not_passed` refuse only "approve": "reject" stays possible while pending, so no mission is stuck in
+  `waiting_approval`. They travel in `MissionDetailResponse.check`
+  and `.approval`. `web/lib/contracts/scoreboard.ts`: `ScoreboardView`, `CountOf`, `AgentScoreView`,
+  `CheckerScoreView`, `ApprovalScoreView`, `MissionScoreView`, `SCOREBOARD_AGENTS`, `countOf()`, `SCOREBOARD_NOTE`,
+  `SCOREBOARD_EMPTY`. Three rules: approving sends nothing (the owner pastes the text into the organiser's form);
+  a failed check has no approval row and no override button; the scoreboard counts `is_demo = false` missions only
+  and shows every count as "N of M", never a bare rate.
   Shared colours and spacing: `web/lib/theme.ts` (`missionStatusColor` for mission states; it also covers every
   `TaskStatus`, so scout cards reuse it and `StatusBadge`; from step 7 `priceChangeColor` for the plan's change
   column and flag chips; from step 8 `findingBadgeColor` for the draft's "template paragraph" badge and the
-  forecast's "private" tag).
+  forecast's "private" tag; from step 9 `checkVerdictColor` and `approvalStatusColor`).
+- The one write from the website besides starting a mission (step 9): `POST /api/ops/approvals/[id]`, through
+  `guard(req, true)` (host, origin, JSON). It updates `approvals` (pending only) and `missions` (waiting_approval
+  only) and appends one `approval_decided` event by `owner`, all in one transaction. `events` stays append-only.
 - Event payloads: the server never sends `events.payload` to the browser. One narrow exception from step 6: the
   server reads the payload of the manager's merge event (`handoff`, `scout` to `manager`) to build `MergeView`,
   and sends only ids, counts and the rule text. Duplicate names come from `findings.title`, not from the payload.
@@ -128,7 +155,8 @@ Skip a crew member when the step does not touch its area.
 ## 5. Dev-only pages
 Some pages read local files from this PC (for example `/crew` reads `.claude/agents/` and `.claude/crew-activity.jsonl`),
 or are only for design work (`/cafe/room/concepts`), or show real missions from Postgres (`/ops`). Today: `/crew`,
-`/api/crew`, `/cafe/room/concepts`, `/ops`, `/ops/[id]`, `/api/ops/missions`, `/api/ops/missions/[id]`.
+`/api/crew`, `/cafe/room/concepts`, `/ops`, `/ops/[id]`, `/ops/scoreboard`, `/api/ops/missions`,
+`/api/ops/missions/[id]`, `/api/ops/scoreboard`, `/api/ops/approvals/[id]`.
 - The page and its API route both answer 404 when `process.env.NODE_ENV === "production"`, checked first, before any file is read.
 - File paths are fixed in the server code and resolved from the repo root (`web/` is the working directory, so the
   repo root is one level up). No part of a path ever comes from the request.

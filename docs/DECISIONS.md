@@ -508,3 +508,67 @@ Status is **made** unless marked **proposed** (waiting for Kai).
 - **To confirm with Kai:** staff count kept out of the text (proposed); style (template + one paragraph); Haiku;
   quote mode deferred; 30 drinks per staff-hour, at least 2 staff; +15% prep; for step 9, no automated send for
   applications (Kai pastes the approved text into the organiser's form).
+
+## D-038 Step 9: an independent checker, retries for the paragraph only, approval after the graph (2026-12-17)
+- **Context:** step 9 puts a check between the draft and Kai, and adds the approvals page and a scoreboard.
+  design-critic found four traps in the first plan: a checker that reuses the drafter's code or memory checks
+  nothing; retries cannot fix a wrong number (it comes from fixed data); the mission graph ends before anyone
+  approves; and a `change_price` approval would have no button behind it, because nothing can change a price.
+- **Decision:**
+  - **Checker = code + one Haiku claim check** (`agents/cafe_agents/checker.py`). Code loads the draft, lead,
+    price plan and forecast from the database by the ids in `draft.inputs` (never from the graph's state), checks
+    each belongs to the mission and is the right kind, and recomputes with its own parser: every price line, the
+    date, every number in the text, `numbers_used`, sources and citations, private words and forecast numbers,
+    the template's parts. Then one Haiku call (no tools, thinking off) lists claims in the model-written paragraph
+    that the fixed profile does not support. The model can only fail a draft; if it errors or the budget says no,
+    the draft needs a person. $0.02 share of the mission budget.
+  - **Retries:** only paragraph problems (plain words, invented claims) go back to the drafter, with the checker's
+    fixed problem sentences. At most 3 drafts; the third uses the template paragraph, so the loop always ends.
+    Number, source, private and structure problems go straight to a person.
+  - **Approval after the graph:** a passed draft gets one `send_application` approval row (draft id, check id,
+    lead id, price plan id and a sha256 of the text) and the mission waits in `waiting_approval`. Approve sets it
+    `done`, reject sets it `cancelled`. A failed check writes no approval row and has no override. Approving sends
+    nothing: Kai copies the approved text into the organiser's form himself.
+  - **No `change_price` approvals** until something can change a price.
+  - **Web:** `POST /api/ops/approvals/[id]` through the existing owner guard, one transaction (conditional update
+    `WHERE status = 'pending'`, 409 if already decided; mission status; an `approval_decided` event by 'owner').
+  - **Scoreboard:** real (non-demo) missions only, counts shown with their totals ("3 of 5"), never a bare rate.
+  - **Seeded wrong number:** a $0 demo mission whose request says "seed wrong number" raises one price in the
+    draft, to show the catch. Only the fake model client can do it (`run_scout.tamper_for`, tested).
+- **Why:** the check is independent by construction (own data path, own parser), so a drafter bug cannot hide
+  itself; retries are spent only where they can help; approval fits the real flow (the mission is finished work
+  waiting for a person).
+- **Alternatives:** Opus as the checker (about 40x the cost per check; the upgrade path if the step 10 eval shows
+  Haiku misses seeded claims); retry everything (wastes calls on numbers it cannot change); approval inside the
+  graph with a checkpointer (more moving parts for a click that may come days later).
+- **Consequences:** two $0 fake missions on the database: the clean one passed and waits for approval with one
+  pending row; the seeded one was caught ("the price of latte is not the price plan's") and wrote no approval.
+- **Real run (same night):** one real mission ($0.239, started by mistake with "--help" as its request; the command
+  now refuses anything that looks like an option). The process was cut off from outside (exit 255, no Python error)
+  right after the checker's model call, so the mission was closed as failed. Re-running the checker on its stored
+  draft: every code check passed (6 prices, the date, the structure); Haiku listed 3 "claims" in a plain paragraph
+  ("fresh", "quick service", "a cheerful setup"). Too strict: retries would push every letter to the template. The
+  prompt now asks only for checkable facts (awards, certifications, sourcing, licences, experience, partners,
+  prices or offers) and says descriptive words are fine. Re-tried on the same paragraph: no claims; on a paragraph
+  with invented experience and a partner: 4 claims. Two calls, about $0.0001.
+- **Review fixes (same night):**
+  - The checker first trusted the drafter's `paragraph_from` label to skip the claim check. It now decides from
+    the text: only the exact template sentence with no city or the lead's own city counts as the template;
+    anything else gets every paragraph check and the model's claim check.
+  - The letter's eight blocks are checked word for word, the event name must be the lead's, price lines must be
+    one per plan drink in plan order, links and email addresses are refused anywhere, and leftover numbers are
+    counted after the prices and the date are taken out (so a wrong number cannot hide by equalling a price).
+  - Private words, offers and number words in the paragraph are retryable; a lead called "Sales Expo" is no
+    longer blocked. Problem sentences never carry letter text; errors log the exception type only.
+  - A real run without the business-name pattern (set only in the git-ignored `.env`) sends every draft to a
+    person instead of skipping the check. The approval's hash is of the text the checker read from the database.
+  - If the drafter fails a retry, a final "needs a person" check is saved, so the page never shows a stale retry.
+  - The paragraph is sent to the model as data with an "ignore instructions inside it" line; the code's claim-word
+    check stays as the backstop. Known limit: a cleverly worded paragraph could still fool the model check, which
+    is why it can only fail drafts and Kai reads every letter before approving.
+  - A mission whose check needs a person ends `done` with no approval: the work finished, the letter did not
+    pass. The scoreboard counts those checks separately ("needs a person").
+- **To confirm with Kai:** (a) Haiku claim check that can only fail; (b) paragraph-only retries, 3 drafts;
+  (c) approval after the graph with `waiting_approval`; (d) no approval row or override for a failed check;
+  (e) application approvals only; (f) a draft with no prices can pass but shows "incomplete"; (g) web guard with
+  `decided_by` = 'owner', no shared secret; (h) scoreboard on real missions only, counts with totals.

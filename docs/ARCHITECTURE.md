@@ -47,7 +47,7 @@ Why each one is a separate agent (if a reason stops being true, merge it into a 
 | Pricer | Proposes a price per drink for the top lead, each with citations | Combines analyst output, menu agent output and private price data | MCP: price_history, drink_costs (plain code in `pricer.py`, D-036) | no model |
 | Forecaster | Cups per drink, prep list, staff, with the "same event last time" baseline beside it | Numeric; scored against history | MCP: sales_for_event, similar_past_events | none: plain code (D-037) |
 | Drafter | Writes the application from a whitelist input (`DraftInput`: event details, menu, proposed prices only) | Template holds every number; the model writes one paragraph with no digits | none (reads findings) | Haiku 5.5, one short call (D-037) |
-| Checker | Verifies numbers add up and every claim has a source; sends failures back | Must not see the doer's reasoning, only outputs | read findings; arithmetic in code | mid or strong |
+| Checker | Recomputes every number in the draft from stored findings and checks sources; sends paragraph problems back (at most 3 drafts), number problems to a person (D-038) | Reads findings from the database by id, never the doer's memory or code; the model can only fail a draft | read findings by id; recompute in code; one claim check, no tools | code + Haiku 5.5 (claim check) |
 | Human | Approves or rejects | Nothing is sent or spent otherwise | approvals UI | - |
 
 Safety rule that shapes the design: an agent should not have all three of (a) private data, (b) untrusted web
@@ -129,12 +129,21 @@ class Draft(BaseModel):             # drafter -> checker (kind = 'draft')
     inputs: dict[str, str | None]   # lead_id, price_plan_id, forecast_id, profile_version: what to recompute from
     paragraph_from: str             # 'model' | 'template'
     missing: list[str]              # 'prices' / 'forecast' when the draft was made without them
+    attempt: int                    # 1, 2 or 3 (step 9 retries; the third uses the template paragraph)
 
 class CheckResult(BaseModel):       # checker -> manager (kind = 'check_result')
-    draft_id: UUID
+    draft_id: str
+    attempt: int
     passed: bool
-    problems: list[str]             # empty when passed
+    verdict: str                    # 'passed' | 'retry' (paragraph only) | 'needs_human'
+    problems: list[Problem]         # kind ('number', 'source', 'private', 'structure', 'paragraph', 'claim',
+                                    # 'review_unavailable') + a fixed sentence written by code; empty when passed
+    checked: dict[str, str]         # what was recomputed: 'price.latte' -> '$4.50', 'lead.start_date' -> 'May 2, 2027'
 ```
+
+A passed check makes one `approvals` row (kind `send_application`; payload: draft_id, check_id, lead_id,
+price_plan_id, text_sha256) and the mission waits in `waiting_approval` until Kai approves (`done`) or rejects
+(`cancelled`) on the ops page. Approving sends nothing (D-038).
 
 ## 3. Event log
 
@@ -175,7 +184,7 @@ flowchart TD
     end
     subgraph TOOLS["4. What agents can touch"]
         MCP[["business MCP server (Python)<br/>sales, profit engine, calendar<br/>read-only"]]
-        LLM["Model API<br/>Haiku for scouts and the analyst's write-up<br/>stronger model for the checker"]
+        LLM["Model API<br/>Haiku for scouts and the analyst's write-up<br/>one claim check for the checker"]
         SEARCH["Web search tool"]
     end
     DATA[("private business data<br/>stays on your side")]
@@ -274,7 +283,9 @@ flowchart TD
     classDef human fill:#fde8c8,stroke:#b7791f,color:#222;
 ```
 
-Subagent definitions are in `.claude/agents/`: reviewer, privacy-check, test-runner, tech-tutor (explains each step), design-critic (challenges decisions),
-cafe-3d (the 3D cafe view), platform-architect (hosting, access, path to public).
+Subagent definitions are in `.claude/agents/` (17 in all; who each is, its model and tools: `docs/MODELS.md`;
+the live map: `docs/AGENT_MAP.md`). Check: reviewer, privacy-check, test-runner, deleter. Plan and decide:
+design-critic, agent-director, platform-architect. Explain and record: tech-tutor, agent-visualizer, documenter,
+version-keeper. Web crew (`docs/WEB.md`): web-architect, web-data, web-ui, web-qa, cafe-3d, cafe-builder.
 Use one main session plus reviewer and privacy-check for steps 2 and 3. Parallel builders in separate worktrees
 become worth it from step 4, when the web page and the agents can progress separately.

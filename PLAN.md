@@ -42,7 +42,7 @@ Phase 2: real multi-agent (about weeks 4 to 5)
 - [x] Step 6 (2026-12-17; manager in code, 3 parallel scouts, shared $1.00 mission budget, D-035; real runs $0.10-0.11): manager and parallel scouts
 - [x] Step 7: menu agent and pricer
 - [x] Step 8: forecaster and drafter (D-037 to confirm with Kai)
-- [ ] Step 9: checker, approvals, scoreboard
+- [x] Step 9: checker, approvals, scoreboard
 - [ ] Step 10: eval set and results table
 
 Phase 3: the wow (about weeks 6 to 8)

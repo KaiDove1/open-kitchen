@@ -2,6 +2,18 @@
 
 Newest first.
 
+## 2026-12-17 (night): step 9, the checker and approvals
+
+- Step 9 is done. The checker is code plus one cheap model claim check that can only fail a draft, never pass it.
+- Code recomputes every number in the draft from stored findings. Paragraph problems go back to the drafter (at most 3 drafts, the last uses the template paragraph). Number problems go to a person.
+- Approval comes after the graph. A passed draft makes one approval; the mission waits in waiting_approval, then becomes done (approved) or cancelled (rejected). Nothing is sent.
+- The approve route has an owner guard, runs in one transaction, and answers 409 on a repeat or a stale decision.
+- The ops page has a check panel, an approval panel and a scoreboard (real missions only).
+- Tests: 137 Python, 100 web unit, 109 end-to-end.
+- Measured: one real run, cut off from outside, $0.239. Overall spend is about $1.58 of the $10 limit.
+- Recorded as D-038, still to confirm with Kai. Updated the plan, build steps, decisions, architecture, models, evals and web docs.
+Newest first.
+
 ## 2026-12-17 (night): step 8, the forecaster and the drafter
 
 - Step 8 is done. Built: a forecaster that is plain code (no model), and a drafter that fills a template and asks the model for one short paragraph.

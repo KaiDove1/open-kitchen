@@ -119,6 +119,12 @@ linked by id: the forecast's cups are private and stay out of the letter. The $0
 Checker sees only the draft and findings. It recomputes every number in code and verifies each claim has a source.
 Failures go back to the drafter (max two retries), then to a human. Approvals UI on the ops page. Scoreboard per agent.
 **Done when:** a seeded wrong number is caught, a rejected approval stops the mission, and the scoreboard shows real counts.
+**Passed (2026-12-17 night, D-038):** a $0 demo mission with a seeded wrong price ended "needs a person" with no
+approval ("the price of latte is not the price plan's"); a clean one waited for approval. Rejecting through the
+ops page cancels the mission (e2e). The scoreboard counts only real missions, as "N of M" (e2e with a seeded real
+mission). Retries are for the paragraph only (at most 3 drafts), not "two retries for anything" as first written.
+One real run was cut off from outside during the check; re-running the checker on its stored draft passed every
+code check and led to a narrower claim prompt (D-038).
 
 ### Step 10. Eval set and results table
 See `docs/EVALS.md`. Fixed task sets, three runs each, cost per mission, results written to `docs/RESULTS.md` as percentages.
