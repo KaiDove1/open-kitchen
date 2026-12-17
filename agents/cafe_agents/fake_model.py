@@ -6,6 +6,8 @@ live feed) can be tested end to end without spending money. Every name and link 
 """
 from __future__ import annotations
 
+import json
+import re
 import time
 from datetime import date, timedelta
 from types import SimpleNamespace
@@ -107,10 +109,14 @@ class FakeClient:
 
     It plays back a script, so parallel scouts must not share one: for_scout() gives each scout its own copy.
     """
-    def __init__(self, delay_s: float = 1.5, today: date | None = None, region: str = "cville"):
+    def __init__(self, delay_s: float = 1.5, today: date | None = None, region: str = "cville",
+                 seed_wrong_number: bool = False, claims: list[str] | None = None):
         self.today, self.delay_s = today, delay_s
         self.responses = scripted_responses(today, region)
         self.messages = SimpleNamespace(create=self._create)
+        # Step 9 demos: change one price in the draft (the checker must catch it), or have the claim check
+        # report made-up claims. Only a FakeClient has these, so a real run can never use them.
+        self.seed_wrong_number, self.claims = seed_wrong_number, claims or []
 
     def for_scout(self, region: str) -> "FakeClient":
         return FakeClient(self.delay_s, self.today, region)
@@ -126,6 +132,10 @@ class FakeClient:
 
     def _create(self, **kwargs):
         time.sleep(self.delay_s)   # slow enough to watch the live feed fill in
+        if "tools" not in kwargs and "unsupported_claims" in kwargs.get("system", ""):   # the checker (step 9)
+            text = json.dumps({"unsupported_claims": self.claims})
+            return SimpleNamespace(stop_reason="end_turn", usage=_usage(),
+                                   content=[SimpleNamespace(type="text", text=text)])
         if "tools" not in kwargs and "one short paragraph" in kwargs.get("system", ""):   # the drafter (step 8)
             text = "Our quick, friendly drinks service suits a busy crowd that wants something good to sip."
             return SimpleNamespace(stop_reason="end_turn", usage=_usage(),
@@ -139,3 +149,13 @@ class FakeClient:
         # the scout may send it back for more: the demo has nothing more to find
         return SimpleNamespace(stop_reason="end_turn", usage=_usage(),
                                content=[{"type": "text", "text": "No more demo events to find."}])
+
+
+def seed_wrong_number(draft):
+    """Step 9 demo: raise the first price in the letter by $0.25, as a drafting bug would. The checker must catch
+    it. Used only with a FakeClient made with seed_wrong_number=True (a $0 demo mission)."""
+    match = re.search(r"\$(\d+\.\d\d)", draft.text)
+    if not match:
+        return draft
+    wrong = f"${float(match.group(1)) + 0.25:.2f}"
+    return draft.model_copy(update={"text": draft.text[:match.start()] + wrong + draft.text[match.end():]})

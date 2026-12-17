@@ -16,6 +16,8 @@ import anthropic
 from cafe_agents import db, llm
 from cafe_agents.analyst import EventScore
 from cafe_agents.business_data import load_source
+from cafe_agents.checker import CheckResult
+from cafe_agents.fake_model import FakeClient, seed_wrong_number
 from cafe_agents.graph import build_graph
 from cafe_agents.menu import MenuItem
 from cafe_agents.pricer import PricePlan
@@ -108,6 +110,15 @@ class FindingDbRecorder:
                                sources=[], score=None)
 
 
+class DbStore:
+    """How the checker reads findings: straight from the database, by id (step 9)."""
+    def __init__(self, conn):
+        self.conn = conn
+
+    def finding(self, finding_id: str) -> dict | None:
+        return db.get_finding(self.conn, finding_id)
+
+
 @dataclass
 class MissionResult:
     leads: list[EventLead]
@@ -115,6 +126,8 @@ class MissionResult:
     spent_usd: float
     price_plan: PricePlan | None = None
     draft_text: str | None = None
+    check: CheckResult | None = None
+    approval_id: str | None = None
 
 
 SCOUT_LIMIT_USD = float(os.environ.get("SCOUT_LIMIT_USD", "0.25"))   # each scout's share of the mission
@@ -122,6 +135,7 @@ SCOUT_LIMIT_USD = float(os.environ.get("SCOUT_LIMIT_USD", "0.25"))   # each scou
 # worst-case check prices the next call at 5x, so the first real run stopped after spending only $0.04.
 MENU_LIMIT_USD = float(os.environ.get("MENU_LIMIT_USD", "0.25"))
 DRAFTER_LIMIT_USD = float(os.environ.get("DRAFTER_LIMIT_USD", "0.05"))   # one short paragraph (step 8)
+CHECKER_LIMIT_USD = float(os.environ.get("CHECKER_LIMIT_USD", "0.02"))   # one short claim check (step 9)
 MISSION_TARGET = 5
 
 
@@ -183,6 +197,13 @@ def run_mission(conn, mission_id: str, request: str, client) -> MissionResult:
         return (StatusRecorder(FindingDbRecorder(conn, mission_id, task, "drafter"), lambda: set_task(task, "running")),
                 budget.for_agent(DRAFTER_LIMIT_USD))
 
+    def checker_parts():
+        task = later_task("checker", "check_draft")
+        return (StatusRecorder(FindingDbRecorder(conn, mission_id, task, "checker"), lambda: set_task(task, "running")),
+                budget.for_agent(CHECKER_LIMIT_USD), DbStore(conn), mission_id)
+
+    tamper = tamper_for(client)
+
     def client_for(who):
         if who == "menu":
             return client.for_menu() if hasattr(client, "for_menu") else client
@@ -194,7 +215,8 @@ def run_mission(conn, mission_id: str, request: str, client) -> MissionResult:
                                                             task_id=manager_task, **f),
         source=load_source(), menu_parts=menu_parts, pricer_parts=pricer_parts,
         robots=getattr(client, "robots", None) or RobotsCheck(),
-        forecaster_parts=forecaster_parts, drafter_parts=drafter_parts)
+        forecaster_parts=forecaster_parts, drafter_parts=drafter_parts, checker_parts=checker_parts,
+        tamper_draft=tamper)
     try:
         state = graph.invoke({"request": request}, config={"max_concurrency": 3})
     except Exception as exc:   # the agents log their own errors; this catches failures in logging itself
@@ -221,15 +243,35 @@ def run_mission(conn, mission_id: str, request: str, client) -> MissionResult:
     for agent, key in (("forecaster", "forecast"), ("drafter", "draft")):
         if agent in later_tasks:
             set_task(later_tasks[agent], "done" if state.get(key) else "failed")
-    draft = state.get("draft")
+    draft, check = state.get("draft"), state.get("check")
+    if "checker" in later_tasks:   # the checker's task is done when it gave a verdict, whatever the verdict
+        set_task(later_tasks["checker"], "done" if check else "failed")
+    approval_id = None
+    if draft and check and check.verdict == "passed" and check.draft_id == state.get("draft_id"):
+        # Only a draft that passed can be approved. Approving sends nothing: Kai pastes the text himself (D-038).
+        # The hash is of the text the checker read from the database, so the approval is for what was checked.
+        gaps = f", incomplete: no {' and no '.join(draft.missing)}" if draft.missing else ""
+        approval_id = db.create_approval(
+            conn, mission_id, later_tasks.get("checker"), "send_application",
+            f"Approve the application for {draft_lead_name(state)} (checked{gaps}; nothing is sent).",
+            {"draft_id": check.draft_id, "check_id": state.get("check_id"), "lead_id": draft.lead_id,
+             "price_plan_id": draft.inputs.get("price_plan_id"), "text_sha256": check.text_sha256,
+             "missing": draft.missing})
+        db.log_event(conn, mission_id, "checker", "approval_requested",
+                     "The checked application waits for Kai's approval.",
+                     task_id=later_tasks.get("checker"), payload={"approval_id": approval_id})
     set_task(manager_task, "done")
-    db.set_status(conn, "missions", mission_id, "done" if leads else "failed")
+    db.set_status(conn, "missions", mission_id,
+                  "failed" if not leads else "waiting_approval" if approval_id else "done")
     dups = len(state.get("duplicates", []))
     short = "" if len(leads) >= MISSION_TARGET else f" (partial: target was {MISSION_TARGET})"
     if leads and len(scores) < len(leads):
         short += f" (only {len(scores)} of {len(leads)} scored)"
     priced = f", {len(plan.items)} drinks priced" if plan else ""
     priced += ", an application drafted (not sent)" if draft else ""
+    if check:
+        priced += {"passed": " and checked: it waits for approval",
+                   "retry": " (check unfinished)", "needs_human": " but the check needs a person"}[check.verdict]
     db.log_event(conn, mission_id, "manager", "mission_finished",
                  f"Mission finished with {len(leads)} leads from {len(scout_tasks)} scouts{short}, "
                  f"{dups} duplicates merged, {len(scores)} scored{priced}.",
@@ -237,8 +279,22 @@ def run_mission(conn, mission_id: str, request: str, client) -> MissionResult:
                  payload={"leads": len(leads), "scouts": len(scout_tasks), "duplicates": dups,
                           "scores": len(scores), "menu_items": len(state.get("menu_items", [])),
                           "priced": len(plan.items) if plan else 0, "forecast": bool(state.get("forecast")),
-                          "draft": bool(draft), "cost_usd": budget.spent})
-    return MissionResult(leads, scores, budget.spent, plan, draft.text if draft else None)
+                          "draft": bool(draft), "drafts": state.get("attempts", 0),
+                          "check": check.verdict if check else None, "approval_id": approval_id,
+                          "cost_usd": budget.spent})
+    return MissionResult(leads, scores, budget.spent, plan, draft.text if draft else None, check, approval_id)
+
+
+def tamper_for(client):
+    """A wrong number seeded on purpose, so the checker's catch can be shown: fake ($0) clients only. Anything else,
+    even an object that claims seed_wrong_number, gets None."""
+    return seed_wrong_number if type(client) is FakeClient and client.seed_wrong_number is True else None
+
+
+def draft_lead_name(state) -> str:
+    lead_ids, leads = state.get("lead_ids", []), state.get("leads", [])
+    draft = state.get("draft")
+    return next((l.name for l, i in zip(leads, lead_ids) if draft and i == draft.lead_id), "the top lead")
 
 
 class StatusRecorder:
@@ -282,13 +338,18 @@ def main(request: str) -> None:
             flags = f" [{', '.join(i.flags)}]" if i.flags else ""
             print(f"- {i.drink}: ${i.current_price:.2f} -> ${i.proposed_price:.2f}{flags} | {i.reason}")
     if result.draft_text:
-        print("\nDraft application (not sent; the checker and approvals come in step 9):\n")
+        print("\nDraft application (not sent):\n")
         print(result.draft_text)
+    if result.check:
+        print(f"\nCheck: {result.check.verdict}" + "".join(f"\n- {p.text}" for p in result.check.problems))
+        if result.approval_id:
+            print(f"Waiting for your approval on the ops page (approval {result.approval_id[:8]}).")
     print(f"\nCost of this run: ${result.spent_usd:.4f} (overall since {SPEND_SINCE}: ${overall:.4f} "
           f"of ${float(os.environ.get('SPEND_LIMIT_USD', '10')):.2f})")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit('Usage: python -m cafe_agents.run_scout "Charlottesville, March"')
+    # A real run costs money, so anything that looks like an option only prints the usage.
+    if len(sys.argv) != 2 or not sys.argv[1].strip() or sys.argv[1].startswith("-"):
+        sys.exit('Usage: python -m cafe_agents.run_scout "Charlottesville, March"   (a real, paid run)')
     main(sys.argv[1])

@@ -42,7 +42,9 @@ def run_once(conn, fake: bool) -> bool:
         return True
     print(f"Running mission {mission['id']}{' (demo, $0)' if use_fake else ''}: {mission['prompt']}")
     try:
-        client = FakeClient() if use_fake else real_client()
+        # A demo mission whose request says "seed wrong number" shows the checker catching a planted bug ($0).
+        seed = use_fake and "seed wrong number" in mission["prompt"].lower()
+        client = FakeClient(seed_wrong_number=seed) if use_fake else real_client()
         result = run_mission(conn, mission["id"], mission["prompt"], client)
         print(f"  done: {len(result.leads)} leads, {len(result.scores)} scored, ${result.spent_usd:.4f}")
     except BaseException as exc:   # anything, Ctrl+C included: never leave the mission "running"

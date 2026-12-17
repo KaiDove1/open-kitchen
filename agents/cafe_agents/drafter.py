@@ -66,6 +66,7 @@ class Draft(BaseModel):
     inputs: dict[str, str | None] = Field(description="finding ids and profile version the draft was built from")
     paragraph_from: Literal["model", "template"]
     missing: list[str] = Field(default_factory=list, description="what a complete draft would have: 'prices', 'forecast'")
+    attempt: int = 1                        # step 9: 1 = first draft; a retry after the checker counts up
 
 
 class Recorder(Protocol):
@@ -189,12 +190,14 @@ class Drafter:
         self.client, self.rec, self.budget = client, recorder, budget
 
     def run(self, lead, lead_id: str, plan, inputs: dict[str, str | None],
-            problems: list[str] | None = None) -> Draft:
-        """`problems` (step 9): fixed sentences from the checker about the last draft, for a retry."""
-        self.rec.log("task_started", f"Drafter is writing the application for {lead.name}.")
+            problems: list[str] | None = None, attempt: int = 1, force_template: bool = False) -> Draft:
+        """`problems` (step 9): fixed sentences from the checker about the last draft, for a retry.
+        `force_template`: the last retry uses the template paragraph, so the loop always ends."""
+        which = "the application" if attempt == 1 else f"the application again (attempt {attempt})"
+        self.rec.log("task_started", f"Drafter is writing {which} for {lead.name}.")
         inp = build_input(lead, plan)
         try:
-            paragraph = self._paragraph(inp, problems or [])
+            paragraph = None if force_template else self._paragraph(inp, problems or [])
         finally:
             self.budget.release()
         source = "model" if paragraph else "template"
@@ -203,7 +206,8 @@ class Drafter:
             raise ValueError("draft has a number that no slot accounts for")
         missing = (["prices"] if not inp.menu else []) + (["forecast"] if not inputs.get("forecast_id") else [])
         return Draft(lead_id=lead_id, text=text, numbers_used=numbers,
-                     inputs=inputs | {"profile_version": PROFILE_VERSION}, paragraph_from=source, missing=missing)
+                     inputs=inputs | {"profile_version": PROFILE_VERSION}, paragraph_from=source, missing=missing,
+                     attempt=attempt)
 
     def _paragraph(self, inp: DraftInput, problems: list[str]) -> str | None:
         month = MONTHS[inp.start_date.month - 1] if inp.start_date else "this season"

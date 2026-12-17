@@ -1,6 +1,7 @@
 """Database helpers. Every agent records what it does through log_event()."""
 import json
 import os
+import uuid
 from contextlib import contextmanager
 
 import psycopg
@@ -58,6 +59,27 @@ def save_finding(conn, mission_id: str, task_id: str | None, agent: str, kind: s
         "VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
         (mission_id, task_id, agent, kind, title, json.dumps(data), json.dumps(sources), score),
     ).fetchone()
+    return str(row[0])
+
+
+def get_finding(conn, finding_id: str) -> dict | None:
+    """One finding by id, as the checker reads it (step 9): it never takes the doer's word from memory."""
+    try:
+        uuid.UUID(str(finding_id))
+    except ValueError:   # not a uuid: the same as not found
+        return None
+    row = conn.execute("SELECT id, mission_id, kind, data, sources FROM findings WHERE id = %s",
+                       (finding_id,)).fetchone()
+    if row is None:
+        return None
+    return {"id": str(row[0]), "mission_id": str(row[1]), "kind": row[2], "data": row[3], "sources": row[4]}
+
+
+def create_approval(conn, mission_id: str, task_id: str | None, kind: str, summary: str, payload: dict) -> str:
+    """A decision that waits for a person (status 'pending'). Nothing is sent or spent without one."""
+    row = conn.execute(
+        "INSERT INTO approvals (mission_id, task_id, kind, summary, payload) VALUES (%s,%s,%s,%s,%s) RETURNING id",
+        (mission_id, task_id, kind, summary, json.dumps(payload))).fetchone()
     return str(row[0])
 
 
