@@ -1,0 +1,88 @@
+# Build steps
+
+Each step ends with a "done when" check. Do not start the next step until the check passes.
+Hours assume 15 to 20 a week. If behind, drop step 12 (the 3D cafe view) first, never steps 9, 10 or 13.
+
+## Phase 1: skeleton
+
+### Step 1. Repo and database
+Files already exist: `db/schema.sql`, `agents/cafe_agents/db.py`, `agents/scripts/apply_schema.py`, `agents/scripts/check_db.py`.
+Still to do on Kai's PC:
+1. Commit and push to `origin`. (Done.)
+2. Create a PostgreSQL database (hosted, for example Neon free tier, or local if the numbers must not leave the PC).
+3. Copy `.env.example` to `.env`, set `DATABASE_URL`.
+4. `python -m venv .venv`, activate, `pip install -r agents/requirements.txt`.
+5. `python agents/scripts/apply_schema.py` then `python agents/scripts/check_db.py`.
+**Done when:** the check prints three sample events and `OK: database is ready.`
+
+### Step 2. MCP server with three read-only tools
+- Find where business data and the existing Python profit engine live on this PC (ask Kai; see OPEN_QUESTIONS).
+- Build `agents/cafe_agents/mcp_server.py` with the official MCP Python SDK exposing `sales_for_event`,
+  `similar_past_events`, `calendar`. Read-only. Typed inputs and outputs.
+- Add `agents/demo_data/` with made-up events and sales of the same shape. `DEMO_MODE=true` serves these.
+- Add tests that call each tool in demo mode.
+**Done when:** an MCP client (Claude Code itself via `/mcp`, or a test script) lists the three tools and gets
+correct demo answers, and no real number appears anywhere in the repo.
+
+### Step 3. One scout with raw tool calling
+- No framework. Call the model API directly with a tool list: `web_search`, `fetch_page`, `save_lead`.
+- Kai should read and understand the loop: model asks for a tool, code runs it, result goes back, repeat.
+- The scout writes `task_started`, each `tool_call` and `tool_result`, each `finding`, and `task_finished` to `events`,
+  and each lead to `findings` as an `EventLead` with at least one source.
+- Guardrails: max steps, max dollars per task, timeout, and web text treated as data, never instructions.
+**Done when:** `python -m cafe_agents.run_scout "Charlottesville, March"` produces at least five leads with working
+source links, the full trail is in `events`, and the cost of the run is printed.
+
+### Step 4. Ops page
+- `npx create-next-app` in `web/` (TypeScript). Read the same database.
+- Pages: mission list; mission detail with a live event feed (poll every 2 seconds or stream), findings table, cost.
+- A "New mission" form that inserts a mission row the Python side picks up.
+**Done when:** starting a scout mission from the page shows events appearing live, and a finished mission can be reopened.
+
+### Step 5. Analyst + LangGraph
+- Add the analyst: for each lead, call the MCP tools, produce an `EventScore`.
+- Move orchestration to LangGraph: nodes scout -> analyst, state carried between them, every node logging events.
+- Log a `handoff` event when work passes from scout to analyst.
+**Done when:** one mission runs scout then analyst end to end, the ops page shows the handoff, and leads are ranked by score.
+This completes the walking skeleton.
+
+## Phase 2: real multi-agent
+
+### Step 6. Manager and parallel scouts
+Manager splits a mission into regions or sources and runs 3 to 5 scouts in parallel. De-duplicate leads on the board.
+**Done when:** a mission shows several scouts working at once and merged, de-duplicated leads.
+
+### Step 7. Menu agent and pricer
+Menu agent collects public menu prices from other cafes (respect robots.txt and site terms; store source links).
+Pricer produces a `PricePlan` using analyst output, competitor ranges and the business's costs.
+**Done when:** every price in a plan cites either past events or a competitor source.
+
+### Step 8. Forecaster and drafter
+Forecaster produces a `Forecast` with the "same event last time" baseline beside it. Drafter writes the application or quote
+and lists every number it used.
+**Done when:** a top lead has a complete draft with forecast and prices attached.
+
+### Step 9. Checker, approvals, scoreboard
+Checker sees only the draft and findings. It recomputes every number in code and verifies each claim has a source.
+Failures go back to the drafter (max two retries), then to a human. Approvals UI on the ops page. Scoreboard per agent.
+**Done when:** a seeded wrong number is caught, a rejected approval stops the mission, and the scoreboard shows real counts.
+
+### Step 10. Eval set and results table
+See `docs/EVALS.md`. Fixed task sets, three runs each, cost per mission, results written to `docs/RESULTS.md` as percentages.
+**Done when:** `python -m cafe_agents.evals.run_all` regenerates the results table.
+
+## Phase 3: the wow
+
+### Step 11. Replay and map
+Replay any mission from `events` with a speed slider. A map where pins drop as leads are found.
+**Done when:** a finished mission replays at 20x with no model calls.
+
+### Step 12. Cafe view
+One low-poly room (Blender -> glTF), React Three Fiber scene in `web/`, characters with four states driven by events.
+Click a character to open its detail panel. Toggle between cafe view and ops view.
+**Done when:** replaying a mission shows the scout leave, pins appear, the scout return, and the handoff to the analyst.
+
+### Step 13. Demo mode, video, write-up
+Demo dataset with made-up numbers. 90-second video and 20-second cut (see `docs/DEMO.md`). README with results table,
+architecture diagram and "what broke and what I changed".
+**Done when:** someone who has never seen the project understands it from the README and video alone.

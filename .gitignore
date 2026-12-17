@@ -21,3 +21,22 @@ node_modules/
 Thumbs.db
 .vscode/
 .idea/
+
+# personal strategy notes and research: readable by local tools, never pushed
+docs/private/
+
+# Vercel CLI link data
+.vercel/
+
+# more data file types
+*.xls
+*.xlsm
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.parquet
+
+# local Claude Code settings and parallel-session worktrees
+.claude/settings.local.json
+.claude/worktrees/

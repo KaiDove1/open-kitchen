@@ -10,6 +10,10 @@ and every step they take is recorded so it can be watched live or replayed.
 | `db/` | `schema.sql`: the five tables (missions, tasks, events, findings, approvals) |
 | `agents/` | Python: database helpers now, the MCP server and agents in later steps |
 | `web/` | The Next.js app (ops view first, cafe view later), created in step 4 |
+| `docs/` | Brief, architecture, build steps, evals, demo plan, prompts (`docs/private/` stays local) |
+| `.claude/agents/` | Subagents for Claude Code: reviewer, privacy-check, test-runner, tech-tutor, design-critic, cafe-3d, platform-architect |
+
+The plan and build order are in `PLAN.md`.
 
 ## Step 1 setup
 
