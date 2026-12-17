@@ -9,6 +9,9 @@ export default function Home() {
       <p>
         <Link href="/cafe">Open the cafe view</Link>
       </p>
+      <p>
+        <Link href="/demo">Watch the demo replay</Link>
+      </p>
     </main>
   );
 }

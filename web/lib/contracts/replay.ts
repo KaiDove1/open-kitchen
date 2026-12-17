@@ -140,6 +140,30 @@ export type ReplayBundle = {
   totalEvents: number; // COUNT(*) of the mission's events (equals events.length unless truncated)
 };
 
+// ---- The shared player (step 13, D-042) -------------------------------------------------------------------------
+
+// One warning line under the view toggle, or none. The player renders it as <p data-testid={testId}>{text}</p>.
+// /ops/[id]/replay passes { text: REPLAY_TEXT.notFinished, testId: "replay-not-finished" } when the mission's status
+// is not in FINISHED_STATUSES (the step 11 rule, unchanged). /demo passes demoStatusNote() from ./demo.ts.
+export type ReplayStatusNote = { text: string; testId: string };
+
+// web/components/ReplayPlayer.tsx (owner web-ui): everything below the page's own header, for one bundle. Used by
+// /ops/[id]/replay (dev only, fetches the bundle) and /demo (public, a bundle built into the page).
+// The player NEVER fetches, never links anywhere (no back link, no /ops link), never reads the URL itself and never
+// imports from web/app/ops/ (no ops CSS module, no opsVars): a public page must not pull in dev-only code.
+// It keeps every step 11 and 12 test id and text (replay-title, replay-no-model, the toggle, replay-skipped,
+// replay-real-length, replay-truncated, replay-position, the controls, map, feed, cafe canvas, staff list, panel).
+// Produced by: the two pages (web-ui). Read by: ReplayPlayer (web-ui).
+export type ReplayPlayerProps = {
+  bundle: ReplayBundle;
+  initialView: ReplayView; // the page reads ?view= once with parseReplayView(); the toggle owns it after that
+  showStats: boolean; // ?stats: the cafe canvas writes draw calls into [data-testid="cafe-stats"]
+  // The "Cost $x" fact beside the status badge. /ops: true. /demo: false; no dollar cost per mission is shown in
+  // public until Kai decides (D-042).
+  showCost: boolean;
+  statusNote: ReplayStatusNote | null;
+};
+
 // ---- What web/lib/replay produces (pure functions, read by web-ui and cafe-3d) ----------------------------------
 
 // The compressed timeline, built once per bundle by buildTimeline(events).

@@ -11,7 +11,8 @@
     "test:unit": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"tests/unit/**/*.test.ts\"",
     "test:e2e": "playwright test --project=functional",
     "test:perf": "playwright test --project=perf",
-    "test": "npm run typecheck && npm run test:unit && npm run test:e2e"
+    "test": "npm run typecheck && npm run test:unit && npm run test:e2e",
+    "demo:export": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/export-demo.ts"
   },
   "dependencies": {
     "@react-three/drei": "10.7.9",

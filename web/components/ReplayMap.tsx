@@ -42,10 +42,7 @@ export default function ReplayMap({ pins }: { pins: MapPin[] }) {
               opacity={state === "hidden" ? 0 : state === "faded" ? replayMapColor.fadedOpacity : 1}
               visibility={state === "hidden" ? "hidden" : "visible"}
             >
-              <title>
-                {pin.title} ({pin.cityLabel ?? "no city"}
-                {hollow ? `, ${REPLAY_TEXT.approximate}` : ""})
-              </title>
+              <title>{`${pin.title} (${pin.cityLabel ?? "no city"}${hollow ? `, ${REPLAY_TEXT.approximate}` : ""})`}</title>
             </circle>
           );
         })}

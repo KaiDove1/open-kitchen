@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# step 13 (D-042): optional browser capture of /demo; never committed
+/demo-capture/

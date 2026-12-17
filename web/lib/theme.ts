@@ -79,6 +79,14 @@ export const cafeReplayColor = {
   bubbleInk: "#2d1e2f", // pal_dark
 } as const;
 
+// The public demo's "made-up data" banner (step 13, D-042). Violet, so it is not mistaken for a warning (orange) or
+// an error (red). Set the ink too: the banner stays light in dark mode, like the cafe bubble.
+export const demoColor = {
+  bannerEdge: "#7c3aed",
+  bannerBg: "#f5f3ff",
+  bannerInk: "#171717", // palette.ink
+} as const;
+
 // Light tints for the lanes of the crew map.
 export const groupTint = {
   main: "#f3f4f6",

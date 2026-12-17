@@ -1,0 +1,4 @@
+.page { max-width: 1280px; margin: 0 auto; padding: var(--sp-lg) var(--sp-md); }
+.h1 { font-size: 1.6rem; margin-bottom: var(--sp-sm); }
+.intro { margin-bottom: var(--sp-md); }
+.banner { border: 1px solid var(--banner-edge); border-left: 4px solid var(--banner-edge); background: var(--banner-bg); color: var(--banner-ink); padding: var(--sp-sm) var(--sp-md); margin-bottom: var(--sp-md); border-radius: var(--r-md); }
