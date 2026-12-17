@@ -20,6 +20,7 @@ import type {
   ScoutView,
 } from "@/lib/contracts/ops";
 import { CHECK_NOT_SAVED, DRAFT_NOT_SAVED, FINISHED_STATUSES, FORECAST_NOT_SAVED, OPS_LIMITS, OPS_SECTION_IDS, opsAgentLabel } from "@/lib/contracts/ops";
+import { replayPagePath } from "@/lib/contracts/replay";
 import AgentTaskStrip from "@/components/AgentTaskStrip";
 import MenuItemsList from "@/components/MenuItemsList";
 import PricePlanTable from "@/components/PricePlanTable";
@@ -166,6 +167,9 @@ export default function MissionView() {
             <span data-testid="cost">Cost ${cost.toFixed(4)}</span>
             <span data-testid="leads">Leads {findings.length > 0 ? findings.length : mission.leadCount}</span>
             <span>Created {new Date(mission.createdAt).toLocaleString()}</span>
+            <Link className={styles.link} href={replayPagePath(mission.id)} data-testid="replay-link">
+              Replay
+            </Link>
           </div>
           <p className={styles.note}>Request: {mission.prompt}</p>
 

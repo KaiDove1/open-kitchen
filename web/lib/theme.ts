@@ -57,6 +57,16 @@ export const approvalStatusColor = {
   rejected: "#6b7280", // dark grey, same as a cancelled mission
 } as const;
 
+// Replay map (step 11, D-040; keys follow PinPlacement and PinState in lib/contracts/replay.ts). Also the cafe
+// wall map in step 12. The legend always says what a hollow or faded pin means; colour is a hint only.
+export const replayMapColor = {
+  land: "#f3f4f6", // Virginia and DC fill
+  outline: "#6b7280", // state and DC border
+  pin: "#2563eb", // solid pin at a known city (same blue as accent)
+  pinApproximate: "#2563eb", // same colour, drawn hollow (stroke only) at a region centre
+  fadedOpacity: 0.3, // a pin merged away as a duplicate
+} as const;
+
 // Light tints for the lanes of the crew map.
 export const groupTint = {
   main: "#f3f4f6",

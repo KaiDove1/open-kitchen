@@ -34,6 +34,7 @@ import type {
   ScoutView,
   TaskStatus,
 } from "../../contracts/ops.ts";
+import type { ReplayEvent, ReplayMission, ReplayPin } from "../../contracts/replay.ts";
 import {
   APPROVAL_LIMITS,
   BASELINE_LABELS,
@@ -197,6 +198,68 @@ export function toMergeView(payload: unknown, titlesById: Map<string, string>, l
     }
   }
   return { found, kept, duplicates };
+}
+
+// ---- Step 11: replay (no payloads: see lib/contracts/replay.ts) ----
+
+export function toReplayEvent(r: Row): ReplayEvent {
+  return {
+    id: String(r.id),
+    agent: String(r.agent),
+    type: r.type as OpsEventType,
+    summary: String(r.summary),
+    createdAt: iso(r.created_at),
+    taskId: r.task_id === null || r.task_id === undefined ? null : String(r.task_id),
+  };
+}
+
+export function toReplayMission(m: Mission): ReplayMission {
+  return {
+    id: m.id,
+    title: m.title,
+    status: m.status,
+    isDemo: m.isDemo,
+    createdAt: m.createdAt,
+    startedAt: m.startedAt,
+    finishedAt: m.finishedAt,
+    costUsd: m.costUsd,
+  };
+}
+
+function scoutRegionOf(v: unknown): ScoutRegion | null {
+  return typeof v === "string" && Object.hasOwn(SCOUT_REGIONS, v) ? (v as ScoutRegion) : null;
+}
+
+// bigserial ids as strings: compare as numbers of digits, then lexically (no precision loss).
+function idAfter(a: string, b: string): boolean {
+  return a.length !== b.length ? a.length > b.length : a > b;
+}
+
+// rows: one per event_lead finding, ordered created_at, id, with columns id, title, city (trimmed, or null), data_region,
+// task_region, at_event_id (the first event of the mission with created_at >= the finding's, or null).
+// events: the bundle's events (id ascending). merge: the newest merge event's id and the duplicate ids it names.
+export function toReplayPins(
+  rows: Row[],
+  events: readonly Pick<ReplayEvent, "id">[],
+  merge: { eventId: string; duplicateIds: readonly string[] } | null,
+): ReplayPin[] {
+  const last = events.length > 0 ? events[events.length - 1].id : null;
+  const inBundle = (id: string | null): string | null => (id !== null && last !== null && !idAfter(id, last) ? id : null);
+  const mergeAt = merge ? inBundle(merge.eventId) : null;
+  const dupes = new Set(merge ? merge.duplicateIds : []);
+  return rows.map((r) => {
+    const findingId = String(r.id);
+    const city = typeof r.city === "string" && r.city.trim() !== "" ? r.city.trim() : null;
+    const at = r.at_event_id === null || r.at_event_id === undefined ? null : String(r.at_event_id);
+    return {
+      findingId,
+      title: String(r.title ?? ""),
+      city,
+      region: scoutRegionOf(r.data_region) ?? scoutRegionOf(r.task_region),
+      atEventId: last === null ? null : (inBundle(at) ?? last),
+      mergedAwayAtEventId: mergeAt !== null && dupes.has(findingId) ? mergeAt : null,
+    };
+  });
 }
 
 // ---- Step 7: menu agent and pricer ----

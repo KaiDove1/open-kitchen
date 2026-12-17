@@ -34,8 +34,13 @@ import {
   toMission,
   toOpsEvent,
   toPricePlan,
+  toReplayEvent,
+  toReplayMission,
+  toReplayPins,
   toScoutView,
 } from "./rows.ts";
+import type { ReplayBundle } from "../../contracts/replay.ts";
+import { REPLAY_LIMITS } from "../../contracts/replay.ts";
 
 // Leads the manager merged into another are listed in its merge event's payload.duplicates[].id.
 // This is the one place the server reads a payload (ids only); a non-array duplicates field counts as [].
@@ -198,6 +203,62 @@ export async function checkAndApprovalFor(id: string): Promise<{ check: CheckVie
   return {
     check: ck.rows[0] ? toCheck(ck.rows[0]) : null,
     approval: row ? toApproval(row, typeof row.draft_text === "string" ? row.draft_text : null, checkOf(row)) : null,
+  };
+}
+
+// Step 11 (D-040). One bundle for the replay. Never selects events.payload, findings.data or findings.sources whole:
+// only data->>'city', data->>'region', the scout task's input->>'region', and (the merge exception, like mergeFor)
+// the ids in the newest merge event's payload.duplicates.
+export async function replayFor(id: string): Promise<ReplayBundle | null> {
+  const mission = await getMission(id);
+  if (!mission) return null;
+  const pool = getPool();
+  // These queries run on separate pool connections, so for a running mission COUNT can differ slightly from the events slice; truncated/totalEvents are informational only.
+  const [evs, total, pinRows, mergeRes] = await Promise.all([
+    pool.query(
+      `SELECT id, agent, type, summary, created_at, task_id FROM events
+       WHERE mission_id = $1 ORDER BY id LIMIT $2`,
+      [id, REPLAY_LIMITS.maxEvents + 1],
+    ),
+    pool.query(`SELECT COUNT(*) AS n FROM events WHERE mission_id = $1`, [id]),
+    pool.query(
+      `SELECT f.id, f.title,
+         CASE WHEN jsonb_typeof(f.data->'city') = 'string' THEN NULLIF(left(btrim(f.data->>'city'), 80), '') END AS city,
+         CASE WHEN jsonb_typeof(f.data->'region') = 'string' THEN f.data->>'region' END AS data_region,
+         t.input->>'region' AS task_region,
+         a.id AS at_event_id
+       FROM findings f
+         LEFT JOIN tasks t ON t.id = f.task_id
+         LEFT JOIN LATERAL (SELECT e.id FROM events e
+           WHERE e.mission_id = f.mission_id AND e.created_at >= f.created_at ORDER BY e.id LIMIT 1) a ON true
+       WHERE f.mission_id = $1 AND f.kind = 'event_lead' ORDER BY f.created_at, f.id`,
+      [id],
+    ),
+    pool.query(
+      `SELECT e.id, COALESCE((SELECT jsonb_agg(d->>'id')
+           FROM jsonb_array_elements(CASE WHEN jsonb_typeof(e.payload->'duplicates') = 'array'
+             THEN e.payload->'duplicates' ELSE '[]'::jsonb END) d
+           WHERE jsonb_typeof(d) = 'object' AND d->>'id' IS NOT NULL), '[]'::jsonb) AS duplicate_ids
+       FROM events e WHERE e.mission_id = $1 AND e.type = 'handoff' AND e.agent = 'manager'
+         AND e.payload->>'from' = 'scout' AND e.payload->>'to' = 'manager' ORDER BY e.id DESC LIMIT 1`,
+      [id],
+    ),
+  ]);
+  const truncated = evs.rows.length > REPLAY_LIMITS.maxEvents;
+  const events = evs.rows.slice(0, REPLAY_LIMITS.maxEvents).map(toReplayEvent);
+  const m = mergeRes.rows[0];
+  const merge = m
+    ? {
+        eventId: String(m.id),
+        duplicateIds: Array.isArray(m.duplicate_ids) ? m.duplicate_ids.filter((x: unknown): x is string => typeof x === "string") : [],
+      }
+    : null;
+  return {
+    mission: toReplayMission(mission),
+    events,
+    pins: toReplayPins(pinRows.rows, events, merge),
+    truncated,
+    totalEvents: Number(total.rows[0].n),
   };
 }
 
