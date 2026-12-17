@@ -8,12 +8,12 @@ Only the owner writes to a path. Everyone may read everything.
 
 | Subagent | Job | Owns (may write) |
 | --- | --- | --- |
-| `web-architect` | Plans pages and routes, defines the shared contracts (data shapes, theme), manages packages and config | `docs/WEB.md`, `web/lib/contracts/`, `web/lib/theme.ts`, `web/package.json`, `web/package-lock.json`, `web/next.config.ts`, `web/tsconfig.json`, `web/eslint.config.mjs` |
-| `web-data` | Server side: reads Postgres, API routes, the live event feed, the crew activity reader; from step 11 the shared replay logic (clock, city table, map projection and outline) | `web/lib/server/` (includes `web/lib/server/crew/` and `web/lib/server/ops/`), `web/app/api/` (includes `web/app/api/crew/` and `web/app/api/ops/`), `web/lib/replay/` |
-| `web-ui` | The ops view, the /crew page and shared UI: pages, components, layout, global CSS | `web/app/page.tsx`, `web/app/layout.tsx`, `web/app/globals.css`, `web/app/ops/`, `web/app/crew/`, `web/components/` |
+| `web-architect` | Plans pages and routes, defines the shared contracts (data shapes, theme), manages packages and config | `docs/WEB.md`, `web/lib/contracts/`, `web/lib/theme.ts`, `web/package.json`, `web/package-lock.json`, `web/next.config.ts`, `web/tsconfig.json`, `web/eslint.config.mjs`, `web/.gitignore` |
+| `web-data` | Server side: reads Postgres, API routes, the live event feed, the crew activity reader; from step 11 the shared replay logic (clock, city table, map projection and outline); from step 13 the demo export | `web/lib/server/` (includes `web/lib/server/crew/` and `web/lib/server/ops/`), `web/app/api/` (includes `web/app/api/crew/` and `web/app/api/ops/`), `web/lib/replay/`, `web/lib/demo/`, `web/scripts/` |
+| `web-ui` | The ops view, the /crew page, the public /demo page and shared UI: pages, components, layout, global CSS | `web/app/page.tsx`, `web/app/layout.tsx`, `web/app/globals.css`, `web/app/ops/`, `web/app/crew/`, `web/app/demo/`, `web/components/` |
 | `cafe-3d` | The look of the cafe view: art style, materials, blueprint effect, camera, lights, characters, the events-to-character-state module | `web/app/cafe/` (except `room/`), `web/app/styles/`, `web/lib/cafe/` (except `layout.ts`), `web/public/cafe/` (except `room/`), `blender/` (except `room/`), `docs/CAFE_VIEW.md` |
 | `cafe-builder` | The cafe room itself: floor plan, desk and prop positions, walls, bar, desks, booths, plants, lamps, door | `web/lib/cafe/layout.ts`, `web/app/cafe/room/`, `blender/room/`, `web/public/cafe/room/` |
-| `web-qa` | Browser tests, accessibility and performance checks of the finished pages | `web/tests/`, `web/playwright.config.ts` |
+| `web-qa` | Browser tests, accessibility and performance checks of the finished pages | `web/tests/`, `web/playwright.config.ts`, `web/demo-capture/` (git-ignored, step 13) |
 
 A new path belongs to nobody until `web-architect` adds it to this table.
 
@@ -35,6 +35,25 @@ and the pin rules (server) and the pin placement (clock) stay with one owner. No
 | `web/components/CafeStaffList.tsx`, `web/components/AgentReplayPanel.tsx` | `web-ui` | the HTML staff list (text equivalent of the canvas) and the agent panel |
 | the toggle in `web/app/ops/[id]/replay/ReplayView.tsx` | `web-ui` | "Cafe view / Ops view" |
 | `toReplayEvent` in `web/lib/server/ops/rows.ts`, `replayFor` in `web/lib/server/ops/queries.ts` | `web-data` | `handoffFrom` / `handoffTo` |
+
+**Step 13 paths (public demo, D-042):**
+| Path | Owner | What |
+| --- | --- | --- |
+| `web/lib/contracts/demo.ts`; `ReplayPlayerProps`, `ReplayStatusNote` in `replay.ts`; `demoColor` in `theme.ts` | `web-architect` | allow-list, guards, texts, test ids, the player's props |
+| `web/lib/demo/exportDemo.ts` | `web-data` | pure: `rebuildDemoBundle(raw)` and `demoExportProblems(bundle, demoModeValue)`; no `fetch`, no `fs`, no `server-only` |
+| `web/lib/demo/demoBundle.ts` | `web-data` (written by the script only, never by hand) | `export const DEMO_BUNDLE: ReplayBundle = <JSON>;` |
+| `web/scripts/export-demo.ts` | `web-data` | `npm run demo:export -- <missionId>`: fetch, rebuild, guard, write |
+| `web/components/ReplayPlayer.tsx` (+ its own `.module.css` and CSS variables) | `web-ui` | the player split out of `ReplayView`, `ReplayPlayerProps` |
+| `web/app/ops/[id]/replay/ReplayView.tsx` | `web-ui` | keeps the fetch, the back link, loading and error; renders `ReplayPlayer` |
+| `web/app/demo/page.tsx`, `web/app/demo/DemoView.tsx` | `web-ui` | the public page |
+| `web/tests/unit/demo-*.test.ts`, `web/tests/demo.spec.ts` | `web-qa` | the bundle test, the refusal test, the page test |
+| `web/demo-capture/` | `web-qa` | optional capture, git-ignored |
+
+**Why the bundle is a `.ts` file and not a `.json` file (step 13):** D-042 says the JSON is "imported so the type
+checker checks it". A `.json` import widens every value to `string`, so `status: "done"` no longer matches
+`MissionStatus` and the only way to use it is a cast, which checks nothing. A `.ts` module whose body is the same JSON,
+annotated `: ReplayBundle`, gets TypeScript's excess-property check on every nested object: an extra key (a
+`payload`, a `prompt`) or a wrong value fails `npm run typecheck`. The data is still plain JSON text.
 
 **Why the cafe module belongs to `cafe-3d` and not to `web-data` (step 12):** the events-to-state module is named
 in `cafe-3d`'s job above, and its rules (who goes outside, how long a walk takes) are cafe rules. `web-ui` reads it
@@ -82,6 +101,15 @@ because `cafe-3d` places the pins on `WALL_MAP`. `web-ui` waits for `cafe-3d` be
 `cafe-3d` needs a room change, it sends `Request for cafe-builder:` and the main assistant runs `cafe-builder` after
 `cafe-3d` has finished.
 
+**Step 13 order (D-042):** one line, nobody in parallel, because each member reads what the one before wrote:
+```
+main assistant (records one "Demo:" mission with the fake worker, $0)
+  --> web-data (exportDemo.ts, export-demo.ts, runs the export, writes demoBundle.ts)
+  --> web-ui (ReplayPlayer split, ReplayView on top of it, /demo page)
+  --> web-qa (unit: bundle keys and guards, refusals; e2e: /demo, steps 11-12 replay tests unchanged; production check)
+```
+`cafe-3d` and `cafe-builder` are skipped: the player mounts the existing `CafeReplayView` unchanged.
+
 ## 3. Rules that prevent conflicts
 - **Stay in your lane.** Need a change in a file you do not own? Do not make it. Put a line in your reply:
   `Request for <owner>: <what and why>`. The main assistant passes it on.
@@ -126,6 +154,11 @@ because `cafe-3d` places the pins on `WALL_MAP`. `web-ui` waits for `cafe-3d` be
   From step 12 (D-041) `/ops/[id]/replay` has a "Cafe view / Ops view" toggle (`?view=cafe` opens the cafe view;
   `?stats` shows draw calls). No new route: the cafe view uses the same bundle, clock and controls.
   The ops view shows real (`is_demo = false`) missions, so it is never public.
+  From step 13 (D-042) `/demo` is PUBLIC: one recorded demo mission in the same replay player (`web/components/ReplayPlayer.tsx`,
+  shared with `/ops/[id]/replay`), with the Cafe view / Ops view toggle (`?view=cafe`), a "made-up demo data"
+  banner, no dollar cost, no `/api` call, no link to any `/ops` page. Its data is `DEMO_BUNDLE` from
+  `web/lib/demo/demoBundle.ts`, built into the page; it must work in a production build with no `DATABASE_URL`,
+  while `/ops/...` and `/api/ops/...` still answer 404 there (section 5). It may be linked from `/`.
 - Every page shown publicly uses demo data. Never the business's real name or real numbers.
 - Contracts today: `web/lib/contracts/crew.ts` (build-crew map), `web/lib/contracts/ops.ts` (missions, events,
   findings, spend budget, the ops API bodies, `OPS_LIMITS`; from step 5 the analyst's scores, `EventScoreView`,
@@ -193,12 +226,22 @@ because `cafe-3d` places the pins on `WALL_MAP`. `web-ui` waits for `cafe-3d` be
   `MissionDetailResponse`; the HTML staff list is the canvas's text equivalent and what tests click; a `CafeFrame`
   changes only when the number of shown events changes (walk progress and the handoff line are read from `tRef` per
   animation frame, with no React render).
+  From step 13 (public demo; D-042): `replay.ts` gains `ReplayPlayerProps` (`bundle`, `initialView`, `showStats`,
+  `showCost`, `statusNote`) and `ReplayStatusNote`. New `web/lib/contracts/demo.ts`: `DEMO_PATH`, `demoPagePath()`,
+  `DEMO_TITLE_PREFIX` ("Demo:"), `DEMO_ENDED_STATUSES` (done, waiting_approval), `isDemoModeOn()` (mirror of
+  `business_data.load_source`), `DEMO_BUNDLE_KEYS` (the deep allow-list, typed `satisfies Record<keyof T, true>`
+  per level so it cannot drift from `ReplayBundle`), `DEMO_EXPORT_REFUSALS` and `DemoExportRefusal`, `DEMO_EXPORT`
+  (dev server address, output file, env file), `DEMO_CAPTURE_DIR`, `demoStatusNote()`, `DEMO_TEXT`, `DEMO_TEST_IDS`.
+  Three rules: the bundle is rebuilt key by key from the allow-list, never spread from the response; the export
+  writes nothing unless `isDemo`, the `Demo:` prefix, cost exactly 0, `DEMO_MODE` not "false" and an ended status
+  all hold; `/demo` shows no dollar cost and never has anyone approve the mission (a `waiting_approval` mission shows
+  `DEMO_TEXT.waitingForOwner` instead of the step 11 "not finished" line).
   Shared colours and spacing: `web/lib/theme.ts` (`missionStatusColor` for mission states; it also covers every
   `TaskStatus`, so scout cards reuse it and `StatusBadge`; from step 7 `priceChangeColor` for the plan's change
   column and flag chips; from step 8 `findingBadgeColor` for the draft's "template paragraph" badge and the
   forecast's "private" tag; from step 9 `checkVerdictColor` and `approvalStatusColor`; from step 11
   `replayMapColor` for the replay map and, in step 12, the cafe wall map; from step 12 `cafeReplayColor` for the
-  handoff line, error mark, selection and bubble).
+  handoff line, error mark, selection and bubble; from step 13 `demoColor` for the /demo banner).
 - The one write from the website besides starting a mission (step 9): `POST /api/ops/approvals/[id]`, through
   `guard(req, true)` (host, origin, JSON). It updates `approvals` (pending only) and `missions` (waiting_approval
   only) and appends one `approval_decided` event by `owner`, all in one transaction. `events` stays append-only.
@@ -237,6 +280,12 @@ or are only for design work (`/cafe/room/concepts`), or show real missions from 
   3000: if `next dev` falls back to 3001 because 3000 is taken, every ops call answers 403 "Wrong host".
 - Checked 2026-12-17 with `npm run build` and `next start`: `/crew`, `/api/crew` and `/cafe/room/concepts` answer 404;
   `/`, `/cafe` and `/cafe/prototype` answer 200. Repeat this check when a dev-only page is added.
+- `/demo` (step 13) is public, NOT dev only: no `NODE_ENV` check, no import from `web/lib/server/`, `pg`,
+  `server-only` or `web/app/ops/`, no `fetch`. The step 13 check (web-qa): `npm run build`, then start with a
+  `DATABASE_URL` that points nowhere, which overrides `.env.local` (PowerShell:
+  `$env:DATABASE_URL="postgres://none@127.0.0.1:1/none"; npx next start -H 127.0.0.1 -p 3000`). `/demo` and
+  `/demo?view=cafe` answer 200 and play with no request to `/api`; `/ops`, `/ops/<any id>/replay` and
+  `/api/ops/missions/<any id>/replay` answer 404.
 
 ## 6. Tests
 All tests live in `web/tests/` (owner `web-qa`). Run them from `web/`.

@@ -710,3 +710,39 @@ Status is **made** unless marked **proposed** (waiting for Kai).
   time never passes the last event.
 - **To confirm with Kai:** the toggle inside the replay page; the room in code with no Blender; handoff from/to names
   in the replay data; tonight's reduced scope; the three readings above.
+
+## D-042: Step 13 demo: a `/demo` page in the same app, fed by a guarded export of one $0 demo mission (2026-12-17, proposed: waits on Kai)
+- **Context:** step 13 needs something a stranger can watch without a database, a key or the dev-only `/ops`
+  pages. The replay (D-040) and cafe view (D-041) already run from a `ReplayBundle` alone. D-013 planned a separate
+  public project.
+- **Decision (from design-critic):**
+  - One demo mission is recorded with the fake worker ($0, scripted model) and titled with a fixed `Demo:` prefix.
+  - An export script reads that mission's bundle from the local dev API, rebuilds it field by field from an
+    allow-list of `ReplayBundle` keys (never by spreading the response) and writes JSON under `web/lib/demo/`,
+    imported so the type checker checks it. The script refuses unless all hold: `isDemo` is true, the title has
+    the `Demo:` prefix, the mission cost is 0, and `DEMO_MODE` is not `false`. A committed test checks the JSON's
+    keys against the allow-list, `isDemo`, cost 0, the prefix, and the business-name hook pattern.
+  - A public `/demo` page in the same app shares the replay player (split out of `ReplayView`, taking the bundle as
+    a prop), with the Cafe view / Ops view toggle, a "made-up demo data" banner, no `/api` call and no link to
+    `/ops`. This amends D-013's "separate project" to "same app, `/demo`, no environment variables needed".
+  - Video: tonight only a shot list and script in `docs/DEMO.md`, rewritten to match what is built. An optional
+    browser capture goes to a git-ignored folder; no video file is committed.
+  - Write-up: a rewritten `README.md`, with only built-and-measured claims, each with its caveat.
+- **Why:** $0, reuses tested code, and the export guards stop real figures from reaching a public file even after
+  step 2b connects real data (today `is_demo` and `DEMO_MODE` are separate switches).
+- **Alternatives:** a hand-written sample bundle (not a real recording); a separate static project (a second app to
+  keep in step); making `/cafe` the demo (mixes the showcase room with the replay).
+- **Readings (web-architect):** a fifth export guard: the mission must have ended (`done` or `waiting_approval`).
+  The bundle is written as a typed `web/lib/demo/demoBundle.ts`, not `.json`, because a JSON import widens every
+  value to `string` and would hide an extra key; the type checker now rejects any key outside `ReplayBundle`. On
+  `/demo` a mission waiting for approval shows "ends waiting for the owner's approval; nobody approved it" instead
+  of "not finished"; no agent approves it, and `/ops` keeps its rule. The recorded mission is
+  "Demo: spring events in Virginia" (173 events, 7 pins, $0). Event summaries keep the agents' "($0.0000)" cost
+  text word for word.
+- **Not done tonight, waits on Kai:** recording and narrating the video; pushing or deploying anything; whether the
+  demo mission is approved by Kai (and re-exported) or shown waiting for the owner; whether the public page shows
+  the dollar cost per mission (no dollar figure is shown until then) and keeps the real home region on the map;
+  reading the README cold for the "done when" check, which only a person can pass, so step 13 stays unticked.
+- **Limit (after reviewer):** the guards and the key allow-list check the mission and the keys, not the words inside
+  `summary` or `title`. The only check on those words is the committed test against the business-name pattern; the
+  demo text itself comes from the scripted model and the made-up demo files.

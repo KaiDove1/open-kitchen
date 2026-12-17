@@ -25,7 +25,7 @@ read-only MCP server. Details and diagrams: `docs/ARCHITECTURE.md`.
 - Agents: Python, Pydantic, LangGraph (raw tool calling first, framework from step 5)
 - Data tools: official MCP Python SDK
 - Database: PostgreSQL, schema in `db/schema.sql`, `events` is append-only
-- Web: Next.js + TypeScript in `web/`; cafe view with React Three Fiber and Blender models
+- Web: Next.js + TypeScript in `web/`; cafe view with React Three Fiber, room built in code (Blender models later, D-041)
 - Tracing: Langfuse
 
 ## Build order (details in docs/BUILD_STEPS.md)
