@@ -112,6 +112,24 @@ test("checkNewMission: bad shapes", () => {
   }
 });
 
+test("checkNewMission: startedFrom", () => {
+  const base = { request: "abc", isDemo: true, confirmSpend: false };
+  const none = checkNewMission(base);
+  assert.ok(!isErrorResponse(none));
+  assert.equal(none.startedFrom, undefined);
+  for (const value of ["form", "cafe"] as const) {
+    const r = checkNewMission({ ...base, startedFrom: value });
+    assert.ok(!isErrorResponse(r));
+    assert.equal(r.startedFrom, value);
+  }
+  for (const value of ["door", "", null, 5, "CAFE"]) {
+    const r = checkNewMission({ ...base, startedFrom: value });
+    assert.ok(isErrorResponse(r), String(value));
+    assert.equal(r.error, "invalid");
+    assert.match(r.message, /startedFrom/);
+  }
+});
+
 test("toEventScore: normal row", () => {
   const v = toEventScore({
     id: "s1",

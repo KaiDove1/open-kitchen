@@ -18,7 +18,7 @@ import type {
   ScoutView,
   SpendBudget,
 } from "../../contracts/ops.ts";
-import { APPROVAL_DECIDED_SUMMARIES, OPS_LIMITS } from "../../contracts/ops.ts";
+import { APPROVAL_DECIDED_SUMMARIES, MISSION_TITLE_PREFIXES, OPS_LIMITS } from "../../contracts/ops.ts";
 import { getPool } from "./db.ts";
 import {
   citedMenuItemIds,
@@ -405,7 +405,7 @@ export async function insertQueuedMission(
     }
     const ins = await client.query(
       `INSERT INTO missions (title, prompt, status, is_demo) VALUES ($1, $2, 'queued', $3) RETURNING id`,
-      [OPS_LIMITS.titlePrefix + req.request, req.request, req.isDemo],
+      [MISSION_TITLE_PREFIXES[req.startedFrom ?? "form"] + req.request, req.request, req.isDemo],
     );
     await client.query("COMMIT");
     const mission = await getMission(ins.rows[0].id);

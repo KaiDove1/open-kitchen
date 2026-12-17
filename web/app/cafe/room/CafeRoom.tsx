@@ -2,24 +2,29 @@
 
 import { useMemo } from "react";
 import type { CafeRoomProps } from "@/lib/contracts/cafe";
+import { cafeLightingColor } from "@/lib/theme";
 import { Blocks } from "./Blocks";
 import { Door } from "./Door";
-import { buildCoffeeShop } from "./coffeeShop";
+import { Lamps } from "./Lamps";
+import { LightSwitch } from "./LightSwitch";
+import { buildCafeParts } from "./coffeeShop";
 
-// The whole cafe room: a coffee shop. Positions come from web/lib/cafe/layout.ts.
-// Mount it once inside <StyleProvider style={pixel}> in the cafe canvas. The room is always plain pixel:
-// only the characters go blueprint. Agents are not part of the room.
-// `floor` replaces the default flat floor (e.g. cafe-3d passes its <InstancedFloor />).
-// The room is one list of blocks drawn with a few instanced meshes (see Blocks.tsx): about 6 draw calls in all.
-// `doorOpen` (0 shut .. 1 open) swings the front door; leave it out and the door stays shut.
-export function CafeRoom({ floor, doorOpen }: CafeRoomProps) {
+export function CafeRoom({ floor, doorOpen, lighting, onLightSwitch, onLightSwitchHover }: CafeRoomProps) {
   const ownFloor = floor === undefined;
-  const blocks = useMemo(() => buildCoffeeShop({ withFloor: ownFloor }), [ownFloor]);
+  const night = lighting === "night";
+  const parts = useMemo(() => buildCafeParts({ withFloor: ownFloor }), [ownFloor]);
+  const bulbs = useMemo(() => [...parts.bulbs, ...parts.backdropBulbs], [parts]);
+  const wallTint = useMemo(() => (night ? { pane: cafeLightingColor.nightWindow } : undefined), [night]);
   return (
     <group>
       {floor}
-      <Blocks blocks={blocks} />
+      <Blocks blocks={parts.blocks} tint={wallTint} />
+      <Lamps shades={parts.shades} bulbs={bulbs} night={night} />
+      <group name="outside">
+        <Blocks blocks={parts.backdrop} shadows={false} />
+      </group>
       <Door doorOpen={doorOpen} />
+      <LightSwitch night={night} onLightSwitch={onLightSwitch} onLightSwitchHover={onLightSwitchHover} />
     </group>
   );
 }

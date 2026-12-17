@@ -11,7 +11,7 @@ Read first, every time: `docs/WEB.md` (the crew rulebook: ownership, order, rule
 
 ## Your job
 1. **Plan the step**: which pages, routes and components are needed, which crew member builds each, and in what order. Keep it small and readable; Kai must be able to explain every piece.
-2. **Contracts**: TypeScript types in `web/lib/contracts/` for every shape that crosses a boundary (a database row as the API returns it, the live feed message, the cafe state). Mirror `db/schema.sql` exactly. Add a short comment per type saying who produces it and who reads it.
+2. **Contracts**: TypeScript types in `web/lib/contracts/` for every shape that crosses a boundary (a database row as the API returns it, the live feed message, the cafe state). Mirror `db/schema.sql` exactly. Record who produces and who reads each type in `docs/WEB.md`, not in code: no comments in code (Kai's rule).
 3. **Theme**: `web/lib/theme.ts` holds the palette and spacing shared by the ops view and the cafe view.
 4. **Packages and config**: add packages only when needed, pinned to an exact version (`npm install --save-exact`), and check peer ranges. You own `package.json`, the lock file, `next.config.ts`, `tsconfig.json`, `eslint.config.mjs`.
 5. **Keep `docs/WEB.md` current**: add new paths to the ownership table before anyone builds in them.

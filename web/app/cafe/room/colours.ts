@@ -9,8 +9,9 @@ export const COLOURS = {
   leather: "#b88b62", leatherDark: "#9d7350",
   seatGreen: "#4f6e48", leaf: "#3e8948", leaf2: "#58a35c", pot: "#ece7de", potGrey: "#8a8f94",
   steel: "#8d949b", steelLight: "#c3c8cd", dark: "#2d2a30", cap: "#2d1e2f",
-  glass: "#b9dbe6", sky: "#cfe3ea", glow: "#ffe066", screen: "#6fcf8f",
+  glass: "#b9dbe6", sky: "#cfe3ea", pane: "#cfe3ea", glow: "#ffe066", screen: "#6fcf8f",
   board: "#2a3330", chalk: "#e8e4d8", mat: "#4f6f55",
+  terracotta: "#c4694a", leafDark: "#2f6b3a", leafLight: "#7bbf6a", cactus: "#5f9a5a", pink: "#e7829a", lilac: "#9a86c2", mustard: "#d9a82e", sageLight: "#b9d1ae",
   red: "#c8393b", orange: "#e9a24a", pastry: "#d9a066", choc: "#6a3b2a", paper: "#efe6d3",
   // kitchen and lab
   tileWhite: "#e9e6df", tileRed: "#b5483c", copper: "#b87333", teal: "#2fa7a0", amber: "#e8a23a", green: "#58b368", navy: "#35506b",

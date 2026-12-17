@@ -83,6 +83,19 @@ export const SCOUT_REGIONS = {
 } as const;
 export type ScoutRegion = keyof typeof SCOUT_REGIONS;
 
+export const SCOUT_REGION_KEYWORDS: Record<ScoutRegion, readonly string[]> = {
+  cville: ["charlottesville", "cville", "uva", "albemarle", "crozet"],
+  richmond: ["richmond", "rva", "vcu"],
+  dc_nova: ["dc", "d c", "washington", "nova", "northern virginia", "arlington", "alexandria", "fairfax"],
+};
+
+export function scoutRegionsNamed(text: string): ScoutRegion[] {
+  const words = ` ${text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(/\s+/).join(" ")} `;
+  return (Object.keys(SCOUT_REGION_KEYWORDS) as ScoutRegion[]).filter((r) =>
+    SCOUT_REGION_KEYWORDS[r].some((k) => words.includes(` ${k} `)),
+  );
+}
+
 // One scout of a mission: a tasks row with agent = 'scout' (kind 'scout_region'), step 6.
 // tasks.input is {region, focus, request} from the manager. Mapping rules (map defensively, input is jsonb):
 // - region: input.region when it is a key of SCOUT_REGIONS, else null (step 3-5 scouts have no region).
@@ -621,6 +634,15 @@ export type NewMissionRequest = {
   request: string; // trimmed length OPS_LIMITS.requestMinChars..requestMaxChars
   isDemo: boolean; // the "demo run ($0)" checkbox, checked by default
   confirmSpend: boolean; // must be true when isDemo is false (the OPS_LIMITS.confirmSpendLabel checkbox)
+  startedFrom?: MissionStartedFrom;
+};
+
+export const MISSION_STARTED_FROM = ["form", "cafe"] as const;
+export type MissionStartedFrom = (typeof MISSION_STARTED_FROM)[number];
+
+export const MISSION_TITLE_PREFIXES: Record<MissionStartedFrom, string> = {
+  form: "Scout: ",
+  cafe: "Cafe: ",
 };
 
 // POST /api/ops/missions answer: 201 with the queued mission.

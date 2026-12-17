@@ -1,5 +1,7 @@
-import { BACK_WALL, DOOR, DOORMAT, FLOOR, LEFT_WALL, WALL, WALL_MAP } from "@/lib/cafe/layout";
+import { BACK_WALL, DOOR, DOORMAT, FLOOR, LEFT_WALL, SHELF_KINDS, WALL, WALL_CLOCK, WALL_MAP, variant } from "@/lib/cafe/layout";
 import { Pen, type Block } from "./block";
+import { clock, menuBoard, print, shelfOf, stringLights, windowPots } from "./decor";
+import { sconceBulb, sconceShade } from "./furniture";
 
 const X0 = -FLOOR.width / 2; // -5.5, inner face of the left wall
 const X1 = FLOOR.width / 2;
@@ -12,8 +14,8 @@ const H = WALL.height;
 export function windowFrame(p: Pen, centre: number, width: number, y0: number, y1: number) {
   const h = y1 - y0;
   const cy = (y0 + y1) / 2;
-  p.box([centre, cy + h / 6, 0.012], [width, (h * 2) / 3, 0.024], "sky");
-  p.box([centre, y0 + h / 6, 0.012], [width, h / 3, 0.024], "glass"); // lower part: the street
+  p.box([centre, cy + h / 6, 0.012], [width, (h * 2) / 3, 0.024], "pane");
+  p.box([centre, y0 + h / 6, 0.012], [width, h / 3, 0.024], "pane");
   const bar = 0.06;
   p.box([centre, y1, 0.03], [width + bar, bar, 0.06], "cap");
   p.box([centre, y0, 0.03], [width + bar, bar, 0.06], "cap");
@@ -44,17 +46,7 @@ export function mapFrame(p: Pen, x: number, y: number, w: number, h: number) {
   p.box([x, y, 0.045], [w, h, 0.02], "paper");
 }
 
-// Wall shelf with jars (upper) or cups (lower).
-export function shelf(p: Pen, x: number, y: number, jars: boolean) {
-  p.box([x, y, 0.12], [0.8, 0.04, 0.24], "woodDark");
-  for (let i = 0; i < 4; i++) {
-    const cx = x - 0.28 + i * 0.19;
-    if (jars) p.cyl([cx, y + 0.12, 0.12], [0.1, 0.2, 0.1], i % 2 ? "choc" : "pastry");
-    else p.box([cx, y + 0.05, 0.12], [0.09, 0.07, 0.09], "white");
-  }
-}
-
-export function walls(p: Pen) {
+export function walls(p: Pen, shades: Pen, bulbs: Pen) {
   // Back wall (brick) and left wall (sage): solid boxes, dark caps, a brown rail, mortar lines, floor-level skirting.
   p.slab(X0 - T, X1, 0, H, Z0 - T, Z0, "brick");
   p.slab(X0 - T, X1, H, H + WALL.capHeight, Z0 - T - 0.02, Z0 + 0.02, "cap");
@@ -85,12 +77,32 @@ export function walls(p: Pen) {
   BACK_WALL.art.forEach((a) => artFrame(back, a.x, 1.6, a.w, a.h));
   mapFrame(back, WALL_MAP.centre[0], WALL_MAP.centre[1], WALL_MAP.width, WALL_MAP.height);
   BACK_WALL.chalkboards.forEach((c) => chalkboard(back, c.x, c.y, c.w, c.h));
-  BACK_WALL.shelves.forEach((s, i) => shelf(back, s.x, s.y, i >= 2));
+  BACK_WALL.windows.forEach(([a, b], i) => windowPots(back, (a + b) / 2, 0.9, i));
+  BACK_WALL.shelves.forEach((s, i) => shelfOf(back, s.x, s.y, variant(SHELF_KINDS, i)));
+  BACK_WALL.prints.forEach((a, i) => print(back, a.x, a.y, a.w, a.h, i + 1));
+  menuBoard(back, BACK_WALL.menuBoard.x, BACK_WALL.menuBoard.y, BACK_WALL.menuBoard.w, BACK_WALL.menuBoard.h);
+  const backShades = shades.at(0, 0, Z0, 0);
+  const backBulbs = bulbs.at(0, 0, Z0, 0);
+  BACK_WALL.sconces.forEach((c) => {
+    sconceShade(backShades, c.x, c.y);
+    sconceBulb(backBulbs, c.x, c.y);
+  });
+  BACK_WALL.stringLights.forEach((s) => stringLights(back, backBulbs, s.x0, s.x1, s.y, s.sag));
   for (const x of BACK_WALL.beams) p.slab(x - 0.1, x + 0.1, 2.5, 2.7, Z0, Z0 + 0.9, "woodDark");
 
   const left = p.at(X0, 0, 0, Math.PI / 2); // local x runs towards -z, local +z points into the room
   LEFT_WALL.windows.forEach(([a, b]) => windowFrame(left, -(a + b) / 2, b - a, a < 0 ? 1.35 : 0.5, 2.4));
   chalkboard(left, -LEFT_WALL.chalkboard.z, LEFT_WALL.chalkboard.y, LEFT_WALL.chalkboard.w, LEFT_WALL.chalkboard.h);
+  LEFT_WALL.windows.forEach(([a, b], i) => windowPots(left, -(a + b) / 2, a < 0 ? 1.35 : 0.5, i + 2));
+  LEFT_WALL.prints.forEach((a, i) => print(left, -a.z, a.y, a.w, a.h, i));
+  clock(left, -WALL_CLOCK.z, WALL_CLOCK.y, WALL_CLOCK.size);
+  const leftShades = shades.at(X0, 0, 0, Math.PI / 2);
+  const leftBulbs = bulbs.at(X0, 0, 0, Math.PI / 2);
+  LEFT_WALL.sconces.forEach((c) => {
+    sconceShade(leftShades, -c.z, c.y);
+    sconceBulb(leftBulbs, -c.z, c.y);
+  });
+  LEFT_WALL.stringLights.forEach((s) => stringLights(left, leftBulbs, -s.z0, -s.z1, s.y, s.sag));
   for (const z of LEFT_WALL.beams) p.slab(X0, X0 + 0.9, 2.5, 2.7, z - 0.1, z + 0.1, "woodDark");
 
   // Glass panel above the door (on the lintel). The door itself is the leaf (buildDoorLeaf), a separate hinged group.

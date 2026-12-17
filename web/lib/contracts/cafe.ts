@@ -19,6 +19,8 @@ import type { CharacterState } from "../cafe/characterState.ts";
 import { STATE_LABEL } from "../cafe/characterState.ts";
 import type { AgentRole } from "../cafe/layout.ts";
 import type { HandoffAgent, PinState, PlacedPin, ReplayEvent, ReplaySpeed } from "./replay.ts";
+import type { CafeAppearanceOverrides, CafeLightingMode } from "./cafeLook.ts";
+import type { CafeCharacterMenuRequest } from "./cafeMenu.ts";
 
 // ---- Characters -------------------------------------------------------------------------------------------------
 
@@ -111,9 +113,14 @@ export type CafeDoorOpenRef = { readonly current: number };
 // - doorOpen: omitted (on /cafe and the concepts page) = the door stays shut. The swing itself (hinge side, angle,
 //   outward) is the room's business: DOOR_SWING in web/lib/cafe/layout.ts.
 // Produced by: cafe-3d (mounts it in CafeReplay and /cafe). Read by: cafe-builder (CafeRoom).
+export type CafeHoverPoint = { clientX: number; clientY: number };
+
 export type CafeRoomProps = {
   floor?: ReactNode;
   doorOpen?: CafeDoorOpenRef;
+  lighting?: CafeLightingMode;
+  onLightSwitch?: () => void;
+  onLightSwitchHover?: (point: CafeHoverPoint | null) => void;
 };
 
 // A walk between the seat (progress 0) and outside the door (progress 1, the last point of the character's
@@ -240,6 +247,10 @@ export type CafeReplayProps = {
   selected: CafeRole | null;
   onSelect: (role: CafeRole) => void;
   showStats?: boolean;
+  lighting?: CafeLightingMode;
+  onToggleLighting?: () => void;
+  onCharacterMenu?: (request: CafeCharacterMenuRequest) => void;
+  appearanceOverrides?: CafeAppearanceOverrides;
 };
 
 // The HTML staff list beside the canvas: the canvas's text equivalent. One <button> per character in CAFE_ROLES
@@ -250,6 +261,8 @@ export type CafeStaffListProps = {
   handoff: CafeHandoffLine | null; // shown as a caption with cafeHandoffText() while it is the newest handoff
   selected: CafeRole | null;
   onSelect: (role: CafeRole) => void;
+  menuFor?: CafeRole | null;
+  onOpenMenu?: (request: CafeCharacterMenuRequest) => void;
 };
 
 // The agent detail panel, opened from the canvas or the staff list. Built ONLY from replay data up to t: the

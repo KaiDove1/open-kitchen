@@ -125,6 +125,245 @@ stays open; scrubbing to the start and to the end shows it shut; with reduced mo
 `data-door` goes `open` then `closed` while a scout walks; draw calls stay under 150 at `busiestMs` (88 before, about
 90 expected) and on `/cafe`; `/cafe` and `/cafe/room/concepts` show the door shut and nothing else moved.
 
+**Cafe upgrade (step 12 follow-up 2, 2026-12-17, Kai in chat).** More decor and background, a light switch by the
+door that turns the cafe from day to night, less copy-paste (different plants, chairs, laptops and people), a page of
+10 character styles to pick from, and a menu on a character (hover, then click or right-click) to "send it off" and
+"configure it". Kai asked for a swarm, so crew members whose files do not overlap run at the same time (waves below).
+Kai's rule of the same day applies to every file here: **no comments in code**. The why lives in this section and in
+`docs/CAFE_VIEW.md`; the new contract files have no comments, so their notes are in the table below.
+
+New contract files (web-architect, done) and who produces and reads each piece:
+| Piece | File | Produced by | Read by |
+| --- | --- | --- | --- |
+| `CafeLightingMode` ("day" / "night"), `CAFE_LIGHTING_MODES`, `CAFE_LIGHTING` (`defaultMode` "day", `storageKey` "open-kitchen:cafe-lighting", `testAttr` "data-lighting"), `CAFE_LIGHTING_TEXT`, `CAFE_LIGHTING_TEST_IDS.button`, `isCafeLightingMode`, `toggleCafeLighting`, `readCafeLighting(storage)`, `writeCafeLighting(storage, mode)` | `web/lib/contracts/cafeLook.ts` | web-architect | web-ui (the state and the button), cafe-3d (lights, background, `data-lighting`, /cafe), cafe-builder (night windows and lamps, the switch mesh), web-qa |
+| `CafeAppearance` (`skinTone`, `hairStyle`, `hairColour`, `outfitColour`, `accessory`, `build`) and the option lists `CAFE_SKIN_TONES`, `CAFE_HAIR_STYLES`, `CAFE_HAIR_COLOURS`, `CAFE_OUTFIT_COLOURS`, `CAFE_ACCESSORIES`, `CAFE_BUILDS`; `CafeAppearanceTable` | `web/lib/contracts/cafeLook.ts` | web-architect (types); cafe-3d (the one table, `CAFE_APPEARANCE` in `web/lib/cafe/appearance.ts`) | cafe-3d (figures), web-qa (determinism test) |
+| `CafeCharacterStyleNumber` (1..10), `CAFE_CHARACTER_STYLE_PICK` (null until Kai picks), `CafeCharacterLook`, `CafeFigureProps` | `web/lib/contracts/cafeLook.ts` | web-architect (sets the pick) | cafe-3d (the figure and the concepts page) |
+| Wave 2: `CafeLookField`, `CAFE_LOOK_OPTIONS`, `CAFE_LOOK_FIELDS`, `CAFE_LOOK_FIELD_LABELS`, `cafeLookOptionLabel`, `CafeAppearanceOverride(s)`, `CAFE_LOOK` (`storageKey` "open-kitchen:cafe-looks"), `CAFE_LOOK_TEXT`, `CAFE_LOOK_TEST_IDS`, `cafeLookFieldTestId`, `CafeLookEditorProps`, `CafeLookStorage`, `parseCafeAppearanceOverrides`, `readCafeAppearanceOverrides`, `writeCafeAppearanceOverrides`, `setCafeLookField`, `resetCafeLook`, `mergeCafeAppearance` | `web/lib/contracts/cafeLook.ts` | web-architect | web-ui (hook, editor), cafe-3d (merge), web-qa |
+| Wave 2: `CAFE_SCOUT_ROLES`, `CAFE_SCOUT_DEFAULT_REGION`, `isCafeScoutRole`, `CAFE_ACTION_TEXT`, `cafeSendLabel`, `CafeSendDraft`, `cafeDefaultSendDraft`, `cafeFocusMaxChars`, `cafeSendRequestText`, `CafeSendChoice`, `CAFE_SEND_DEFAULT_CHOICE`, `CafeSendStatus`, `CafeSendProblem`, `CAFE_SEND_PROBLEM_TEXT`, `cafeSendProblems`, `cafeSendBody`, `cafeBudgetText`, `CAFE_SEND_TEXT`, `CafeSendActions`, `CafeSendDialogProps`, `CAFE_SEND_TEST_IDS` | `web/lib/contracts/cafeMenu.ts` | web-architect | web-ui (dialog, `sendActions.ts`), web-qa |
+| Wave 2: `NewMissionRequest.startedFrom?`, `MISSION_STARTED_FROM`, `MissionStartedFrom`, `MISSION_TITLE_PREFIXES`, `SCOUT_REGION_KEYWORDS`, `scoutRegionsNamed`; `ReplayPlayerProps.sendActions?` in `replay.ts`; `CafeReplayProps.appearanceOverrides?` in `cafe.ts` | `ops.ts`, `replay.ts`, `cafe.ts` | web-architect | web-data (POST), web-ui, cafe-3d |
+| `CafeCharacterActionId`, `CAFE_CHARACTER_ACTIONS` ("details", "send_off", "configure"), `CafeCharacterAction`, `cafeCharacterActions(role, canSend)`, `CafeMenuOpener`, `CafeCharacterMenuRequest`, `CafeCharacterMenuProps`, `CAFE_MENU_KEYS`, `CAFE_MENU_TEXT`, `cafeMenuLabel`, `CAFE_MENU_TEST_IDS`, `cafeMenuItemTestId`, `cafeStaffActionsTestId` | `web/lib/contracts/cafeMenu.ts` | web-architect | cafe-3d (opens it from the canvas), web-ui (the menu, the staff-list opener, the actions), web-qa |
+| Optional new props: `CafeRoomProps.lighting`, `.onLightSwitch`, `.onLightSwitchHover` (with `CafeHoverPoint`; called by cafe-builder's `LightSwitch`, passed by cafe-3d's `CafeReplay`); `CafeReplayProps.lighting`, `.onToggleLighting`, `.onCharacterMenu`; `CafeStaffListProps.menuFor`, `.onOpenMenu` | `web/lib/contracts/cafe.ts` | web-architect | cafe-builder, cafe-3d, web-ui |
+| `cafeLightingColor` (`nightBackground`, `nightWindow`, `lampGlow`, `nightLight`, `switchPlate`), `cafeCharacterColor` (`skin`, `hair`, `outfit`, `accessory`, keyed by the unions above, checked with `satisfies`) | `web/lib/theme.ts` | web-architect | cafe-3d, cafe-builder |
+
+Every new prop is OPTIONAL, so no crew member's code breaks before it is updated: no `lighting` = day, no
+`onLightSwitch` = the switch mesh does nothing, no `onCharacterMenu` = clicks only select (today's behaviour).
+
+New paths (all inside folders that already have an owner):
+| Path | Owner | What |
+| --- | --- | --- |
+| `web/app/cafe/characters/concepts/` (page at `/cafe/characters/concepts`) and `web/lib/cafe/characterStyles.ts` | `cafe-3d` | the 10 character styles side by side, numbered 1..10. Kai then asked for three more rounds, each a new page with its own style file: `/cafe/characters/animals` (`animalStyles.ts`), `/future` (`futureStyles.ts`) and `/minimal` (`minimalStyles.ts`, the full team of 10 per style). All four are DEV ONLY, like `/cafe/room/concepts`: 404 in production (section 5) |
+| `web/lib/cafe/appearance.ts` | `cafe-3d` | `CAFE_APPEARANCE: CafeAppearanceTable`, one fixed entry per role |
+| `web/app/cafe/CafeFigure.tsx` | `cafe-3d` | the varied figure, `CafeFigureProps`. A NEW file, so `Figure` and `Part` in `CornerScene.tsx` do not change while cafe-builder runs |
+| `LIGHT_SWITCH` and the prop-variety data (plant, chair and laptop kinds) in `web/lib/cafe/layout.ts`; the switch mesh, night windows and lamps, new decor in `web/app/cafe/room/` | `cafe-builder` | the room side |
+| `web/components/LightSwitchButton.tsx`, `web/components/useCafeLighting.ts`, `web/components/CafeCharacterMenu.tsx` (+ `.module.css`) | `web-ui` | the accessible button, the saved state, the menu |
+| `ReplayPlayer.tsx`, `CafeStaffList.tsx` | `web-ui` | wiring: state, button, menu, the staff list's "Actions" button |
+| `web/components/CafeSendDialog.tsx`, `web/components/CafeLookEditor.tsx` (+ `.module.css`), `web/components/useCafeLooks.ts` | `web-ui` | wave 2: the send dialog, the look editor, the saved overrides |
+| `web/app/ops/[id]/replay/sendActions.ts`, and passing it from that folder's page or `ReplayView.tsx` | `web-ui` | wave 2: the only file with the cafe's POST; never imported by `/demo` |
+| `checkNewMission` in `web/lib/server/ops/rows.ts`, `insertQueuedMission` in `queries.ts` | `web-data` | wave 2: accept `startedFrom`, pick the title prefix |
+| `web/tests/unit/cafe-look.test.ts`, `web/tests/unit/cafe-menu.test.ts`, `web/tests/cafe-upgrade.spec.ts` | `web-qa` | the tests below |
+
+- **Who owns the lighting state.** The PAGE that mounts the cafe: `ReplayPlayer` (web-ui) for `/ops/[id]/replay` and
+  `/demo`, `CafeView` / `CafeCanvas` (cafe-3d) for `/cafe`. Both use one hook, `useCafeLighting()` in
+  `web/components/useCafeLighting.ts` (web-ui): `[mode, toggle]`. It starts at `CAFE_LIGHTING.defaultMode` ("day") on
+  the first render (so the server HTML and the first client render match), then in a `useEffect` reads
+  `readCafeLighting(window.localStorage)`; `toggle` sets the state and calls `writeCafeLighting`. Both helpers catch a
+  storage error (private windows), so the switch still works there, it just is not remembered. `toggle` is stable
+  (`useCallback`), because `CafeReplayView` is `memo`.
+- **Saved.** Yes, in `localStorage` under `open-kitchen:cafe-lighting`, one value for the whole site, so the replay,
+  `/demo` and `/cafe` agree. It is a pure UI preference: no API, no database, no event. Nothing else about the view
+  is stored.
+- **On `/demo`.** Yes. It needs no server, so it works in the production build with no `DATABASE_URL` (section 5).
+- **Two ways to switch.** (1) Click the switch mesh on the left wall by the door: `CafeRoom` calls `onLightSwitch`
+  (stop the event so it does not select a character behind it; give it an invisible hit box about 0.3 m, like the
+  characters'). `cafe-3d` passes `onToggleLighting` through as `onLightSwitch`. (2) The accessible button,
+  `LightSwitchButton` (web-ui): a real `<button type="button" aria-pressed={mode === "night"}
+  data-testid="cafe-light-switch">` with the fixed text `CAFE_LIGHTING_TEXT.button` ("Night lighting"), shown above
+  the canvas next to the Cafe view / Ops view toggle, only in the cafe view. The canvas is not focusable, so the
+  button is the keyboard and screen-reader way; the mesh is the fun way. Both call the same `toggle`.
+- **What changes at night.** `cafe-3d` (lights, outside the room): the background becomes
+  `cafeLightingColor.nightBackground`; the hemisphere and directional lights go dim and warm (`nightLight`); one or
+  two warm point lights near the lamps come on WITHOUT shadows. Keep the number of lights the same in both modes
+  (set intensity to 0 by day) so three.js does not recompile every shader on a toggle, and add NO shadow-casting
+  light (each one adds shadow passes, which count as draw calls). `cafe-builder` (the room): window panes take
+  `nightWindow`, the pendant lamp bulbs take `lampGlow` (a colour or emissive change on the existing instanced
+  meshes, not new lights, not new meshes), and the switch plate is `switchPlate` with its toggle flipped. The change
+  is instant, no fade, so reduced motion needs nothing extra. The canvas wrapper carries
+  `data-lighting="day" | "night"` (`CAFE_LIGHTING.testAttr`), set by `cafe-3d`.
+- **Character variety, deterministic.** One fixed table, `CAFE_APPEARANCE` (cafe-3d, `web/lib/cafe/appearance.ts`),
+  typed `CafeAppearanceTable`, so a missing role fails `npm run typecheck`. No `Math.random`, no seed from time or
+  from the mission: a role always looks the same, so the unit tests, the replays and a screenshot taken twice match.
+  `scout_1` keeps its look whatever task it is given. No two roles share the same entry. Colours come from
+  `cafeCharacterColor` in the theme; `build` scales the chosen style's body. The vocabulary (hair kinds, accessories)
+  is the one `web/lib/cafe/characterStyles.ts` already uses, minus the animal and robot parts.
+- **Where Kai's pick plugs in.** `CAFE_CHARACTER_STYLE_PICK` in `cafeLook.ts`, null today (= today's `Figure`
+  proportions). When Kai names a number from `/cafe/characters/concepts`, web-architect sets it (one line) and
+  `CafeFigure` draws that style's proportions with each role's `CafeAppearance`. Keep the styles numbered 1..10 and
+  in the same order, because the pick is the number Kai sees on the page.
+- **The character menu.** `CAFE_CHARACTER_ACTIONS` is `["details", "send_off", "configure"]` (wave 2, Kai's
+  decisions below); `cafeCharacterActions(role, canSend)` gives the three with labels and `disabledReason`.
+  "Details" selects the character, which opens the existing agent panel. Behaviour of the shell:
+  - Hover a character on the canvas: the cursor becomes a pointer and a small HTML label with its name shows over
+    the canvas (`CAFE_MENU_TEST_IDS.hoverLabel`), set from `onPointerOver` / `onPointerOut`, no React render per
+    frame. Hovering the switch mesh shows `CAFE_LIGHTING_TEXT.switchHover` ("Light switch") in the same label, in
+    the same way. The mesh is cafe-builder's and the label is cafe-3d's, so they meet at one optional prop,
+    `CafeRoomProps.onLightSwitchHover?: (point: CafeHoverPoint | null) => void` (`CafeHoverPoint` =
+    `{ clientX, clientY }`). `LightSwitch` calls it with the pointer's point on `onPointerOver` and
+    `onPointerMove` (after `stopPropagation`, so no character behind it gets the hover too) and with `null` on
+    `onPointerOut`. `CafeReplay` passes a stable callback that moves the existing label to that point with the switch
+    text, sets the wrapper's cursor, and hides both on `null`, through the same refs as `showHoverLabel` and
+    `hideHoverLabel`, so there is no React render per move. `null` and not a `hovering` flag, so a point is never
+    sent with "not hovering". Without the prop the mesh only lights up, as before (web-qa, 2026-12-17).
+  - Left click or right-click a visible character: it is selected as today (`onSelect`) AND `onCharacterMenu` is
+    called with `{ role, clientX, clientY, opener }`. Right-click calls `preventDefault` on the browser menu only
+    when it hits a character. A hidden (outside) character opens nothing.
+  - Keyboard: each staff-list row gets a second small button, text `CAFE_MENU_TEXT.staffActions` ("Actions"),
+    `aria-label={cafeMenuLabel(label)}`, `aria-haspopup="menu"`, `aria-expanded={menuFor === role}`,
+    `data-testid={cafeStaffActionsTestId(role)}` (= `cafe-actions-<role>`; NOT `cafe-staff-actions-<role>`, which
+    the step 12 test's `[data-testid^="cafe-staff-"]` selector also matched, so it counted 20 rows, not 10; renamed
+    after web-qa's run, 2026-12-17); the ContextMenu key and Shift+F10 on a row open it too. It calls
+    `onOpenMenu` with the button's rectangle as the point and opener "staff-list". The existing row button and its
+    test id do not change, so the step 12 tests still pass.
+  - The menu (`CafeCharacterMenu`, web-ui): `position: fixed` at the point, kept inside the window, `role="menu"`,
+    `aria-label={cafeMenuLabel(label)}`, items `role="menuitem"` with `data-testid={cafeMenuItemTestId(id)}`. On open,
+    focus moves to the first enabled item. ArrowDown / ArrowUp move and wrap, Home / End jump, Enter or Space
+    chooses, Escape closes and puts focus back where it was before the menu opened (the Actions button, or nothing
+    for a canvas click), Tab closes, a click outside closes, scrolling or resizing closes. Choosing calls
+    `onAction(role, id)` and closes. A disabled item shows its `disabledReason` and cannot be chosen. One menu at a
+    time; the page (`ReplayPlayer`) holds the open request. Not on `/cafe` (it has no replay data and no panel).
+- **Send off = "start a mission" (Kai, 2026-12-17, design-critic's option B).** No schema change, no worker change,
+  no model, tools or budget settings in the UI. Contracts: `cafeMenu.ts` (web-architect, done).
+  - Who offers it: the manager, "Start a full mission" (Kai types the request). Each scout, "Start a mission focused
+    on <region>" (`cafeSendLabel`): the region is a `SCOUT_REGIONS` key, pre-set by seat (`CAFE_SCOUT_DEFAULT_REGION`:
+    scout 1 Charlottesville, scout 2 Richmond, scout 3 DC and Northern Virginia) and changeable in the dialog, plus an
+    optional focus phrase. The request text is `cafeSendRequestText(draft)` = "<region label>, <focus>", at most
+    `OPS_LIMITS.requestMaxChars` (120; `cafeFocusMaxChars(region)` is what is left for the focus). The dialog says
+    `CAFE_SEND_TEXT.regionNote(region)`: 3 scouts there, then the whole mission. That is what the manager does with
+    exactly one named region (`plan_scouts` in `agents/cafe_agents/manager.py`). If the focus names ANOTHER region
+    the manager would split by region instead, so `cafeSendProblems` refuses it (`other_region`), using
+    `SCOUT_REGION_KEYWORDS` and `scoutRegionsNamed()` in `ops.ts`, a mirror of `REGIONS` keywords in `manager.py`
+    (change both together, like `SCOUT_REGIONS`). Every other role: disabled, "Needs results from earlier agents;
+    start a mission from the manager". On `/demo` every send is disabled, "Demo: read only".
+  - The dialog (`CafeSendDialog`, web-ui, `CafeSendDialogProps`): the request or region and focus fields, the exact
+    text that will be sent (`CAFE_SEND_TEST_IDS.preview`), "Demo run ($0)" ticked by default. Unticked, it shows
+    `OPS_LIMITS.confirmSpendLabel` ("This spends up to $1.00") as a required tick box and
+    `cafeBudgetText(remainingUsd)` ("$x.xx left of $10.00"). Always `CAFE_SEND_TEXT.approvalNote` ("The draft still
+    waits for your approval; nothing is sent."). Send is disabled while `cafeSendProblems(draft, choice, status)` is
+    not empty, and each problem's `CAFE_SEND_PROBLEM_TEXT` is shown. On open it calls `actions.loadStatus()` (the
+    existing `GET /api/ops/missions`: `busy` and `budget.remainingUsd`). Send posts `cafeSendBody(draft, choice)`
+    through `actions.start`. A 4xx answer shows its `message` and keeps the dialog open; 201 calls
+    `actions.openMission(id)`. `/ops/[id]` already shows "Waiting for the worker. Start it in agents/ with: ..."
+    for a queued mission, so that is the reminder; the dialog also shows `CAFE_SEND_TEXT.workerReminder` while it
+    navigates. It is a modal `<dialog>` (focus trapped, Escape closes, focus back to where the menu was opened).
+  - Where the POST code lives: `ReplayPlayerProps.sendActions?: CafeSendActions` (in `replay.ts`). ONLY the ops
+    replay page passes it, from a new `web/app/ops/[id]/replay/sendActions.ts` (web-ui) that does the two `fetch`
+    calls (same headers as `NewMissionForm`) and `router.push("/ops/<id>")`. `/demo` never imports that file, so no
+    POST code ships in the public bundle. `ReplayPlayer` passes `canSend = sendActions !== undefined` to
+    `cafeCharacterActions`.
+  - Title "Cafe: <request>". The POST today rejects unknown fields and always writes `OPS_LIMITS.titlePrefix`
+    ("Scout: "), so this needs ONE small web-data change: `NewMissionRequest.startedFrom?: "form" | "cafe"`
+    (`MISSION_STARTED_FROM`) and `MISSION_TITLE_PREFIXES` (form "Scout: ", cafe "Cafe: ") in `ops.ts` (web-architect,
+    done). web-data: `checkNewMission` in `web/lib/server/ops/rows.ts` accepts the optional `startedFrom` (only
+    those two values, else `invalid`) and `insertQueuedMission` in `queries.ts` uses `MISSION_TITLE_PREFIXES[startedFrom
+    ?? "form"]`. Same guards, same `busy`, `no_budget` and `confirm_needed` rules, same transaction, no new route, no
+    new event. Until web-data runs, a cafe send answers 400 "Unknown fields", so web-data goes before web-ui B.
+    `demo.ts` is not affected: the demo export still requires the "Demo:" prefix.
+- **Configure = the character's look (Kai: "Also the look").** Region and focus are chosen per send in the send
+  dialog and are not saved. "Configure" opens `CafeLookEditor` (web-ui, `CafeLookEditorProps`) beside the staff
+  list, like the agent panel: one `<select>` per field in `CAFE_LOOK_FIELDS` order (outfit colour, hair style, hair
+  colour, accessory, skin tone, build), options from `CAFE_LOOK_OPTIONS`, shown with `cafeLookOptionLabel` and
+  labelled `CAFE_LOOK_FIELD_LABELS`, plus "Reset to default" and "Close". Its state is the page's, through one hook
+  `useCafeLooks()` (web-ui, `web/components/useCafeLooks.ts`), built like `useCafeLighting`: `{}` on the first
+  render, then `readCafeAppearanceOverrides(localStorage)` in an effect. Changes go through `setCafeLookField` and
+  `resetCafeLook`, then `writeCafeAppearanceOverrides` (which removes the key when nothing is left). Saved under
+  `open-kitchen:cafe-looks` as OVERRIDES on top of the fixed `CAFE_APPEARANCE`, never a copy of it. A broken or
+  edited value is dropped field by field by `parseCafeAppearanceOverrides`; reading and writing never throw. The page
+  passes the overrides to the canvas as `CafeReplayProps.appearanceOverrides`, and cafe-3d draws
+  `mergeCafeAppearance(CAFE_APPEARANCE, overrides)`. Changing a look is a React render of the canvas (rare, on a
+  click), not per frame. Allowed on `/demo` (pure UI, this browser only); `/cafe` reads the same overrides (cafe-3d
+  C) but has no editor. Tests clear localStorage first, so they always see the defaults; the "no two roles identical"
+  rule is about the defaults only.
+- **Prop variety (cafe-builder, already running).** Different plants, chairs and laptops are room data: each entry in
+  `PLANTS`, the chair lists and the desks gets a kind, chosen by a FIXED list in `layout.ts` (no random), so the room
+  is the same on every load. More decor and background (shelves, frames, the street seen through the windows) stays
+  in the same instanced block lists. If a new kind needs a new geometry, it is one more instanced mesh, not one mesh
+  per prop.
+
+Order (waves; crew members in the same wave share no file and may run at the same time):
+```
+wave 0 (running now)  cafe-3d A (/cafe/characters/concepts, characterStyles.ts)
+                      cafe-builder A (prop variety, LIGHT_SWITCH, switch mesh)
+                      design-critic (send off / configure, read only)
+                      web-architect (this plan and the contracts; done)
+wave 1                cafe-builder B (night windows and lamps, onLightSwitch on the mesh)
+                      cafe-3d B (appearance.ts, CafeFigure.tsx, night lights and background, hover label,
+                                 click / right-click -> onCharacterMenu, lighting and onLightSwitch into CafeRoom,
+                                 data-lighting, CAFE_VIEW.md)
+                      web-ui A (useCafeLighting, LightSwitchButton, CafeCharacterMenu, ReplayPlayer and
+                                CafeStaffList wiring)
+wave 2                web-architect (send off and configure contracts; done) and, later, Kai's style pick
+                      web-data (startedFrom + "Cafe: " prefix) || cafe-3d C (merge appearanceOverrides in the replay
+                                 and /cafe; /cafe: useCafeLighting, LightSwitchButton, useCafeLooks; the pick)
+                      then web-ui B (CafeSendDialog, sendActions.ts, CafeLookEditor, useCafeLooks, menu actions)
+wave 3                web-qa --> test-runner, reviewer, privacy-check
+```
+- **Which pairs may run at once.** cafe-builder with cafe-3d: yes in waves 0 and 1, ONLY because in this follow-up
+  cafe-3d does not edit `web/app/styles/CornerScene.tsx` (`Part`, `Figure`, `StyleProvider`, `Lights`' signature),
+  `web/app/styles/artStyles.ts` or `web/app/cafe/InstancedFloor.tsx`, which cafe-builder reads; the varied figure
+  goes in the new `CafeFigure.tsx`, and the night lighting goes in `CafeReplay.tsx` / `CafeCanvas.tsx` (a `Lights`
+  change that only ADDS an optional prop is allowed). cafe-builder in turn does not edit anything outside `room/`
+  and `layout.ts`. If either needs a file of the other, it sends a `Request for` line and waits for the next wave.
+  web-ui with either: yes (no shared file; web-ui reads only contracts and imports `CafeReplayView` as today).
+  cafe-builder A and B, cafe-3d A, B and C, web-ui A and B: never two runs of the same member at once.
+- **Mid-run type errors.** When two members run together, `npm run typecheck` can fail in the OTHER member's
+  half-written file. That is not yours: say so in your note, check that your own files are clean, and the main
+  assistant runs the full check after the wave.
+- **Why cafe-3d C waits for web-ui A:** `/cafe` uses web-ui's `useCafeLighting` and `LightSwitchButton`, so there is
+  one hook and one button. It also needs `useCafeLooks`: if web-ui B has not written it yet, cafe-3d C merges the
+  overrides in the replay canvas now and wires `/cafe` after web-ui B (a short cafe-3d D).
+- **Why web-ui B waits for web-data and cafe-3d B:** the dialog's POST is refused until web-data accepts
+  `startedFrom`, and the look editor shows the defaults from cafe-3d's `CAFE_APPEARANCE` (`web/lib/cafe/appearance.ts`).
+- web-data and cafe-3d C share no file and may run together.
+- **Fix-ups after web-qa's run (2026-12-17).** web-architect: `cafeStaffActionsTestId` gives `cafe-actions-<role>`
+  and `CafeRoomProps.onLightSwitchHover` is added (done). Then cafe-builder D (`LightSwitch` calls
+  `onLightSwitchHover`; `CafeRoom` passes it down) and cafe-3d D (`CafeReplay` passes a callback that shows the
+  switch label) may run at the same time: no shared file. Both are optional props, so nothing breaks in between; the
+  switch just has no label until both have run. Then web-qa re-runs `cafe-replay.spec.ts` and `cafe-upgrade.spec.ts`.
+
+Done when:
+- `npm run typecheck`, `npm run lint` and `npm run test:unit` pass; no new comment in any changed code file.
+- Unit (web-qa): `readCafeLighting` gives "day" for a missing, wrong or throwing storage and the saved value
+  otherwise; `writeCafeLighting` returns false and does not throw when storage throws; `toggleCafeLighting` flips;
+  `CAFE_APPEARANCE` has all 10 roles, every value is in its option list, no two roles are identical, and two
+  imports give equal tables; every `cafeCharacterColor` key exists for every option; `cafeCharacterActions()` ids
+  are unique and all have labels.
+- Browser (web-qa, new `cafe-upgrade.spec.ts`; the step 12 cafe spec, `cafe-door.spec.ts` and `demo.spec.ts` still
+  pass unchanged): on `/demo?view=cafe` the button flips `aria-pressed` and the canvas `data-lighting`; after a
+  reload it is still night; a fresh context starts at day; no request to `/api` while toggling; right-click on a
+  character (or its Actions button) opens `[data-testid=cafe-character-menu]` with focus on "Details", Escape
+  closes it and returns focus to the Actions button, "Details" opens the agent panel; the browser's own menu is not
+  blocked on empty canvas.
+- Wave 2 unit (web-qa): `cafeCharacterActions` for all 10 roles with `canSend` true and false (manager and scouts
+  enabled, others "Needs results...", all disabled "Demo: read only" when false; details and configure always
+  enabled); `cafeSendRequestText` and `cafeSendProblems` (too short, too long, another region in the focus,
+  busy, no budget only for a real run, confirm needed only for a real run, loading); `cafeSendBody` always has
+  `startedFrom: "cafe"` and `confirmSpend` false on a demo run; `scoutRegionsNamed` agrees with
+  `plan_scouts` on the same strings (a Python test with the same table is welcome); the look helpers (a bad JSON, an
+  unknown role, an unknown value are dropped; a throwing storage gives `{}` and `false`; reset removes the role;
+  merge keeps unchanged fields); web-data's `checkNewMission` accepts `startedFrom` "cafe" and "form", refuses any
+  other value, and the stored title starts "Cafe: ".
+- Wave 2 browser (web-qa): on `/ops/[id]/replay?view=cafe`, the manager's and a scout's "Start a mission" open the
+  dialog with demo ticked and the request preview; a demo send with `worker --fake` running lands on `/ops/<id>` with
+  title "Cafe: ..." (an `is_demo` mission; finish it so it does not block the form; follow the test rules in section
+  6); the analyst's item is disabled with its reason. On `/demo?view=cafe`, both send items are disabled "Demo: read
+  only" and no request goes to `/api`; "Configure" changes a character's look, it survives a reload, and "Reset to
+  default" brings it back. Draw calls stay under 150 with a changed look.
+- Draw calls (`renderer.info.render.calls`, `?stats`) stay under 150 at `busiestMs` in BOTH day and night, on the
+  replay and on `/cafe` (about 90 before this follow-up; leave about 40 for the new figures and decor: at most 3 more
+  visible parts per character, decor in the existing instanced lists). Do not loosen the budget.
+- `/demo` and `/demo?view=cafe` still work in the production build with no `DATABASE_URL` (section 5 check), with
+  the switch working; the four style pages `/cafe/characters/concepts`, `/animals`, `/future` and `/minimal` answer
+  404 there.
+
 **Why the bundle is a `.ts` file and not a `.json` file (step 13):** D-042 says the JSON is "imported so the type
 checker checks it". A `.json` import widens every value to `string`, so `status: "done"` no longer matches
 `MissionStatus` and the only way to use it is a cast, which checks nothing. A `.ts` module whose body is the same JSON,
@@ -197,8 +436,11 @@ main assistant (records one "Demo:" mission with the fake worker, $0)
   Replacing another crew member's approach needs a reason and `design-critic`.
 - **One writer per area at a time.** The main assistant runs at most one crew member per row of the table at once.
   Parallel runs only for rows that do not share files (for example `web-ui` with `cafe-3d`, or `web-ui` with
-  `cafe-builder`). `cafe-3d` and `cafe-builder` never run at the same time: their folders sit side by side and
-  `cafe-builder` imports `cafe-3d`'s `Part`, so a change on one side can break the other mid-run.
+  `cafe-builder`). By default `cafe-3d` and `cafe-builder` do not run at the same time: their folders sit side by
+  side and `cafe-builder` imports `cafe-3d`'s `Part`, so a change on one side can break the other mid-run. They MAY
+  run together when the step's plan here names the files each touches and `cafe-3d` leaves `CornerScene.tsx`,
+  `artStyles.ts` and `InstancedFloor.tsx` alone for that run (the cafe upgrade, step 12 follow-up 2, is the first).
+- **No comments in code** (Kai's rule, 2026-12-17). New and changed code carries none; the why goes in `docs/`.
 - **Packages are pinned exactly** and only `web-architect` adds them. Ask for one with a request line.
 - **Hand-off note.** Every crew member ends its reply with: what it built (files), which contracts it used, what it
   did not finish, and what the next crew member needs to know. The main assistant passes that note to the next one,
@@ -306,6 +548,15 @@ main assistant (records one "Demo:" mission with the fake worker, $0)
   changes only when the number of shown events changes (walk progress and the handoff line are read from `tRef` per
   animation frame, with no React render). Door follow-up (2026-12-17): `CAFE_DOOR`, `CafeDoorOpenRef`,
   `CafeRoomProps` and the `doorOpenness()` rule (metres along the walker's route; snaps under reduced motion).
+  Cafe upgrade (step 12 follow-up 2, 2026-12-17): new `web/lib/contracts/cafeLook.ts` (day/night lighting and its
+  saved value, `CafeAppearance` and its option lists, the character style pick) and `web/lib/contracts/cafeMenu.ts`
+  (the character menu shell, today only "Details"); optional `lighting` / `onLightSwitch` on `CafeRoomProps`,
+  `lighting` / `onToggleLighting` / `onCharacterMenu` on `CafeReplayProps`, `menuFor` / `onOpenMenu` on
+  `CafeStaffListProps`. These two files carry no comments (Kai's rule); their notes are in section 1.
+  Wave 2: the menu's three actions, the send dialog (`cafeSendProblems`, `cafeSendBody`, `CafeSendActions`), the look
+  overrides (`open-kitchen:cafe-looks`, `mergeCafeAppearance`), `ReplayPlayerProps.sendActions`,
+  `CafeReplayProps.appearanceOverrides`, and in `ops.ts` `NewMissionRequest.startedFrom`, `MISSION_TITLE_PREFIXES`,
+  `SCOUT_REGION_KEYWORDS` and `scoutRegionsNamed()` (mirror of `manager.py`'s region keywords).
   From step 13 (public demo; D-042): `replay.ts` gains `ReplayPlayerProps` (`bundle`, `initialView`, `showStats`,
   `showCost`, `statusNote`) and `ReplayStatusNote`. New `web/lib/contracts/demo.ts`: `DEMO_PATH`, `demoPagePath()`,
   `DEMO_TITLE_PREFIX` ("Demo:"), `DEMO_ENDED_STATUSES` (done, waiting_approval), `isDemoModeOn()` (mirror of
@@ -325,7 +576,9 @@ main assistant (records one "Demo:" mission with the fake worker, $0)
   column and flag chips; from step 8 `findingBadgeColor` for the draft's "template paragraph" badge and the
   forecast's "private" tag; from step 9 `checkVerdictColor` and `approvalStatusColor`; from step 11
   `replayMapColor` for the replay map and, in step 12, the cafe wall map; from step 12 `cafeReplayColor` for the
-  handoff line, error mark, selection and bubble; from step 13 `demoColor` for the /demo banner).
+  handoff line, error mark, selection and bubble; from step 13 `demoColor` for the /demo banner; from the cafe
+  upgrade `cafeLightingColor` for night and the switch, and `cafeCharacterColor` for skin, hair, outfit and
+  accessory colours, keyed by the `cafeLook.ts` unions).
 - The one write from the website besides starting a mission (step 9): `POST /api/ops/approvals/[id]`, through
   `guard(req, true)` (host, origin, JSON). It updates `approvals` (pending only) and `missions` (waiting_approval
   only) and appends one `approval_decided` event by `owner`, all in one transaction. `events` stays append-only.
@@ -350,8 +603,9 @@ main assistant (records one "Demo:" mission with the fake worker, $0)
 
 ## 5. Dev-only pages
 Some pages read local files from this PC (for example `/crew` reads `.claude/agents/` and `.claude/crew-activity.jsonl`),
-or are only for design work (`/cafe/room/concepts`), or show real missions from Postgres (`/ops`). Today: `/crew`,
-`/api/crew`, `/cafe/room/concepts`, `/ops`, `/ops/[id]`, `/ops/scoreboard`, `/api/ops/missions`,
+or are only for design work (`/cafe/room/concepts`, `/cafe/characters/concepts`), or show real missions from Postgres (`/ops`). Today: `/crew`,
+`/api/crew`, `/cafe/room/concepts`, `/cafe/characters/concepts`, `/cafe/characters/animals`, `/cafe/characters/future`,
+`/cafe/characters/minimal`, `/ops`, `/ops/[id]`, `/ops/scoreboard`, `/api/ops/missions`,
 `/api/ops/missions/[id]`, `/api/ops/scoreboard`, `/api/ops/approvals/[id]`, `/ops/[id]/replay`,
 `/api/ops/missions/[id]/replay`.
 - The page and its API route both answer 404 when `process.env.NODE_ENV === "production"`, checked first, before any file is read.

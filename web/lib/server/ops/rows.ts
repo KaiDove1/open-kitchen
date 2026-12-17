@@ -26,6 +26,7 @@ import type {
   MergeView,
   Mission,
   MissionStatus,
+  MissionStartedFrom,
   NewMissionRequest,
   OpsErrorResponse,
   OpsEvent,
@@ -40,6 +41,7 @@ import {
   APPROVAL_LIMITS,
   BASELINE_LABELS,
   LATER_AGENTS,
+  MISSION_STARTED_FROM,
   OPS_AGENTS,
   OPS_LIMITS,
   PRICED_DRINKS,
@@ -584,8 +586,11 @@ export function checkNewMission(body: unknown): NewMissionRequest | OpsErrorResp
     return bad("invalid", "The request body must be a JSON object.");
   }
   const b = body as Row;
-  const extra = Object.keys(b).filter((k) => k !== "request" && k !== "isDemo" && k !== "confirmSpend");
+  const extra = Object.keys(b).filter((k) => k !== "request" && k !== "isDemo" && k !== "confirmSpend" && k !== "startedFrom");
   if (extra.length > 0) return bad("invalid", "Unknown fields in the request.");
+  if (b.startedFrom !== undefined && !(MISSION_STARTED_FROM as readonly unknown[]).includes(b.startedFrom)) {
+    return bad("invalid", `startedFrom must be one of: ${MISSION_STARTED_FROM.join(", ")}.`);
+  }
   if (typeof b.request !== "string") return bad("invalid", "request must be text.");
   if (typeof b.isDemo !== "boolean" || typeof b.confirmSpend !== "boolean") {
     return bad("invalid", "isDemo and confirmSpend must be true or false.");
@@ -597,5 +602,7 @@ export function checkNewMission(body: unknown): NewMissionRequest | OpsErrorResp
   if (!b.isDemo && !b.confirmSpend) {
     return bad("confirm_needed", `Tick "${OPS_LIMITS.confirmSpendLabel}" to start a real run.`);
   }
-  return { request, isDemo: b.isDemo, confirmSpend: b.confirmSpend };
+  const checked: NewMissionRequest = { request, isDemo: b.isDemo, confirmSpend: b.confirmSpend };
+  if (b.startedFrom !== undefined) checked.startedFrom = b.startedFrom as MissionStartedFrom;
+  return checked;
 }

@@ -500,6 +500,40 @@ replay time. Files: `web/lib/cafe/cafeTimeline.ts` (the function), `web/lib/cafe
   open then closed, and the busiest draw count was 90 (budget 150).
 - Not in tonight's scope: counter light, scoreboard, a realistic blueprint overlay, glTF characters, clips.
 
+### 9.9 Varied staff, night lighting, hover and menu (2026-12-17, follow-up 2, cafe-3d B)
+Kai's asks: less copy-paste, a light switch from day to night, hover then click or right-click a character for a menu.
+Files: `web/lib/cafe/appearance.ts`, `figureSpec.ts`, `web/app/cafe/CafeFigure.tsx`, `CafeLights.tsx`, `CafeReplay.tsx`.
+- **Appearance.** `CAFE_APPEARANCE` (typed `CafeAppearanceTable`) is one fixed entry per role: skin tone, hair style and colour,
+  outfit colour, accessory and build. No role shares an entry and nothing is random, so a role always looks the same.
+  Colours come from `cafeCharacterColor` in `theme.ts`. `CafeReplay` draws `mergeCafeAppearance(CAFE_APPEARANCE, appearanceOverrides ?? {})`
+  inside a `useMemo` on the overrides prop, so a look change re-renders only when that prop changes, never per frame.
+- **The figure.** `figureSpec(appearance, style)` turns an appearance into a `PersonSpec`; `buildPerson` (from `characterStyles.ts`)
+  makes the boxes and spheres; `mergePerson` joins them into ONE geometry with vertex colours. So a pixel figure is one mesh
+  (one draw call, plus one in the shadow pass) and a blueprint figure is one mesh plus one edge-lines object. That is fewer visible
+  parts than the old four-part `Figure`, well inside the "at most 3 more" limit. Geometries are cached by look, so the hidden
+  pixel and blueprint copies share one. `build` scales width and height (slim, medium, broad, tall).
+- **Kai's style pick.** `CAFE_CHARACTER_STYLE_PICK` (in `cafeLook.ts`) is null: today's proportions (`TODAY` in `figureSpec.ts`).
+  When Kai names a number 1..10 from `/cafe/characters/concepts`, web-architect sets that one line and `figureSpec` uses the first
+  person of that style as the proportions (head, body, legs, shapes), still with each role's colours, hair, accessory and build.
+  Styles 8 (animals) and 9 (robots) keep their body shape but not their ears, tails, snouts or visors, because the table has no field for them.
+- **Night.** `CafeLights` always renders three lights: a hemisphere light, the one shadow-casting sun, and a warm point light with no
+  shadow. By day the point light has intensity 0 and the other two use the style's values; at night the sun and sky go dim and
+  warm (`nightLight`) and the point light comes on (`lampGlow`). The count never changes, so three.js does not recompile shaders
+  on a toggle, and no new light casts a shadow. The background becomes `cafeLightingColor.nightBackground`.
+  The wrapper carries `data-lighting="day|night"`. `CafeRoom` gets `lighting` and `onLightSwitch={onToggleLighting}`.
+  Default when the page passes nothing is day.
+- **Hover.** Moving over a visible character shows a small HTML label (`CAFE_MENU_TEST_IDS.hoverLabel`) with its name next to the
+  pointer and sets the wrapper's cursor to pointer. It is set from pointer events directly on the DOM node: no React render.
+  The label is hidden when the pointer leaves. Hovering the light switch is not handled here (the room owns that mesh).
+- **Click and right-click.** Left click and right-click on a visible character call `onSelect(role)` then
+  `onCharacterMenu({ role, clientX, clientY, opener })` with opener `canvas-click` or `canvas-right-click`. `preventDefault` on the
+  browser's context menu runs only when the click hits a visible character. A hidden (outside) character ignores the event and does not
+  block what is behind it. A drag to turn the camera is not a click.
+- **Draw calls (2026-12-17, headless Chrome, software GL, `/demo?view=cafe&stats`).** Busiest moment of the seeded mission (7 busy):
+  41. Whole `/demo` run at 5x: peak 42 in day and 42 in night. Before this change the same moment read 88. Budget 150, aim 125.
+- **Not yet.** `/cafe` (`CafeView` / `CafeCanvas`) still shows the old staff and day lighting only; it waits for web-ui's
+  `useCafeLighting`, `LightSwitchButton` and `useCafeLooks` (cafe-3d C part 2).
+
 
 ## Sources
 - Blender glTF exporter options for 5.2: https://github.com/KhronosGroup/glTF-Blender-IO/blob/blender-v5.2-release/addons/io_scene_gltf2/__init__.py

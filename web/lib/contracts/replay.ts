@@ -12,6 +12,7 @@
 //   that is not in the city table sits at its region's centre as a hollow "approximate" pin.
 
 import type { Mission, OpsEventType, ScoutRegion } from "./ops.ts";
+import type { CafeSendActions } from "./cafeMenu.ts";
 
 // ---- Route and limits -------------------------------------------------------------------------------------------
 
@@ -162,6 +163,7 @@ export type ReplayPlayerProps = {
   // words, in its own line (demoCostText() and DEMO_TEST_IDS.cost in ./demo.ts, Kai's decision of 2026-12-17).
   showCost: boolean;
   statusNote: ReplayStatusNote | null;
+  sendActions?: CafeSendActions;
 };
 
 // ---- What web/lib/replay produces (pure functions, read by web-ui and cafe-3d) ----------------------------------

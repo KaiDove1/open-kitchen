@@ -2,6 +2,18 @@
 
 Newest first.
 
+## 2026-12-17 (afternoon): cafe upgrade
+
+- The cafe door swings open as a scout walks through it.
+- More decor and variety: 6 kinds of floor plant, 4 kinds of chair, 4 laptop designs, 5 kinds of cup, 4 pendant lamps, shelves, prints, a clock, string lights, a rug, an umbrella stand, and a street with buildings, trees and cars outside the windows.
+- Day and night: a light switch on the wall by the door and a "Night lighting" button. At night the windows go dark and the lamps glow. The choice is saved in the browser and works on `/demo`.
+- The 10 staff now look different from each other (skin, hair, outfit, accessory, build).
+- Hover, click or right-click a character (or use the Actions button in the staff list) for a menu: Details, Send off, Configure. Send off starts a new mission from the manager, or one focused on a scout's region, after a confirm box that defaults to a $0 demo run. It is only on the private replay page; `/demo` shows it greyed out. Configure changes a character's look, saved in the browser.
+- Missions started from the cafe are titled "Cafe: " (the server accepts `startedFrom`).
+- Four dev-only pages show character style options for Kai to pick from (`/cafe/characters/concepts`, `/animals`, `/future`, `/minimal`). None is used in the cafe yet.
+- New rule: no comments in code.
+- Model spend: $0.
+
 ## 2026-12-17 (morning): Kai's answers
 
 - The checker's claim check now uses Opus 5.5 instead of Haiku 5.5, and its budget share rose from $0.02 to $0.06 (D-043). Haiku stays the eval's baseline.

@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { hex, type Block } from "./block";
+import type { ColourName } from "./colours";
 
 // Draws a whole list of blocks with at most four instanced meshes (box / cylinder, solid / glass).
 // "Instanced" means one shape drawn many times, each copy with its own place, size and colour,
@@ -11,7 +12,9 @@ import { hex, type Block } from "./block";
 
 type Kind = { shape: Block["shape"]; glass: boolean };
 
-function Group({ kind, blocks, shadows }: { kind: Kind; blocks: Block[]; shadows: boolean }) {
+export type Tint = Partial<Record<ColourName, string>>;
+
+function Group({ kind, blocks, shadows, lit, tint }: { kind: Kind; blocks: Block[]; shadows: boolean; lit: number; tint?: Tint }) {
   const mesh = useRef<THREE.InstancedMesh>(null);
   const geometry = useMemo(
     () => (kind.shape === "box" ? new THREE.BoxGeometry(1, 1, 1) : new THREE.CylinderGeometry(0.5, 0.5, 1, 10)),
@@ -34,11 +37,11 @@ function Group({ kind, blocks, shadows }: { kind: Kind; blocks: Block[]; shadows
       pos.set(...b.at);
       scale.set(...b.size);
       m.setMatrixAt(i, matrix.compose(pos, quat, scale));
-      m.setColorAt(i, colour.set(hex(b.colour)));
+      m.setColorAt(i, colour.set(tint?.[b.colour] ?? hex(b.colour)));
     });
     m.instanceMatrix.needsUpdate = true;
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
-  }, [blocks]);
+  }, [blocks, tint]);
 
   return (
     <instancedMesh
@@ -49,12 +52,12 @@ function Group({ kind, blocks, shadows }: { kind: Kind; blocks: Block[]; shadows
       frustumCulled={false}
       renderOrder={kind.glass ? 1 : 0}
     >
-      <meshStandardMaterial roughness={0.85} flatShading transparent={kind.glass} opacity={kind.glass ? 0.3 : 1} depthWrite={!kind.glass} />
+      <meshStandardMaterial roughness={0.85} emissive="#ffd866" emissiveIntensity={lit} flatShading transparent={kind.glass} opacity={kind.glass ? 0.3 : 1} depthWrite={!kind.glass} />
     </instancedMesh>
   );
 }
 
-export function Blocks({ blocks, shadows = true }: { blocks: Block[]; shadows?: boolean }) {
+export function Blocks({ blocks, shadows = true, lit = 0, tint }: { blocks: Block[]; shadows?: boolean; lit?: number; tint?: Tint }) {
   const groups = useMemo(() => {
     const kinds: Kind[] = [
       { shape: "box", glass: false }, { shape: "cyl", glass: false },
@@ -67,7 +70,7 @@ export function Blocks({ blocks, shadows = true }: { blocks: Block[]; shadows?: 
   return (
     <group>
       {groups.map((g) => (
-        <Group key={`${g.kind.shape}-${g.kind.glass}-${g.blocks.length}`} kind={g.kind} blocks={g.blocks} shadows={shadows} />
+        <Group key={`${g.kind.shape}-${g.kind.glass}-${g.blocks.length}`} kind={g.kind} blocks={g.blocks} shadows={shadows} lit={lit} tint={tint} />
       ))}
     </group>
   );

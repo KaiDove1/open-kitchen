@@ -12,6 +12,7 @@ import {
 } from "@/lib/contracts/replay";
 import { FINISHED_STATUSES, type OpsErrorResponse } from "@/lib/contracts/ops";
 import ReplayPlayer from "@/components/ReplayPlayer";
+import { useCafeSendActions } from "./sendActions";
 import { opsVars } from "../../vars";
 import styles from "../../ops.module.css";
 
@@ -25,6 +26,7 @@ function ReplayBody({ id }: { id: string }) {
   const [bundle, setBundle] = useState<ReplayBundle | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const searchParams = useSearchParams();
+  const sendActions = useCafeSendActions();
 
   useEffect(() => {
     let cancelled = false;
@@ -68,6 +70,7 @@ function ReplayBody({ id }: { id: string }) {
           initialView={parseReplayView(searchParams.get(REPLAY_VIEW_PARAM))}
           showStats={searchParams.has("stats")}
           showCost
+          sendActions={sendActions}
           statusNote={
             FINISHED_STATUSES.includes(bundle.mission.status)
               ? null

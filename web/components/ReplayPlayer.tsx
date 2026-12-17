@@ -14,14 +14,27 @@ import {
   type ReplaySpeed,
   type ReplayView as ReplayViewName,
 } from "@/lib/contracts/replay";
-import { CAFE_TEXT, CAFE_TEST_IDS, type CafeRole } from "@/lib/contracts/cafe";
+import { CAFE_ROLE_LABELS, CAFE_TEXT, CAFE_TEST_IDS, type CafeRole } from "@/lib/contracts/cafe";
 import { cafeReplayColor, palette, radius, space } from "@/lib/theme";
 import { advance, buildTimeline, formatDuration, visibleCount } from "@/lib/replay/timeline";
 import { placePin } from "@/lib/replay/cities";
 import { pinsAt } from "@/lib/replay/pins";
 import { buildCafeTimeline, cafeFrameAt, characterEvents } from "@/lib/cafe/cafeTimeline";
+import {
+  cafeCharacterActions,
+  cafeDefaultSendDraft,
+  type CafeCharacterActionId,
+  type CafeCharacterMenuRequest,
+} from "@/lib/contracts/cafeMenu";
+import { CAFE_APPEARANCE } from "@/lib/cafe/appearance";
 import AgentReplayPanel from "@/components/AgentReplayPanel";
+import CafeCharacterMenu from "@/components/CafeCharacterMenu";
+import CafeLookEditor from "@/components/CafeLookEditor";
+import CafeSendDialog from "@/components/CafeSendDialog";
 import CafeStaffList from "@/components/CafeStaffList";
+import LightSwitchButton from "@/components/LightSwitchButton";
+import { useCafeLighting } from "@/components/useCafeLighting";
+import { useCafeLooks } from "@/components/useCafeLooks";
 import CafeReplayView from "@/app/cafe/CafeReplayView";
 import ReplayControls from "@/components/ReplayControls";
 import ReplayFeed from "@/components/ReplayFeed";
@@ -43,7 +56,45 @@ const vars = {
 } as React.CSSProperties;
 
 // The page keys this by mission id, so a new bundle starts with fresh t, speed and selection.
-export default function ReplayPlayer({ bundle, initialView, showStats, showCost, statusNote }: ReplayPlayerProps) {
+export default function ReplayPlayer({
+  bundle,
+  initialView,
+  showStats,
+  showCost,
+  statusNote,
+  sendActions,
+}: ReplayPlayerProps) {
+  const [lighting, toggleLighting] = useCafeLighting();
+  const looks = useCafeLooks();
+  const [menu, setMenu] = useState<CafeCharacterMenuRequest | null>(null);
+  const [sendingRole, setSendingRole] = useState<CafeRole | null>(null);
+  const [lookRole, setLookRole] = useState<CafeRole | null>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const openMenu = useCallback((request: CafeCharacterMenuRequest) => {
+    returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setMenu(request);
+  }, []);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  const restoreFocus = useCallback(() => {
+    const target = returnFocusRef.current;
+    if (target && document.contains(target)) target.focus();
+  }, []);
+  const closeSend = useCallback(() => setSendingRole(null), []);
+  const sendWasOpen = useRef(false);
+  useEffect(() => {
+    if (sendingRole) {
+      sendWasOpen.current = true;
+      return;
+    }
+    if (!sendWasOpen.current) return;
+    sendWasOpen.current = false;
+    const frame = requestAnimationFrame(restoreFocus);
+    return () => cancelAnimationFrame(frame);
+  }, [sendingRole, restoreFocus]);
+  const closeLook = useCallback(() => {
+    setLookRole(null);
+    restoreFocus();
+  }, [restoreFocus]);
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState<ReplaySpeed>(REPLAY_DEFAULT_SPEED);
@@ -51,6 +102,16 @@ export default function ReplayPlayer({ bundle, initialView, showStats, showCost,
   const [view, setView] = useState<ReplayViewName>(initialView);
   const [selected, setSelected] = useState<CafeRole | null>(null);
   const onSelect = useCallback((role: CafeRole) => setSelected(role), []);
+  const onMenuAction = useCallback(
+    (role: CafeRole, action: CafeCharacterActionId) => {
+      if (action === "details") {
+        setSelected(role);
+        restoreFocus();
+      } else if (action === "send_off") setSendingRole(role);
+      else setLookRole(role);
+    },
+    [restoreFocus],
+  );
 
   const timeline = useMemo(() => buildTimeline(bundle.events), [bundle]);
   const placed = useMemo(() => bundle.pins.map(placePin), [bundle]);
@@ -135,6 +196,7 @@ export default function ReplayPlayer({ bundle, initialView, showStats, showCost,
         {v === "cafe" ? CAFE_TEXT.cafeView : CAFE_TEXT.opsView}
       </button>
     ))}
+    {inCafe && <LightSwitchButton mode={lighting} onToggle={toggleLighting} />}
   </div>
   {statusNote && (
   <p className={s.warn} data-testid={statusNote.testId}>
@@ -193,10 +255,21 @@ export default function ReplayPlayer({ bundle, initialView, showStats, showCost,
                 selected={selected}
                 onSelect={onSelect}
                 showStats={showStats}
+                lighting={lighting}
+                onToggleLighting={toggleLighting}
+                onCharacterMenu={openMenu}
+                appearanceOverrides={looks.overrides}
               />
             </div>
             <div>
-              <CafeStaffList characters={frame.characters} handoff={frame.handoff} selected={selected} onSelect={onSelect} />
+              <CafeStaffList
+                characters={frame.characters}
+                handoff={frame.handoff}
+                selected={selected}
+                onSelect={onSelect}
+                menuFor={menu?.role ?? null}
+                onOpenMenu={openMenu}
+              />
               {selectedCharacter && (
                 <AgentReplayPanel
                   character={selectedCharacter}
@@ -204,8 +277,38 @@ export default function ReplayPlayer({ bundle, initialView, showStats, showCost,
                   onClose={onClose}
                 />
               )}
+              {lookRole && (
+                <CafeLookEditor
+                  key={lookRole}
+                  role={lookRole}
+                  label={CAFE_ROLE_LABELS[lookRole]}
+                  defaults={CAFE_APPEARANCE[lookRole]}
+                  override={looks.overrides[lookRole]}
+                  onChange={(field, value) => looks.setField(lookRole, field, value)}
+                  onReset={() => looks.reset(lookRole)}
+                  onClose={closeLook}
+                />
+              )}
             </div>
           </div>
+          {menu && (
+            <CafeCharacterMenu
+              request={menu}
+              label={CAFE_ROLE_LABELS[menu.role]}
+              actions={cafeCharacterActions(menu.role, sendActions !== undefined)}
+              onAction={onMenuAction}
+              onClose={closeMenu}
+            />
+          )}
+          {sendingRole && sendActions && (
+            <CafeSendDialog
+              role={sendingRole}
+              label={CAFE_ROLE_LABELS[sendingRole]}
+              initial={cafeDefaultSendDraft(sendingRole) ?? { kind: "full", request: "" }}
+              actions={sendActions}
+              onClose={closeSend}
+            />
+          )}
         </>
       )}
     </>

@@ -148,6 +148,10 @@ export const BACK_WALL = {
   chalkboards: [{ x: -2.85, w: 0.9, h: 0.8, y: 1.9 }] as { x: number; w: number; h: number; y: number }[],
   shelves: [{ x: -4.2, y: 1.45 }, { x: -3.3, y: 1.45 }, { x: -4.2, y: 1.85 }, { x: -3.3, y: 1.85 }],
   beams: [-2.4, 1.0, 4.9],
+  menuBoard: { x: -5.0, y: 2.0, w: 0.5, h: 0.8 },
+  prints: [{ x: 5.2, y: 1.2, w: 0.3, h: 0.4 }, { x: 4.85, y: 1.05, w: 0.22, h: 0.22 }] as { x: number; y: number; w: number; h: number }[],
+  sconces: [{ x: 5.3, y: 1.9 }] as { x: number; y: number }[],
+  stringLights: [{ x0: 2.45, x1: 5.35, y: 2.47, sag: 0.05 }] as { x0: number; x1: number; y: number; sag: number }[],
 };
 
 // Left wall (sage) features, positions along z: windows [z0, z1], chalkboard.
@@ -155,6 +159,9 @@ export const LEFT_WALL = {
   windows: [[-3.1, -1.3], [1.8, 3.3]] as [number, number][],
   chalkboard: { z: -0.25, w: 0.8, h: 0.9, y: 1.5 },
   beams: [-3.0, 0.0, 3.0],
+  prints: [{ z: -1.0, y: 1.45, w: 0.26, h: 0.34 }] as { z: number; y: number; w: number; h: number }[],
+  sconces: [{ z: 1.65, y: 1.7 }] as { z: number; y: number }[],
+  stringLights: [{ z0: -3.2, z1: -1.3, y: 2.53, sag: 0.04 }] as { z0: number; z1: number; y: number; sag: number }[],
 };
 
 // The wall map (step 12, D-041): a framed paper map on the back wall between the two windows (gap x 0.53..2.27).
@@ -168,14 +175,39 @@ export const WALL_MAP = {
   height: (MAP_WIDTH * MAP.height) / MAP.width,
 };
 
-export const PLANTS: { at: Vec3; big: boolean }[] = [
-  { at: [-5.05, 0, 3.05], big: true },
-  { at: [5.0, 0, 3.0], big: true },
-  { at: [5.05, 0, 0.6], big: false },
-  { at: [-2.0, 0, -3.1], big: false },
-  { at: [0.1, 0, -3.1], big: true },
-  { at: [5.1, 0, -3.1], big: true },
+export type PlantKind = "fiddle" | "monstera" | "snake" | "cactus" | "palm" | "fern";
+
+export const PLANTS: { at: Vec3; big: boolean; kind: PlantKind }[] = [
+  { at: [-5.05, 0, 3.05], big: true, kind: "fiddle" },
+  { at: [5.0, 0, 3.0], big: true, kind: "monstera" },
+  { at: [5.05, 0, 0.6], big: false, kind: "snake" },
+  { at: [-2.0, 0, -3.1], big: false, kind: "cactus" },
+  { at: [0.1, 0, -3.1], big: true, kind: "palm" },
+  { at: [5.1, 0, -3.1], big: true, kind: "fern" },
 ];
+
+export const HANGING_PLANTS: Vec3[] = [[-5.05, 0, -3.0], [-5.05, 0, 3.0], [4.9, 0, -3.0]];
+
+export const variant = <T>(list: readonly T[], i: number): T => list[((i % list.length) + list.length) % list.length];
+
+export const CHAIR_KINDS = ["bentwood", "metal", "stool", "upholstered"] as const;
+export type ChairKind = (typeof CHAIR_KINDS)[number];
+export const LAPTOP_KINDS = ["silver", "dark", "stickers", "tablet"] as const;
+export type LaptopKind = (typeof LAPTOP_KINDS)[number];
+export const CUP_KINDS = ["mug", "paper", "glass", "espresso", "latte"] as const;
+export type CupKind = (typeof CUP_KINDS)[number];
+export const TABLE_PLANT_KINDS = ["herb", "succulent", "flower", "cactus"] as const;
+export type TablePlantKind = (typeof TABLE_PLANT_KINDS)[number];
+export const SHELF_KINDS = ["cups", "beans", "books", "jars"] as const;
+export type ShelfKind = (typeof SHELF_KINDS)[number];
+export const PENDANT_KINDS = ["dome", "cone", "globe", "cage"] as const;
+export type PendantKind = (typeof PENDANT_KINDS)[number];
+
+export const LIGHT_SWITCH = { x: -FLOOR.width / 2, y: 1.2, z: 0.4 } as const;
+export const RUG = { x: 2.75, z: -2.15, width: 3.9, depth: 1.9 } as const;
+export const UMBRELLA_STAND = { x: -5.2, z: 1.8 } as const;
+export const WALL_CLOCK = { z: -0.95, y: 2.3, size: 0.36 } as const;
+export const COUNTER_HERBS: [number, number][] = [[-2.4, -3.2], [-2.35, -2.95]];
 
 // Black pendant lamps hang over the gaps between agents. From the camera a lamp 2 m up appears about 0.76 m
 // further "up the screen" (towards -x, -z) than where it hangs, so these are placed so no shade covers a head.
