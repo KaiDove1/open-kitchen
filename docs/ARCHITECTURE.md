@@ -43,7 +43,7 @@ Why each one is a separate agent (if a reason stops being true, merge it into a 
 | Manager | Splits a mission into tasks, starts scouts, decides when the mission is done | Owns the plan and nothing else | create_task, read board, MCP: calendar | mid |
 | Scout (many) | Finds events in one region or source, writes leads with sources | Runs in parallel; isolated web context | web search, fetch page, write finding | cheap |
 | Menu agent | Reads public menus and prices of other cafes | Different sources and schedule from scouts | web search, fetch page | cheap |
-| Analyst | Scores each lead against similar past events | Needs private data tools; scouts must not have them | MCP: similar_past_events, sales_for_event | mid |
+| Analyst | Scores each lead against similar past events | Needs private data tools; scouts must not have them | MCP: similar_past_events, calendar (score computed in code; the model only writes reasons, no tools) | Haiku 5.5 |
 | Pricer | Sets event menu and prices | Combines analyst output and menu agent output | MCP: price_history, drink_costs | mid |
 | Forecaster | Cups per drink, prep list, staff | Numeric; scored against history | MCP: sales_for_event, calendar | mid |
 | Drafter | Writes the application or quote | Writing task with fixed inputs | none (reads findings) | mid |
@@ -79,13 +79,14 @@ class EventLead(BaseModel):         # scout -> board (findings.kind = 'event_lea
     sources: list[Source]           # required, at least one
     confidence: float               # 0 to 1, scout's own estimate
 
-class EventScore(BaseModel):        # analyst -> pricer, forecaster (kind = 'event_score')
-    lead_id: UUID
+class EventScore(BaseModel):        # analyst -> pricer, forecaster (kind = 'event_score'); agents/cafe_agents/analyst.py
+    lead_id: str                    # the event_lead finding's id
+    lead_name: str
+    score: int                      # 0 to 100, computed in code from MCP results (D-034)
+    predicted_profit_band: str | None  # low / mid / high, from the most similar past events
     similar_past_events: list[str]  # ids only; no private dollar figures in public mode
-    predicted_profit_band: str      # low / medium / high in public mode; number in private mode
-    score: float                    # 0 to 100
-    reasons: list[str]
-    risks: list[str]
+    reasons: list[str]              # one per point added, plus up to 2 written by the model
+    risks: list[str]                # one per point taken away, plus up to 2 written by the model
 
 class PricePlan(BaseModel):         # pricer -> forecaster, drafter (kind = 'price_plan')
     lead_id: UUID
@@ -150,7 +151,7 @@ flowchart TD
     end
     subgraph TOOLS["4. What agents can touch"]
         MCP[["business MCP server (Python)<br/>sales, profit engine, calendar<br/>read-only"]]
-        LLM["Model API<br/>cheap model for scouts<br/>stronger model for analyst and checker"]
+        LLM["Model API<br/>Haiku for scouts and the analyst's write-up<br/>stronger model for the checker"]
         SEARCH["Web search tool"]
     end
     DATA[("private business data<br/>stays on your side")]

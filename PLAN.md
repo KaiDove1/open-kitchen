@@ -35,7 +35,8 @@ Phase 1: skeleton (about weeks 1 to 3)
 - [x] Step 3: one scout with raw tool calling, logging every step (2026-12-17; check changed to a three-month window, D-032: 5 to 6 leads per run, $0.04 to $0.10 a run)
 - [x] Step 4: ops page: mission list and live event feed (2026-12-17; `/ops`, dev-only, plus a hand-started worker,
   D-033; a real mission started from the page gave 5 leads for $0.04)
-- [ ] Step 5: analyst + move orchestration to LangGraph (two agents hand off)
+- [x] Step 5: analyst + move orchestration to LangGraph (two agents hand off) (2026-12-17; score in code, D-034;
+  a real mission scored and ranked 7 leads, $0.04 in all)
 
 Phase 2: real multi-agent (about weeks 4 to 5)
 - [ ] Step 6: manager and parallel scouts

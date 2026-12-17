@@ -339,3 +339,30 @@ Status is **made** unless marked **proposed** (waiting for Kai).
   small Python HTTP server (a second server to secure); SSE or LISTEN/NOTIFY (no gain for one local user; NOTIFY
   needs Neon's direct connection).
 - **Consequences:** Kai must start the worker before a mission runs; the page says so while a mission is queued.
+
+### D-034 Analyst: the score is computed in code, the model only writes reasons; LangGraph runs scout -> analyst
+- **Date:** 2026-12-17 (night run; design-critic and agent-director agreed). To confirm with Kai.
+- **Decided by:** main assistant on both subagents' recommendation, while Kai was asleep; easy to change.
+- **Decision:** for each lead the analyst asks the business data MCP server (in-process MCP client, same server
+  code as `python -m cafe_agents.mcp_server`) for similar past events and whether that day is booked. Plain
+  Python turns the answers into a 0-100 score with one reason per point: start 40; up to +30 from the profit bands
+  of the 3 most similar past events; +10 if the business has sold in that city; +15 for a student crowd; -25 if
+  the day is booked; -20 if the application deadline passed; -10 date unknown; -5 each for unknown fee and
+  attendance. Haiku 5.5, with no tools and thinking off, adds up to 2 reasons and 2 risks; lines with a link or
+  a number not in its input are dropped; if the call fails or the budget says no, the code's reasons stand.
+  LangGraph (`agents/cafe_agents/graph.py`) runs scout then analyst, with a `handoff` event between them and no
+  checkpointer (`events` is already the record). Each agent gets its own per-task budget, so a mission can spend
+  up to $0.50 per agent ($1.00 for scout + analyst), always inside the $10 overall limit.
+- **Review fixes (same night):** "sold in that city" compares whole city names ("Washington" = "Washington DC",
+  "Charlotte" is not "Charlottesville") over the same 3 events used for the band; a model reply that is not a JSON
+  object keeps the code's reasons instead of stopping the run; lead text is escaped so it cannot close the data tag;
+  model lines may contain only words and plain punctuation (no links, domains, emails, paths). If the analyst
+  scores fewer leads than it was given, its task is marked failed and the `mission_finished` event says how many
+  were scored; the mission itself stays done, because the leads are still useful.
+- **Why:** the same lead always gets the same score; it can be tested at $0; web text and the model cannot move
+  it; Kai can explain every point. LangGraph was already chosen for this step (D-002).
+- **Alternatives:** the model picks tools and the score (more "agent-like", but a different answer each run and
+  can invent numbers); code only (no model at all; stiff wording).
+- **Consequences:** the weights are a first guess on demo data (about 30 made-up past events); the evals (step
+  10) should test them against real history. Also fixed: `llm.PRICES` now lists Sonnet and Opus, because an
+  unknown model was priced at Haiku's rate (20-40x too low).

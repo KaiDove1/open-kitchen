@@ -93,11 +93,41 @@ Fable is not used by any cafe staff agent.
 | Manager | haiku (or plain code) | create_task, read board, MCP: calendar | Splitting a mission by region is close to fixed logic. Once the region split is fixed, replace the model call with plain code. | proposed. Step 3/5 real runs: tasks created match the mission; cost per mission. | 2026-12-17 |
 | Scout (x3) | haiku | web search, fetch page, write finding | High volume, narrow job: turn web pages into `EventLead` fields. Code guardrails carry the quality (below). No private data, cannot send. | proposed. `docs/EVALS.md` scout row: recall of known events, share of leads with a working source. In step 3 also run 2 to 3 missions on sonnet as a quality ceiling. | 2026-12-17 |
 | Menu agent | haiku | web search, fetch page | Same shape as a scout: extract menu items and prices into fixed fields. | proposed. Share of extracted prices whose quote is found on the page; owner spot check. | 2026-12-17 |
-| Analyst | sonnet | MCP: similar_past_events, sales_for_event | Reasoning over private data to rank leads; reads structured findings only, never raw web pages. | proposed. `docs/EVALS.md` analyst row (ranking against past event days; baseline: rank by attendance). | 2026-12-17 |
+| Analyst | haiku (`claude-haiku-5-5`), text only; the score is plain code | Model: none (no tools at all). Code, not the model, calls MCP: similar_past_events, calendar (sales_for_event later, when the forecaster needs it) | Step 5 decision (below): the score, band and similar-event ids are computed in Python, so the model only writes a short plain-language reason from fixed fields. That is narrow writing, so haiku, not sonnet. No tools means lead text (web, untrusted) cannot make it call anything. | proposed. Cost per lead and per mission from `events.cost_usd` (target under $0.01 per mission). `docs/EVALS.md` analyst row measures the code score (baseline: rank by attendance). Reason text: spot check 2 to 3 missions against the same inputs on sonnet; switch only if haiku's reasons are wrong or misleading. | 2026-12-17 |
 | Pricer | sonnet | MCP: price_history, drink_costs | Combines analyst and menu output into prices with cited evidence. A price is a business decision; it only proposes, never changes a price. | proposed. `docs/EVALS.md` pricer row (share of prices with evidence; owner agreement). | 2026-12-17 |
 | Forecaster | haiku | MCP: sales_for_event, calendar; arithmetic in Python tools | The numbers come from Python tools, not the model; the model fills the `Forecast` object. The drafter uses the `Forecast` numbers as given. | proposed. `docs/EVALS.md` forecaster row (error in cups per drink; baseline: same event last time). If it loses to the baseline, try sonnet. | 2026-12-17 |
 | Drafter | sonnet | none (reads findings) | Writing task with fixed inputs; tone and accuracy matter because Kai sends the result. | proposed. Whole-mission row: share of drafts approved with no human edits. | 2026-12-17 |
 | Checker | opus | read findings; arithmetic in code | Independent check of the drafter. Independence comes mainly from seeing only outputs and recomputing every number in code; a stronger model than the drafter adds a second, different view. Inputs are small, so the higher price per token costs little. | proposed. `docs/EVALS.md` checker row (30 drafts, half with a seeded error; caught versus false alarms). If sonnet catches as many, switch down. | 2026-12-17 |
+
+### Analyst (build step 5)
+
+Decided 2026-12-17 by `agent-director`. Changes option B's analyst from sonnet to haiku, because the job changed:
+the ranking moves into code. Lower cost and fewer powers, so no new approval is needed, but "the score is plain
+code" is a design choice: run `design-critic` on the step 5 plan as usual.
+
+- **Numbers in code, not the model.** For each lead, Python calls `similar_past_events` (type, city, month,
+  attendance from the lead) and `calendar` (lead dates), then computes `score`, `predicted_profit_band` and
+  `similar_past_events` (ids) with a fixed formula from the past events' profit bands and similarity scores. Fixed
+  risks also come from code (attendance unknown, fee unknown, deadline passed or missing, day already booked).
+  Same inputs give the same rank every time, the eval can test it without model calls, and lead text cannot move it.
+- **The model writes words only.** One call per lead, no tools, no web search, no extended thinking, low effort if
+  the API offers it, `max_tokens` about 400. Input: the lead's fields as a JSON data block (marked as untrusted web
+  text, never instructions), the similar events (id, name, type, city, date, band, similarity reasons) and the code's
+  score. Output: at most 2 short reasons and 2 risks, appended to the code's lists. Code overwrites any score, band or
+  id the model returns, caps each string's length, and drops lines with links or with numbers not in the input.
+- **Fallback.** If the call fails, is refused by the spend guard, or fails validation, the `EventScore` is still
+  written with the code's reasons only. The analyst is useful with the model switched off.
+- **What it never sees.** The tools return past events, cups and bookings only: no customer emails, no card data,
+  no dollar figures in demo mode. Raw web pages never reach it, only the scout's validated `EventLead` fields.
+  It has no web search, no fetch and no send tool. This keeps it to two of the three risks (private data, untrusted
+  text) and never the third (a way to send).
+- **Prompt caching: not needed.** The fixed prompt is about 1K tokens, likely under the minimum cacheable length,
+  so a cache marker would do nothing. Turn it on only if the system prompt grows past that minimum.
+- **Expected cost (estimate, not measured).** About 1.5K input and 300 output tokens per lead on haiku is about
+  $0.0003 per lead, $0.0015 per 5-lead mission; worst case per call (3K input written to cache, 400 output) about
+  $0.0006, far under the $0.50 task cap. For comparison, sonnet would be about $0.006 per lead, $0.03 per mission.
+  Measured 2026-12-17 on the first real step 5 mission (7 leads): $0.0008 for all 7 write-ups, about $0.0001 per
+  lead, below the estimate. The model's lines passed the filter on every lead; no fallback was needed.
 
 ### Guardrails in code (part of option B)
 
@@ -160,3 +190,8 @@ for every agent that searches. Search caps per task, not the model price, decide
   the first crew member allowed to commit, so tool finding 3 was rewritten with proposed git permission rules (ask on
   push, deny on force-push and history rewrites). Recorded Kai's $100 monthly budget and the hosted database; "Waiting
   on Kai" now asks for the Console cap and the permission rules.
+- 2026-12-17: Analyst (step 5) set to haiku `claude-haiku-5-5` for written reasons only, with no model tools; score,
+  band and ids computed in code from `similar_past_events` and `calendar`. Down from sonnet in option B: lower cost,
+  fewer powers. Main assistant reports Kai accepted option B; to confirm in "Waiting on Kai" item 1.
+  Found: `llm._prices` prices an unknown model at the dearest known price, which today is haiku, so a sonnet or opus
+  call would be under-counted 20x to 40x. Add every model used to `llm.PRICES` before calling it.

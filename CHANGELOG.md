@@ -2,6 +2,15 @@
 
 Newest first.
 
+## 2026-12-17 (night): step 5, the analyst
+
+- Step 5 is done: an analyst agent scores each lead the scout saves, and a LangGraph graph runs scout then analyst in one mission.
+- The ops page shows each lead's score and reason, and ranks leads by score.
+- Fixes from review: city matching is safer, and a model reply that is not a JSON object no longer breaks the run.
+- Added tests (60 Python, 43 web unit, 42 end-to-end).
+- Recorded as D-034, with the analyst model and measured cost in the models doc.
+- Updated the plan, build steps, decisions, architecture, models and web docs.
+
 ## 2026-12-17 (night): step 4, the ops page
 
 - Step 4 is done: a dev-only ops page at /ops lists missions, starts a new one and shows a live event feed and findings table.

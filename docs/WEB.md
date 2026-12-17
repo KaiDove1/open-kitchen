@@ -80,7 +80,9 @@ Skip a crew member when the step does not touch its area.
   The ops view shows real (`is_demo = false`) missions, so it is never public.
 - Every page shown publicly uses demo data. Never the business's real name or real numbers.
 - Contracts today: `web/lib/contracts/crew.ts` (build-crew map), `web/lib/contracts/ops.ts` (missions, events,
-  findings, spend budget, the ops API bodies, `OPS_LIMITS`). Shared colours and spacing: `web/lib/theme.ts`
+  findings, spend budget, the ops API bodies, `OPS_LIMITS`; from step 5 the analyst's scores, `EventScoreView`,
+  in `MissionDetailResponse.scores`, while `findings` carries `event_lead` rows only). Two score scales: a lead's
+  `Finding.score` is the scout's 0..1 confidence, `EventScoreView.score` is the analyst's 0..100. Shared colours and spacing: `web/lib/theme.ts`
   (`missionStatusColor` for mission states).
 - Database: `pg` 8.23.1 (`@types/pg` 8.23.1), used only in `web/lib/server/ops/`, behind `import "server-only"`
   (`server-only` 0.0.1). Connection string: `DATABASE_URL` in `web/.env.local` (git-ignored by `web/.gitignore`'s
