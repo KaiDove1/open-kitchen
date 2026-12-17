@@ -149,6 +149,7 @@ class Scout:
         self.seen_urls: set[str] = set()          # every url this task's searches and fetches returned
         self.page_text: dict[str, str] = {}       # fetched page text by url, for checking quotes
         self.saved: list[EventLead] = []
+        self.saved_ids: list[str] = []            # finding id of each saved lead, same order (the analyst needs it)
 
     # ---- tools: the SAME list on every call of a task ----------------------------------------------
     # The model's thinking is tied to the exact tool list, so it must not change mid-task. Per-task caps on
@@ -315,7 +316,7 @@ class Scout:
             note = " (application_url dropped: it was not in your results)"
         # Leads saved from search results alone could carry an invented quote: mark them so the checker knows.
         verified = all(_norm_url(s.url) in self.page_text for s in lead.sources)
-        self.rec.save_lead(lead, verified)
+        self.saved_ids.append(self.rec.save_lead(lead, verified))
         self.saved.append(lead)
         self.rec.log("finding", f"Found: {lead.name} ({lead.city}, {lead.start_date or 'date unknown'}).",
                      payload={"lead": json.loads(lead.model_dump_json()), "quotes_checked_on_page": verified})

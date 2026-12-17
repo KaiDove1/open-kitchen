@@ -1,5 +1,6 @@
 """Worker and fake-model tests: no API calls, no money, no database (db calls are replaced)."""
 from datetime import date
+from types import SimpleNamespace
 
 from cafe_agents import fake_model, llm, worker
 from cafe_agents.scout import Scout
@@ -45,7 +46,7 @@ def patch(monkeypatch, fake_db):
     ran = []
     monkeypatch.setattr(worker, "run_mission",
                         lambda conn, mid, prompt, client: ran.append((mid, type(client).__name__))
-                        or ([], llm.Budget(0.5, 10, 0)))
+                        or SimpleNamespace(leads=[], scores=[], spent_usd=0.0))
     monkeypatch.setattr(worker, "real_client", lambda: object())
     return ran
 

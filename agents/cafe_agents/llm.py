@@ -13,7 +13,10 @@ import os
 from dataclasses import dataclass
 
 # Dollars per million tokens (input, output). Haiku 5.5 costs 5x for prompts above 100K input tokens.
-PRICES = {"claude-haiku-5-5": (0.10, 0.50)}
+# Every model an agent may use must be listed here, or its spend would be counted at the wrong price.
+PRICES = {"claude-haiku-5-5": (0.10, 0.50),
+          "claude-sonnet-5-5": (2.00, 10.00),
+          "claude-opus-5-5": (4.00, 20.00)}
 LONG_PROMPT = 100_000
 CACHE_WRITE_X, CACHE_READ_X = 1.25, 0.10   # cache write / read, as a multiple of the input price
 SEARCH_USD = 0.01                           # $10 per 1,000 web searches; page fetches cost only tokens

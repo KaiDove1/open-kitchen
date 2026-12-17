@@ -54,8 +54,12 @@ class FakeClient:
         self.responses, self.delay_s = scripted_responses(today), delay_s
         self.messages = SimpleNamespace(create=self._create)
 
-    def _create(self, **_kwargs):
+    def _create(self, **kwargs):
         time.sleep(self.delay_s)   # slow enough to watch the live feed fill in
+        if "tools" not in kwargs:   # the analyst's write-up call (it has no tools)
+            text = '{"reasons": ["Demo: a made-up reason from the fake model."], "risks": []}'
+            return SimpleNamespace(stop_reason="end_turn", usage=_usage(),
+                                   content=[SimpleNamespace(type="text", text=text)])
         if self.responses:
             return self.responses.pop(0)
         # the scout may send it back for more: the demo has nothing more to find

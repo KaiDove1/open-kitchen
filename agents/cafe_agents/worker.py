@@ -43,8 +43,8 @@ def run_once(conn, fake: bool) -> bool:
     print(f"Running mission {mission['id']}{' (demo, $0)' if use_fake else ''}: {mission['prompt']}")
     try:
         client = FakeClient() if use_fake else real_client()
-        leads, budget = run_mission(conn, mission["id"], mission["prompt"], client)
-        print(f"  done: {len(leads)} leads, ${budget.spent_in_task:.4f}")
+        result = run_mission(conn, mission["id"], mission["prompt"], client)
+        print(f"  done: {len(result.leads)} leads, {len(result.scores)} scored, ${result.spent_usd:.4f}")
     except BaseException as exc:   # anything, Ctrl+C included: never leave the mission "running"
         _mark_failed(conn, mission["id"], exc)
         print(f"  failed: {type(exc).__name__}")
