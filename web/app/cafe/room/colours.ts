@@ -1,0 +1,20 @@
+// The colours of the rooms. The shared pixel palette has only 13 names (no sage, brick, leather or grey floor),
+// so the room keeps its own list. Same flat, chunky look; one place to change a colour.
+export const COLOURS = {
+  floor: "#bcc1c6", floorAlt: "#b6bbc1", rim: "#5a4034", street: "#9aa0a6", kerb: "#b7bcc0",
+  white: "#f1ede6", chair: "#d8d1cf", cream: "#f2e3c6",
+  sage: "#96b38c", sageDark: "#7a9671",
+  brick: "#98513f", mortar: "#82443a",
+  wood: "#c48a58", woodDark: "#7a4a30",
+  leather: "#b88b62", leatherDark: "#9d7350",
+  seatGreen: "#4f6e48", leaf: "#3e8948", leaf2: "#58a35c", pot: "#ece7de", potGrey: "#8a8f94",
+  steel: "#8d949b", steelLight: "#c3c8cd", dark: "#2d2a30", cap: "#2d1e2f",
+  glass: "#b9dbe6", sky: "#cfe3ea", glow: "#ffe066", screen: "#6fcf8f",
+  board: "#2a3330", chalk: "#e8e4d8", mat: "#4f6f55",
+  red: "#c8393b", orange: "#e9a24a", pastry: "#d9a066", choc: "#6a3b2a", paper: "#efe6d3",
+  // kitchen and lab
+  tileWhite: "#e9e6df", tileRed: "#b5483c", copper: "#b87333", teal: "#2fa7a0", amber: "#e8a23a", green: "#58b368", navy: "#35506b",
+  labWhite: "#f6f8f9", labGrey: "#dfe5e8", labLine: "#b6e3e0",
+} as const;
+
+export type ColourName = keyof typeof COLOURS;

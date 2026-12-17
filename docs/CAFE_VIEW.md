@@ -1,0 +1,469 @@
+# Cafe view: research and setup plan (step 12)
+
+Single source of truth for the 3D cafe view. Researched 2026-12-16. Versions are from `npm view` on that date.
+Status: baseline agreed 2026-12-16 (section 9). `web/` is scaffolded (Next.js 16.5.2, three 0.187.0, R3F 9.8.2,
+drei 10.7.9, pinned exactly) and `/cafe` shows the pixel-retro coffee shop with all 10 staff (section 9.6). Blender is not installed yet.
+Style chosen 2026-12-17: **Pixel retro** (Kai picked it out of 10 styles; the `/styles` picker has since been removed), with a **blueprint look on busy agents** (section 9.5). Only the agent turns blueprint, never the room.
+The effect is a **prototype** at `/cafe/prototype`, driven by buttons, not by events yet.
+Where section 9 disagrees with an earlier section, section 9 wins.
+
+## 0. Words used here
+- **Mesh**: a 3D shape made of triangles. **Material**: how a mesh looks (colour, roughness).
+- **Rig / skeleton**: invisible bones inside a character. Moving the bones bends the mesh.
+- **Animation clip**: a recorded movement of the bones, such as "Walk" or "Sit_Idle".
+- **glTF / .glb**: the standard file format for 3D on the web. `.glb` is the single-file binary version.
+- **Draw call**: one request from the browser to the graphics card to draw one mesh with one material.
+  Fewer draw calls means a smoother scene.
+- **Low-poly**: models with few triangles and flat colours. Small files, calm look.
+- **CC0**: a "public domain" licence. Use for anything, including a public portfolio, with no credit required.
+- **Pixel ratio (dpr)**: how many screen pixels the 3D picture uses per CSS pixel. Pixel retro sets it to 0.3: the
+  scene is drawn small and stretched up with sharp edges, so you see chunky pixels.
+- **Edge lines**: thin lines drawn along the sharp edges of a mesh. Blueprint uses white ones.
+- **Frame loop**: the 3D picture is redrawn every frame (about 60 times a second) while it animates.
+
+## 1. Pipeline end to end
+```
+Asset packs (.glb/.fbx, CC0) --> Blender: place, recolour, join --> export room.glb + characters.glb
+   --> gltf-transform / gltfjsx --transform: compress (about 70-90% smaller)
+   --> web/public/cafe/*.glb --> React Three Fiber scene in Next.js, driven by `events` rows
+```
+- Blender exports glTF with its built-in exporter (File > Export > glTF 2.0). No add-on needed.
+- React Three Fiber (R3F) lets you write a three.js scene as React components. drei is its helper library.
+- The cafe view is a client-only component, loaded with `next/dynamic` and `ssr: false`, so the ops view never downloads three.js.
+
+npm packages (install in `web/` at step 12, pin exact versions):
+
+| Package | Latest (2026-12-16) | Why | Compatibility |
+| --- | --- | --- | --- |
+| `three` | 0.187.0 | the 3D engine | R3F needs >=0.156, drei >=0.159 |
+| `@react-three/fiber` | 9.8.2 | React renderer for three.js | peer `react >=19 <19.4`; v9 pairs with React 19 |
+| `@react-three/drei` | 10.7.9 | `useGLTF`, `useAnimations`, `Text`, `Html`, `ContactShadows` | peer fiber ^9, react ^19 |
+| `@types/three` (dev) | 0.187.0 | TypeScript types | match `three` |
+| `gltfjsx` (npx only) | 6.5.3 | turns a .glb into a typed R3F component and compresses it | CLI, not a runtime dependency |
+| `@gltf-transform/cli` (npx or global) | 4.5.1 | inspect and compress .glb files | CLI |
+
+- Next.js latest is 16.5.2 and React latest is 19.3.1. Next accepts React ^19, so all three fit together today.
+- If React 19.4 ships before step 12, check that R3F has widened its `<19.4` range before upgrading React.
+- R3F v10 is in alpha/beta (`10.0.0-beta.1`). Stay on v9 stable.
+- R3F docs say to add `three` to `transpilePackages` in `next.config` if an add-on fails to compile.
+- Not needed: physics, post-processing, a state library. A small React context, or the store the ops view already uses, holds the state.
+
+## 2. What Kai installs, in order
+Checked on this PC: Node 24.19.0 and npm 11.6.2 are installed. Blender is **not** installed (`where blender` and the usual folders found nothing).
+
+1. **Blender 5.2 LTS** (released July 2026, supported to July 2028) from https://www.blender.org/download/lts/
+   (Windows installer). LTS means long-term support: bug fixes, no surprise changes. No add-ons needed.
+2. **glTF Transform CLI**: `npm install --global @gltf-transform/cli`, or run with `npx`. https://gltf-transform.dev/cli
+   Useful commands: `gltf-transform inspect in.glb` (sizes, draw calls) and
+   `gltf-transform optimize in.glb out.glb --compress meshopt --texture-compress webp`.
+3. **A browser viewer** to check exports, no install: https://gltf.report (built on glTF Transform).
+4. **At step 12 only**, in `web/`: `npm install three @react-three/fiber @react-three/drei` and `npm install -D @types/three`.
+   Then `npx gltfjsx public/cafe/room.glb --transform --types` for each model.
+
+## 3. Room and characters with the least hand modelling
+| Option | Hours | Looks | Risk |
+| --- | --- | --- | --- |
+| (a) CC0 asset packs, assembled in Blender | 6-8 | good if recoloured to one palette | styles from different packs can clash |
+| (b) Model everything in Blender | 30+ | as good as Kai's Blender skill | blows the 15-20 hour budget; rigging people is hard |
+| (c) Room from boxes in code | 3-4 for the room | clean but bare | still needs characters from (a) |
+
+**Recommendation: (a) for furniture and characters, with the room shell (floor, walls, window, door frame) as plain boxes.**
+Kai's Blender work is only: import, place, recolour, export. That is learnable in an evening.
+Fallback if Blender is a struggle: place the same pack models from a `layout.ts` file in code (option c).
+
+One trick keeps mixed packs looking like one room: replace every material with a small flat palette
+(light wood, warm white, two muted greens, charcoal, one accent). The packs share no textures after that, files shrink,
+and the Japandi style is enforced in one place.
+
+Packs checked (all CC0, so safe for a public portfolio; still keep this table as the record):
+
+| Pack | Author and link | Has | Formats | Notes |
+| --- | --- | --- | --- | --- |
+| Furniture Bits | Kay Lousberg, https://kaylousberg.itch.io/furniture-bits | 50+ free: tables, chairs, sofas, lamps, office desks, office chairs, monitors | glTF, FBX, OBJ | paid tiers add more; free tier is enough |
+| Restaurant Bits | Kay Lousberg, https://kaylousberg.itch.io/restaurant-bits | 140+ free: tables, kitchen equipment, utensils, food | glTF, FBX, OBJ | counter and coffee machine not named on the page; check after download |
+| Furniture Kit | Kenney, https://kenney.nl/assets/furniture-kit | 140 interior pieces, tables, chairs | check after download | 2018; backup for door, shelves, counter |
+| Universal Base Characters | Quaternius, https://quaternius.com/packs/universalbasecharacters.html | 6 plain human bodies (regular, teen, superhero; male and female), 20 hairstyles, humanoid rig | glTF, FBX | "a portion" is free; check which bodies after download |
+| Universal Animation Library | Quaternius, https://quaternius.itch.io/universal-animation-library | 45 free clips (locomotion, sitting, emotes); 120+ in Pro ($9.99) | glTF, FBX | same rig as the base characters |
+| Ultimate Modular Men / Women | Quaternius, https://quaternius.com/packs/ultimatemodularwomen.html | 10 + 10 dressed characters, 24 clips each | glTF, FBX, Blend | backup if base bodies look too bare |
+
+Rejected: Kenney Mini Characters (CC0, animated, updated Nov 2026) and KayKit Adventurers (CC0, rigged) are
+chunky and cute, and the Adventurers are fantasy heroes. Both fight the "not a toy" rule.
+Poly Pizza (https://poly.pizza) mixes CC0 and CC-BY per model; a secondary source says most are CC-BY.
+Use it only for a single missing prop, and record the author for credit.
+Mixamo (Adobe) is not CC0; avoid it, because a public repo would ship its files.
+
+Asset list:
+
+| Item | Source | Licence |
+| --- | --- | --- |
+| Room shell: floor, 3 walls, window, door frame | boxes in Blender (or code) | own work |
+| Door | Kenney Furniture Kit, else a box with a handle | CC0 |
+| Manager's counter (approvals) | Restaurant Bits counter, else Kenney kitchen counter | CC0 |
+| 10 desks + 10 chairs + monitors | Furniture Bits office desk, chair, monitor | CC0 |
+| Coffee machine, cups, plants, shelf | Restaurant Bits, Kenney Furniture Kit | CC0 |
+| Wall map | a plane with a region outline drawn from Natural Earth (https://www.naturalearthdata.com, public domain) | public domain |
+| Scoreboard | a plane plus drei `Text`, live numbers | own work |
+| 10 characters: manager, 3 scouts, menu agent, analyst, pricer, forecaster, drafter, checker | Universal Base Characters with different hair and shirt colour per role | CC0 |
+| Animations | Universal Animation Library (one shared file, retargeted to all characters) | CC0 |
+
+## 4. Character animation for the four states
+Clips needed: `Idle` (standing), `Sit_Idle`, a seated "working" clip (typing or talking), `Walk`, and one short
+gesture (wave or nod) for "back with results". The free library lists sitting, locomotion and emotes. A typing clip is not
+confirmed; if missing, "working" is `Sit_Idle` plus a speech bubble and a glowing monitor, which reads fine.
+
+| State | Clip | Where |
+| --- | --- | --- |
+| idle | `Sit_Idle` | at its desk |
+| working | seated working clip | at its desk, speech bubble with the current step |
+| away | `Walk` to the door, then hidden | outside; a ticker line shows what it is doing |
+| back with results | `Walk` in, gesture at the wall map, then `Sit_Idle` | pins settle on the map |
+
+How it works in R3F:
+- `useGLTF(url)` loads a model (supports Draco and Meshopt compression). `useAnimations(clips, ref)` returns `actions` by name.
+- Each character is a copy made with three.js `SkeletonUtils.clone`. A plain `.clone()` breaks skinned meshes.
+- Blend between clips with `actions.Walk.reset().fadeIn(0.3).play()` and `actions.Sit_Idle.fadeOut(0.3)`
+  (three.js `AnimationAction`). 0.3 seconds is enough to hide the switch.
+- Walking out and back is a fixed path, not physics: each desk has 3-4 waypoints (desk, aisle, door). In `useFrame`
+  move along the line at a set speed, turn to face the next point, play `Walk`. At the door, fade out; reverse to return.
+- Animation speed follows replay speed (`mixer.timeScale`), capped so a 60x walk does not look silly (see section 5).
+
+## 5. Events to states
+One small, pure TypeScript module: `cafeState = reduce(events)`. It takes `events` rows in `id` order and returns each
+character's state, bubble text, ticker lines, pins, lines and counter status. It has unit tests. The 3D only draws the result.
+
+| `events.type` | Character state | On-screen effect |
+| --- | --- | --- |
+| `mission_started` | manager: working | mission title banner; manager stands at the counter |
+| `task_started` | working; **away** if the task goes outside (scout, menu agent) | bubble with `summary`; away agents walk out |
+| `thought` | unchanged | bubble shows `summary` (short) |
+| `tool_call` | unchanged | bubble "Searching ...", or a ticker line if away |
+| `tool_result` | unchanged | ticker or bubble updates |
+| `finding` | unchanged | pin drops on the wall map at once (outlined if the agent is still away) |
+| `handoff` | sender: idle; receiver: working | a curved line from sender to receiver desk for ~2 s |
+| `approval_requested` | manager: working at the counter | counter lights up; badge with the approval summary |
+| `approval_decided` | manager: idle | counter turns green (approved) or red (rejected) |
+| `task_finished` | away: walk back, then **back with results**, then idle; others: idle | outlined pins turn solid; scoreboard ticks |
+| `mission_finished` | everyone idle | banner shows done; scoreboard updates |
+| `error` | idle | red bubble, for example "I found nothing I trust" |
+
+Data the view needs (agree before step 6, run `design-critic` first):
+- Three scouts share `agent = 'scout'`. The view needs one character per scout: key by `task_id`, or log
+  `agent` as `scout_1`, `scout_2`, `scout_3`.
+- `handoff` payload needs `to_agent`. A pin-worthy `finding` needs a place (lat and lng, or city).
+- "Goes outside" should be a fixed list of task kinds in the module, not guessed from text.
+
+Replay at 1x to 60x (uses the step 11 replay clock):
+- The clock says "show every event up to time T". The view runs `reduce` on those events. Seeking backwards is the same call.
+- Walks have a real-time cap: at most 2.5 seconds, and shorter if the next state change is sooner. At 60x a fast scout
+  may skip the walk and fade out at its desk.
+- Bubbles change at most every 0.3 seconds of real time, so text stays readable.
+- No model calls: the view reads stored rows only, as `docs/DEMO.md` requires.
+
+## 6. Performance, size and not looking like a toy
+Budget (check with `gltf-transform inspect` and `renderer.info.render.calls` in the browser):
+
+| Item | Target |
+| --- | --- |
+| room.glb after compression | under 1.5 MB |
+| characters plus shared animations | under 2 MB |
+| whole cafe view download (models + code) | under 5 MB |
+| triangles on screen | under 150k |
+| draw calls | under 150 (repeated desks use instancing: one draw call for many copies) |
+| frame rate | 60 fps on a normal laptop with built-in graphics at 1080p |
+
+How: flat palette materials and no textures; `gltfjsx --instance` for repeated desks and chairs; one directional light
+with a 1024 or 2048 shadow map plus drei `ContactShadows`; pixel ratio capped at 1.5; cafe view lazy-loaded.
+
+Not a toy:
+- Fixed three-quarter camera, like an architect's model. Small zoom only, no free spinning.
+- Calm palette, soft light, slow fades. No bouncing or squash-and-stretch.
+- Real text everywhere: bubbles, ticker and scoreboard show the actual `summary` and real counts from the log.
+- The "Ops view" toggle is always on screen, and clicking a character opens the same detail panel as the ops view.
+- Characters are plain adults in regular proportions, told apart by shirt colour and a desk name plate.
+
+## 7. Build plan for step 12 (about 18-20 hours)
+| Piece | Hours | Done when |
+| --- | --- | --- |
+| 12.1 Assets: download packs, pick models, record licences, recolour, export `room.glb` | 3-4 | room opens in gltf.report under 1.5 MB |
+| 12.2 Scene: `/cafe` route, client-only canvas, camera, light, room, view toggle | 2 | room renders at 60 fps beside the ops view |
+| 12.3 One character: clone, clips, idle / working / walk with fades | 3 | buttons switch the 3 clips smoothly |
+| 12.4 `reduce(events)` module and unit tests | 2-3 | tests cover every row in the section 5 table |
+| 12.5 Away and back: waypoint paths, door fade, ticker | 3 | a scout walks out and back on a fake event list |
+| 12.6 Overlays: bubbles, wall map pins, handoff lines, counter light, scoreboard | 3-4 | all effects show on a recorded mission |
+| 12.7 Wire to replay: speed 1x-60x, seek, click to open detail panel; perf pass | 2-3 | step 12 "done when" passes; budget table met |
+
+Can be done before step 4 without breaking "agents first" (about 3-4 hours, no `web/` needed):
+install Blender, download the packs, pick the items in the asset list, and build the static room (12.1).
+Check it in gltf.report. This also answers open question 1 cheaply. Keep `.blend` files out of git, or in a separate
+folder, because they are large. Only the exported `.glb` goes into `web/public/cafe/` at step 12.
+
+## 8. Open questions for Kai
+1. Blender: none, some, or comfortable? (OPEN_QUESTIONS 12.) This decides Blender layout versus `layout.ts`.
+2. Characters: are plain adult figures with role colours right? Should the manager character look like Kai?
+3. Camera: fixed three-quarter view (recommended), or free orbit?
+4. Scouts: key characters by `task_id`, or log `scout_1..3` in `events.agent`?
+5. Wall map: which region, and is a simple outline map fine (versus a real street-map image)?
+6. Spend: $0 only, or OK with about $10 for the paid animation library if typing clips are missing?
+7. Is the cafe view meant to work on phones too, or laptop only?
+8. Before every agent exists: show empty desks for future agents, or only desks for agents that work?
+
+## 9. Baseline (agreed 2026-12-16)
+From three reviews run together: layout and look, Blender workflow, and a design critique.
+
+### 9.1 Who does what
+- **Blender makes parts, code places them.** Blender exports the room shell (floor, back wall, left wall, door frame,
+  window) and single recoloured props: one desk set (desk, chair, laptop), counter, coffee machine, shelf, plants.
+  Positions live in `web/app/cafe/layout.ts`, built from the list of agents that exist. Adding an agent adds a desk
+  without opening Blender, and a reviewer can read every position in a diff.
+- **No empty desks.** Only agents that are built get a station (proposed answer to open question 8; Kai to confirm).
+  Today: none.
+- **No bpy build script for now.** Blender work is small once positions are in code, so Kai works by hand and learns
+  the tool. Revisit a script (`blender/build_room.py`, `blender --background --python`) if the same export is repeated
+  by hand more than a few times.
+- **Never join meshes across objects.** Joining deletes the names the code looks up and breaks instancing. Join only
+  inside one prop (a plant and its pot).
+- **Lights and camera live in code**, never exported from Blender (their brightness does not match three.js).
+
+### 9.2 Room, camera, palette
+- Units: metres. Blender Z-up; glTF export turns Blender (x, y, z) into three.js (x, z, -y).
+- Floor 11 x 7 m, 0.15 m slab, top at height 0, origin at floor centre. Walls 2.8 m high, 0.15 m thick. Only the back
+  wall and the left wall stand (dollhouse cut-away). Door in the left wall, so agents going "away" vanish behind it.
+- Work flows left to right: door, scouts and menu agent (front row), analysis team (back row, offset 0.9 m sideways),
+  checker set apart at the back right, manager standing behind the counter front right. All seated agents face the camera.
+- Desks carry **laptops, not monitors**, so screens do not hide faces. There are 9 desks; the manager stands at the counter.
+- Camera (three.js): position [9, 9, 11], target [-0.5, 0.8, -0.3], about 26-30 degrees vertical field of view.
+  Small zoom (13-20 m) and about 10 degrees of turn only.
+- Palette: **Pixel retro** (chosen 2026-12-17; replaces the Japandi table). Flat materials named `pal_*` so code can
+  find them. The source of truth in code is the `pixel` entry in `web/app/styles/artStyles.ts`; keep the two in step.
+
+| Name | Hex | Used for |
+| --- | --- | --- |
+| `pal_floor` | #c27c4e | floor tiles (light squares) |
+| `pal_floor_alt` | #a8653f | floor tiles (dark squares, checked pattern) |
+| `pal_wall` | #f2e3c6 | walls, desk tops, map paper, scoreboard face, name plates |
+| `pal_dark` | #2d1e2f | wall caps, picture frames, door frame, laptops, coffee machine, metal legs, hair, trousers; also the page background |
+| `pal_wood` | #8f4e2f | table tops, desk legs, chair legs, counter body, shelf, door |
+| `pal_seat` | #d1495b | chair seats and backs, picture on the wall |
+| `pal_plant` | #3e8948 | plant leaves, land on the map |
+| `pal_pot` | #edd4b2 | plant pots |
+| `pal_skin` | #f2b28c | faces and hands |
+| `pal_shirt` | #00798c | shirts (one colour today; team colours below are a proposal) |
+| `pal_glow` | #ffe066 | lamp bulbs, door handle; proposed accent for map pins, approval badge and "pending" glow |
+| `pal_cup` | #ffffff | cups |
+
+  In `artStyles.ts` the keys are `cap` and `metal` (both #2d1e2f, so one `pal_dark` in Blender) and `floorAlt`.
+- Blueprint palette (the "loading" look, section 9.5; source: the `blueprint` entry in `artStyles.ts`):
+  faces #3d6fb6 at 45% opacity, edge lines #e8f1ff, blue "paper" under the floor #1d3f73.
+- Shirts are coloured **by team**, not per role. Proposal, not yet agreed with Kai: field team (scouts, menu agent)
+  `pal_shirt` teal, analysis team `pal_wood`, manager `pal_plant`, checker `pal_dark`. People are told apart by name
+  plate and hair.
+- Light (in code): one directional "window" light from front-left above, three.js [-6, 9, 5], 2048 shadow map; a
+  hemisphere light (sky `pal_wall`, ground `pal_floor`). The prototype uses R3F's default tone mapping; check that the
+  pixel hex colours still read true on screen before the full room. `ContactShadows` (soft blurred shadows) fight the
+  pixel look; leave them out unless a test shows they help.
+- Names: lowercase snake_case, no dots (Blender's `desk.001` breaks three.js and gltfjsx). Props: `desk`, `chair`,
+  `laptop`, `counter_manager`, `counter_light`, `coffee_machine`, `map_wall`, `scoreboard_face`. Shell: `floor`,
+  `wall_back`, `wall_left`, `door_frame`, `door_leaf`, `window_left`.
+- Full coordinates for every station and the walking waypoints (`wp_door`, `wp_outside`, `wp_gap`, `wp_map`) go into
+  `layout.ts` when the first station is placed. Manager idle is standing `Idle`, not `Sit_Idle`.
+
+### 9.3 Fixes to earlier sections
+- Section 1 "place, recolour, join": do not join (see 9.1).
+- Section 3 asset list: 9 desks with laptops, not 10 with monitors; shirts by team, not per role.
+- Section 3 hours: 3-4 hours (section 7) is right for the timeboxed first session below; 6-8 hours is the full room.
+- Section 7 "before step 4": the brief says "add 3D once two agents work". The first Blender session below is the
+  only 3D work allowed before step 5. Everything else in step 12 waits.
+- Character scale: Quaternius FBX often imports 100x too big. Use the glTF files, apply scale, and size chairs to the
+  sitting clip (seat about 0.45 m). Check in 12.3 before placing chairs.
+- Changes from the Pixel retro choice (2026-12-17):
+  - Section 3 "the Japandi style is enforced in one place" and section 9.4 "recoloured to the palette": the palette is
+    now Pixel retro (9.2). The trick is the same: replace every pack material with the `pal_*` set.
+  - Section 3 rejected Kenney Mini Characters and KayKit as "chunky and cute". Under a pixel look, chunky low-poly
+    characters may fit better than smooth ones. Revisit at 12.3 with one test character; plain adult proportions still preferred.
+  - Section 3 asset list, scoreboard "plane plus drei `Text`": text drawn inside the canvas would be pixelated. All text
+    (scoreboard numbers, bubbles, ticker, name plates, labels) is crisp HTML laid over the canvas (9.5).
+  - Section 6 performance: pixel ratio is a fixed 0.3, not "capped at 1.5". Drawing at 30% size makes each frame cheaper.
+  - Section 6 "Not a toy": Pixel retro is a game look, which Kai chose on purpose. The rule now means: the *data* is
+    serious even if the pixels are playful. Keep: fixed three-quarter camera, slow fades, no bouncing, real `summary`
+    text in crisp HTML, the "Ops view" toggle always on screen, the same detail panel as the ops view.
+    "Calm palette, soft light" no longer holds as written: the pixel palette is warmer and stronger. Kai accepted that by choosing it.
+  - Section 9.2 palette names: `pal_white`, `pal_oak`, `pal_sage`, `pal_moss`, `pal_charcoal`, `pal_clay` are gone.
+    Use the 9.2 names. `pal_clay` as the one accent becomes `pal_glow` (proposal).
+
+### 9.4 First Blender session (strict 4-hour timebox, after step 1 is finished)
+1. Finish step 1 (create the database, run the two scripts). Agents first.
+2. Install Blender 5.2 LTS (`winget install --id BlenderFoundation.Blender --version 5.2.3 -e`, then
+   `winget pin add --id BlenderFoundation.Blender --version 5.2.*`) and `npm install --global @gltf-transform/cli`.
+3. Download Furniture Bits only, into `blender/packs/` (gitignored). Keep its licence file.
+4. Build the room shell from boxes and one desk set recoloured to the palette. Export each as its own `.glb` to
+   `blender/out/` (gitignored): File > Export > glTF 2.0, format GLB, no cameras, no lights, no compression.
+5. Check: `gltf-transform inspect`, then open in https://gltf.report. Six or fewer materials, shell under 200 KB.
+6. Stop. Write down what was slow: that is the answer to open question 12.
+
+**Not yet:** characters, animation, the other packs, `layout.ts` stations, map, scoreboard, any money spent.
+
+### 9.5 Style: Pixel retro, busy agents turn blueprint (chosen 2026-12-17; changed same day; effect is a PROTOTYPE)
+Kai picked style 9 (Pixel retro) out of 10 on the `/styles` page (that picker has since been removed), plus one effect: a busy agent turns into style 10 (Blueprint: see-through
+blue shapes with white edge lines). **Only the agent changes.** The first version spread a blueprint circle over the
+floor and props around the agent; Kai dropped that on 2026-12-17. The desk, chairs and floor always stay pixel.
+
+**Prototype:** `/cafe/prototype` (files in `web/app/cafe/prototype/`). A small Pixel retro corner, one agent,
+a door in the left wall, and HTML buttons in place of events. `?state=working` (or `away`, `back_with_results`)
+opens it in that state, for tests and screenshots.
+
+How the pixel look works:
+- The canvas is drawn at pixel ratio 0.3 with antialiasing off, then stretched by the browser with CSS
+  `image-rendering: pixelated`. No shader, no post-processing.
+- Low-roundness shapes (8 segments) and flat shading keep the faces blocky.
+
+**Text is never pixelated.** Labels, buttons, speech bubbles, the ticker, the scoreboard and name plates are plain HTML
+laid over the canvas, at full screen resolution. A bubble follows a character by projecting its head position to the
+screen every frame (three.js `Vector3.project`) and moving the HTML element. No text is drawn inside the 3D canvas.
+
+Blueprint rule (the agent's own body, `isAgentBlueprint`):
+
+| Character state (section 4) | The agent's body |
+| --- | --- |
+| idle | pixel |
+| working | blueprint, with a soft hum on the edge lines |
+| away | blueprint while it walks to the door |
+| back with results | still blueprint while walking back; turns pixel when it sits down, then goes idle |
+
+Blueprint = busy, pixel = done or resting. The rule follows the state, not where the agent stands.
+
+**Inspired by the clean lab feel of Portal** (general ideas only, in our own pixel-retro palette). Explicitly NOT copied:
+no orange or blue oval portals, no Aperture logo or signage, no game characters, cubes, turrets, or exact effects or sounds.
+What we took, and how it looks:
+1. A clean "test lab" blueprint state: crisp 1-pixel edge lines on the figure, plus a soft hum (edge lines pulse slowly) while working.
+2. Materialize and dematerialize: when the figure switches between pixel and blueprint, a bright line crosses the body and
+   the body is split exactly along it. The line moves in 8 steps over 0.8 s, so it reads as pixel steps. Two variants:
+   `scan` (a horizontal line moving up) and `sweep` (a vertical line moving left to right on screen).
+3. A doorway: with the door light on, the agent walks right up to the door and steps into a rectangular light frame
+   (our own shape, in the pixel palette's yellow glow colour) with a soft glow panel inside, instead of fading out.
+   The light lights up as it nears, then fades out in steps once it has gone through. Coming back works the same way.
+   With the door light off, the old fade is used.
+
+**Choosing (prototype only):** buttons in the panel (Scan line, Side sweep, Instant, Door light on/off), or the URL:
+`/cafe/prototype?fx=scan|sweep|off&door=on|off`. Default is `fx=scan`, `door=on`. Only the character-only blueprint
+(not the choosable effects) was ported to `/cafe` (9.6).
+
+**Reduced motion** (`prefers-reduced-motion: reduce`): no moving line, no hum, no door glow, no fade. The agent
+switches look instantly and disappears at the door.
+
+How the split works: every part in the agent is drawn twice, once in its own pixel material and once with the shared
+see-through blue material and edge lines. Each copy is cut by a plane (three.js clipping planes; the renderer needs
+`localClippingEnabled`). Moving the plane up (or sideways) moves the pixel/blueprint border. When the change is over, one plane keeps
+everything and the other keeps nothing. Costs about 2 draw calls per part of the agent, only for agents (4 parts each).
+A state change halfway through a switch restarts the line the other way and the figure jumps once; accepted for now.
+
+Code:
+- `web/lib/cafe/characterState.ts`: the four state names (`idle`, `working`, `away`, `back_with_results`). The
+  events-to-state module (12.4) must return these.
+- `web/lib/cafe/blueprint.ts`: pure functions. `isAgentBlueprint(state, atDesk)`, `parseFx`, `quantizeFront`, `cutPlanes(mode, front, toBlueprint, feet)`
+  (the two cutting planes and the line position). No three.js, ready for unit tests.
+- `web/lib/cafe/walk.ts`: pure path helpers (`pathLength`, `pointAlongPath`, `moveTowards`) for walking out and back.
+- `web/app/styles/CornerScene.tsx`: the shared parts. Every mesh goes through one `Part`; inside a `BlueprintProvider`
+  it is drawn twice and cut by two planes (`makeArea`, `setCut`, `disposeArea`). Parts used outside a provider draw normally (the old `/styles` gallery did; it is gone).
+
+Findings from building it:
+- drei `Edges` (thick "fat" lines) did not show at pixel ratio 0.3. Plain three.js `LineSegments` from
+  `EdgesGeometry` (1 pixel wide) work and look right in the pixel grid. The edge lines are drawn after the see-through
+  faces, so the blue does not tint them.
+- drei `Html` logged "Attempted to synchronously unmount a root while React was already rendering" in this stack
+  (React 19.3, R3F 9.8, dev mode) and the bubble did not show. The projected HTML overlay above replaced it.
+- Blueprint opacity is 45%, not the 25% the old `/styles` card used: over cream walls 25% looked grey, not blue.
+
+Limits and next steps (not built):
+- The door effect only exists in the prototype. `/cafe` does not draw agents walking out yet.
+- Replay at 60x: states can change faster than the 0.8 s switch. Then the line restarts often; check it on a recorded mission at 12.7.
+- The sweep direction is fixed for the fixed three-quarter camera (screen left to right is (1, 0, -1) on the floor plan).
+- Assets: none downloaded. Everything in the prototype is boxes and cylinders in code (own work).
+
+**Two blueprint looks (2026-12-17, prototype only; Kai compares them, default realistic):** `?bp=real|pixel`, or the
+"Blueprint look" buttons. Kai said the blueprint must not look pixelated: it should read as a real technical drawing,
+and only turn back to pixel when the agent is done. The scan line and side sweep stay; the line is now the border
+between pixel and drawing.
+- `pixel` = the look above (blue shapes and white lines inside the 0.3-ratio canvas).
+- `real` = a crisp drawing at full screen resolution (device pixel ratio 1 to 2, antialiased). Lines are 1 device pixel
+  thin. The figure has: a deeper blueprint-blue see-through body with a fine 6 cm grid and a level line every 30 cm
+  (fixed to the figure, so it does not swim when it walks); a 1.5 px white ink outline (the "inverted hull" trick:
+  draw the back faces pushed outward along their normals, in screen space); solid white lines on sharp edges; dashed
+  pale lines for hidden edges; construction lines (a dashed centre line, a footprint circle with cross marks, a height
+  dimension line with slash ends, always on the screen-right side of the figure). Round shapes use 24 segments, so
+  curves are smooth. The moving line is drawn crisp too (thin outline plus a faint sheet). No dimension text.
+
+How `real` is built. Options weighed:
+- (a) second transparent full-res `<Canvas>` over the pixel one, camera synced: **chosen**. Smallest change. The pixel
+  canvas and its pixel pipeline are untouched; the overlay only adds things.
+- (b) one canvas rendered to a low-res target and composited: needs a post-processing pass and a depth-aware composite.
+  More code and risk, and it would change the room's pixel look. Not chosen.
+- (c) drei `<View>`/scissor/layers: they share one canvas size and one pixel ratio, so they cannot give the figure a
+  different resolution. Not suitable.
+
+Details:
+- Overlay canvas (`web/app/cafe/prototype/PrototypeCanvas.tsx`, `DraftAgent`, `DepthRoom`) is on top and owns the camera
+  and `OrbitControls` (damping off). The pixel canvas below copies its camera each frame.
+- Both canvases are `frameloop="never"` and one `requestAnimationFrame` loop draws them in order: overlay controls,
+  pixel canvas (works out the walk, fade and the line; writes them into a shared `Sim` object), overlay (reads `Sim`,
+  draws the figure). Same frame, no lag. Do not draw one canvas from inside the other's `useFrame`: react-three-fiber
+  keeps its frame list in module variables, so the outer canvas loses the rest of its frame callbacks (we hit this).
+- **Depth:** the overlay also draws the room (same shapes) with `colorWrite = false`: it writes depth, no colour. So desks,
+  chairs and walls hide the figure at full resolution. Limit: the room's pixel silhouette is coarser than its full-res
+  depth, so the hide edge can differ from the pixel edge by up to a few screen pixels.
+- Order per part (`renderOrder`): hidden dashes 0, own-depth prepass 1, blue faces 2, outline and edges 4. The prepass
+  makes only the nearest surface blue, so parts overlapping inside the figure do not stack into dark patches.
+- Pixel mode (`?bp=pixel`) is the old single canvas, unchanged. Changing the look remounts the canvases (the agent
+  restarts from its desk).
+- Code: `web/app/cafe/DraftBlueprint.tsx` (materials, shaders, construction lines); `CornerScene.tsx` got an optional
+  `layer` ("both" default, "pixel", "blueprint") and `decorate` on `BlueprintArea`; `blueprint.ts` got `parseBpLook`.
+- Cost (prototype): about 5 meshes per figure part in the overlay (faces, prepass, outline, edges, dashes) plus the room
+  as depth only (about 130 meshes, no shadows). Not ported to `/cafe`: the cost would be about 5 x 4 parts x 10 agents
+  plus a depth copy of the whole room on top of 510 calls. `/cafe?stats` is unchanged at 510 (before and after).
+  Port only when Kai picks `real`, and then only after the room is merged into fewer meshes (a depth-only room could
+  then be one merged mesh) and only for busy agents.
+- Honest verdict (screenshots `proto-realbp-*.png`): it reads as a blueprint-blue drawn figure with a crisp ink outline and
+  grid. It looks like a 3D technical model more than a flat paper plan, because the figure is a capsule doll and the
+  room behind it shows through the 74% blue. Hidden dashed lines are faint. Reduced motion: no line, no hum, steady.
+
+### 9.6 /cafe shows the full room (2026-12-17)
+
+`/cafe` now mounts the pixel-retro room from `cafe-builder` with all 10 agents. A busy agent has a blueprint body; the room stays pixel (no circle).
+- Camera: same fixed three-quarter view as before. Pixel ratio 0.3 (`dpr={0.3}`, `imageRendering: pixelated`). The speech bubble is plain HTML over the canvas, so text stays sharp.
+- Agents: `web/app/cafe/Staff.tsx` puts one `Figure` at each of the 9 `DESKS` seats and the manager at `MANAGER.stand`, all idle. Walking out ("away") is not drawn yet.
+- Demo state: `/cafe` opens with `scout_1` working (blueprint body, bubble). Query options: `?state=idle|working|away|back_with_results` (only idle and working are drawn), `?agent=<role>`, `?stats` (shows draw calls), `?floor=boxes` (the old one-mesh-per-tile floor).
+- Blueprint paper colour: `BLUEPRINT_PAPER` in `web/app/styles/artStyles.ts` (cafe-builder request 2, done). Needs `cafe-builder` to import it instead of calling `getArtStyle("blueprint").background`.
+- Floor batching (request 1): `web/app/cafe/InstancedFloor.tsx` draws the 216 floor tiles as one instanced mesh with per-tile colour. It used to also carry blueprint tiles and edge lines for the circle; that code was removed on 2026-12-17.
+- Measured with `renderer.info.render.calls` (headless Edge, software GL; this count includes the shadow pass, so it is about twice the visible meshes):
+
+| | draw calls | geometries |
+|---|---|---|
+| old floor (216 boxes) | 928 | 503 |
+| instanced floor | 506 | 281 |
+
+  Still over the 150 budget. The rest is about 250 other meshes (walls, desks, 10 figures, props), each drawn twice because of shadows. Next steps for the budget: merge each static group (walls, desk sets) into one mesh (agents stay separate); or drop shadow casting on small props.
+- Removed on 2026-12-17 (no more area circle): `BlueprintDriver`, `CircleDriver`, `nextBlueprintRadius`, `blueprintTarget`, `isInsideBlueprint`, `BLUEPRINT_MAX_RADIUS`, `BLUEPRINT_GROW_SECONDS`, the circle's `centre`/`radiusRef`, the blueprint tiles, edge lines and "blue paper" plane in the prototype, and the `area` prop passed to `CafeRoom`/`InstancedFloor`. `Staff.tsx` keeps only the busy figure. Several busy agents now each get a blueprint body with no extra work.
+- The draw-call figures below were measured with the circle; the floor now has fewer objects (1 instead of 3), so they are a little lower. Re-measure.
+- `/cafe` composes the room itself (floor swapped) instead of mounting `CafeRoom` whole. That list must match `room/CafeRoom.tsx`. `?floor=boxes` mounts `CafeRoom` itself.
+
+## Sources
+- Blender glTF exporter options for 5.2: https://github.com/KhronosGroup/glTF-Blender-IO/blob/blender-v5.2-release/addons/io_scene_gltf2/__init__.py
+- npm registry (`npm view`), 2026-12-16: https://www.npmjs.com/package/three, https://www.npmjs.com/package/@react-three/fiber,
+  https://www.npmjs.com/package/@react-three/drei, https://www.npmjs.com/package/next, https://www.npmjs.com/package/gltfjsx,
+  https://www.npmjs.com/package/@gltf-transform/cli
+- R3F installation and React pairing, Next.js note: https://r3f.docs.pmnd.rs/getting-started/installation
+- drei `useAnimations`: https://drei.docs.pmnd.rs/abstractions/use-animations ; `useGLTF`: https://drei.docs.pmnd.rs/loaders/gltf-use-gltf
+- gltfjsx (`--transform`, `--types`, `--instance`): https://github.com/pmndrs/gltfjsx
+- glTF Transform CLI: https://gltf-transform.dev/cli
+- Blender 5.2 LTS: https://www.blender.org/releases/5-2/
+- three.js `AnimationAction` and `SkeletonUtils`: https://threejs.org/docs/
+- Asset pages: linked in section 3 tables. Poly Pizza licence mix: https://app.cinevva.com/guides/free-3d-model-sites
+
+### 9.6 Coffee-shop room and grey floor (2026-12-17)
+- `cafe-builder` rebuilt the room as a coffee shop from Kai's reference picture, drawn with instanced blocks
+  (`web/app/cafe/room/Blocks.tsx`, colours in `room/colours.ts`).
+- The floor is light grey polished tile: `floor #bcc1c6`, `floorAlt #b6bbc1` (close on purpose, not a checkerboard), 1 m tiles
+  (11 x 7 = 77, one instanced draw call, `InstancedFloor.tsx`). The values live in the `pixel` entry of `artStyles.ts`.
+  The pixel light was turned down (sun 2.6 to 2.0, sky 0.8 to 0.6) so grey does not wash out to white.
+- Blueprint has two looks, real and pixel (see the note on `?bp=real|pixel` above). The realistic one is the default.
+- The `/styles` picker is removed. `artStyles.ts` keeps only `pixel` and `blueprint`. The unused `outlines`, `orthographic`
+  fields and the `toon`/`lambert` material cases were left in place (`PrototypeCanvas` still names `outlines`).

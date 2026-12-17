@@ -1,0 +1,121 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Canvas, useThree, useFrame } from "@react-three/fiber";
+import { OrbitControls } from "@react-three/drei";
+import * as THREE from "three";
+import { getArtStyle } from "@/app/styles/artStyles";
+import { Lights, StyleProvider } from "@/app/styles/CornerScene";
+import { CHARACTER_STATES, STATE_LABEL } from "@/lib/cafe/characterState";
+import { DESKS, type AgentRole } from "@/lib/cafe/layout";
+import { CafeRoom } from "./room/CafeRoom";
+import { InstancedFloor } from "./InstancedFloor";
+import { Staff, type StaffStates } from "./Staff";
+
+const PIXEL = getArtStyle("pixel");
+const BLUEPRINT = getArtStyle("blueprint");
+const BLUEPRINT_OPACITY = 0.45; // same as the prototype
+const PIXEL_SCALE = 0.3; // render at 30% resolution, then scale up with sharp pixels
+const BUBBLE_TEXT = "Reading this week's supplier prices"; // demo text, shown in the bubble and in the text alternative
+const roleName = (r: string) => r.replace("_", " ");
+
+// Demo only: `/cafe?agent=scout_1&state=working`. Default: scout_1 is working so its blueprint body shows.
+// `?state=idle` turns it off. `?floor=boxes` draws the old one-mesh-per-tile floor (for the draw-call comparison).
+// `?stats` shows the draw-call count.
+function readQuery() {
+  const q = new URLSearchParams(window.location.search);
+  const state = CHARACTER_STATES.find((s) => s === q.get("state")) ?? "working";
+  const agent = (q.get("agent") ?? "scout_1") as AgentRole;
+  return { states: { [agent]: state } as StaffStates, boxes: q.get("floor") === "boxes", stats: q.has("stats") };
+}
+
+// Writes renderer.info into a plain element, once a second, so the count can be read without devtools.
+function Stats() {
+  const gl = useThree((s) => s.gl);
+  const last = useRef(0);
+  useFrame(({ clock }) => {
+    const el = document.getElementById("cafe-stats");
+    if (clock.elapsedTime - last.current < 1 || !el) return;
+    last.current = clock.elapsedTime;
+    const { render, memory } = gl.info;
+    el.textContent = `draw calls ${render.calls}, triangles ${render.triangles}, geometries ${memory.geometries}`;
+  });
+  return null;
+}
+
+export default function CafeCanvas() {
+  const [query] = useState(readQuery);
+  const { states, boxes } = query;
+  const bubbleRef = useRef<HTMLDivElement>(null);
+
+  // Two materials for the busy agents (each agent clones them): see-through blue faces and white edge lines.
+  const base = useMemo(
+    () => ({
+      faces: new THREE.MeshBasicMaterial({
+        color: BLUEPRINT.palette.wall, transparent: true, opacity: BLUEPRINT_OPACITY, depthWrite: false,
+      }),
+      edges: new THREE.LineBasicMaterial({ color: BLUEPRINT.edges, transparent: true }),
+    }),
+    [],
+  );
+  useEffect(() => () => { base.faces.dispose(); base.edges.dispose(); }, [base]);
+
+  const working = (Object.keys(states) as AgentRole[]).filter((r) => states[r] === "working");
+  const status = working.length
+    ? working.map((r) => `${roleName(r)} is ${STATE_LABEL.working.toLowerCase()}: ${BUBBLE_TEXT}`).join(". ")
+    : "Nobody is working right now.";
+  const who = ["manager", ...DESKS.map((d) => d.role)].map(roleName).join(", ");
+
+  return (
+    <div style={{ position: "relative", height: "100%" }}>
+      <h1 style={srOnly}>The cafe</h1>
+      <Canvas
+        role="img"
+        aria-label={`3D view of the cafe room with ${DESKS.length + 1} staff: ${who}. ${status}`}
+        shadows
+        dpr={PIXEL_SCALE}
+        gl={{ antialias: false }}
+        camera={{ position: [9, 9, 11], fov: 30 }}
+        style={{ imageRendering: "pixelated" }}
+        onCreated={({ gl }) => { gl.localClippingEnabled = true; }}
+      >
+        <color attach="background" args={[PIXEL.background]} />
+        <StyleProvider style={PIXEL}>
+          <Lights />
+          <CafeRoom floor={boxes ? undefined : <InstancedFloor style={PIXEL} />} />
+          <Staff states={states} base={base} bubbleRef={bubbleRef} />
+        </StyleProvider>
+        {query.stats && <Stats />}
+        {/* Fixed three-quarter view: small zoom and a little turn only, no free spinning. */}
+        <OrbitControls
+          target={[-0.5, 0.8, -0.3]}
+          enablePan={false}
+          minDistance={13}
+          maxDistance={20}
+          minPolarAngle={Math.PI / 4}
+          maxPolarAngle={1.15}
+          minAzimuthAngle={0.5}
+          maxAzimuthAngle={0.9}
+        />
+      </Canvas>
+      <p style={srOnly}>Staff shown: {who}. {status}</p>
+      {/* Plain HTML over the canvas, so text stays crisp and never pixelated. */}
+      <div ref={bubbleRef} style={bubbleStyle}>{BUBBLE_TEXT}</div>
+      {query.stats && <div id="cafe-stats" style={statsStyle} />}
+    </div>
+  );
+}
+
+const bubbleStyle: CSSProperties = {
+  position: "absolute", top: 0, left: 0, pointerEvents: "none", opacity: 0, whiteSpace: "nowrap",
+  padding: "4px 10px", background: "#ffffff", color: "#2d1e2f", borderRadius: 6,
+  fontFamily: "var(--font-geist-sans), sans-serif", fontSize: 13, boxShadow: "0 1px 3px #0005",
+};
+const statsStyle: CSSProperties = {
+  position: "absolute", left: 8, bottom: 8, padding: "4px 8px", background: "#000a", color: "#fff",
+  fontFamily: "var(--font-geist-mono), monospace", fontSize: 12,
+};
+const srOnly: CSSProperties = {
+  position: "absolute", width: 1, height: 1, margin: -1, padding: 0, overflow: "hidden",
+  clip: "rect(0 0 0 0)", whiteSpace: "nowrap", border: 0,
+};
