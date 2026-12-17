@@ -583,3 +583,132 @@ export async function deleteRealTestMission(id: string): Promise<void> {
 export async function deleteStrayRealTestMissions(): Promise<void> {
   await db().query(`DELETE FROM missions WHERE is_demo = false AND title = 'Test: real scoreboard' AND status = 'done'`);
 }
+
+// ---- Step 11: replay and map (D-040) ------------------------------------------------------------------------------
+export const RP_TITLE = "Test: replay";
+export const RP_BIG_TITLE = "Test: replay big";
+export const RP_SECRET = "Test: secret replay payload";
+export const RP_LEADS = {
+  known: "Test Replay Known", // city "  Richmond, VA " (spaces on purpose), region richmond -> solid pin
+  approx: "Test Replay Approx", // unknown city, region dc_nova -> hollow pin
+  nowhere: "Test Replay Nowhere", // unknown city, no region -> "Not on the map" list
+  dup: "Test Replay Dup", // listed as a duplicate by the merge event -> fades at the merge
+  taskRegion: "Test Replay TaskRegion", // no city, region only on the scout task -> hollow pin
+} as const;
+
+// Seconds after t0 for each event, in id order. Event 3 goes BACKWARDS (3 after 5), event 8 follows a 91 s gap.
+// Mission time (running maximum): 0 5 5 6 7 8 9 100 101. Replay time (gaps capped at 10 s): 0 5 5 6 7 8 9 19 20.
+export const RP_EVENT_SECONDS = [0, 5, 3, 6, 7, 8, 9, 100, 101] as const;
+export const RP_REPLAY_MS = [0, 5000, 5000, 6000, 7000, 8000, 9000, 19000, 20000] as const;
+export const RP_COST = 0.01234; // one event with a model: the number replay must never change
+
+export type RpSeed = { id: string; eventIds: string[]; leads: Record<keyof typeof RP_LEADS, string> };
+
+// Idempotent (found by title): a finished demo mission with events, a scout task and five leads.
+export async function seedReplay(): Promise<RpSeed> {
+  const found = await db().query(`SELECT id, created_at FROM missions WHERE title = $1 AND is_demo AND status = 'done' ORDER BY created_at DESC LIMIT 1`, [RP_TITLE]);
+  let id: string;
+  let t0: number;
+  if (found.rows[0]) {
+    id = found.rows[0].id;
+    t0 = new Date(found.rows[0].created_at).getTime();
+  } else {
+    t0 = Date.now() - 3_600_000;
+    id = (await db().query(
+      `INSERT INTO missions (title, prompt, status, is_demo, created_at, started_at, finished_at)
+       VALUES ($1, 'Test: replay prompt', 'done', true, $2, $2, $3) RETURNING id`,
+      [RP_TITLE, new Date(t0), new Date(t0 + 101_000)],
+    )).rows[0].id;
+  }
+  const at = (s: number) => new Date(t0 + s * 1000);
+  if ((await db().query(`SELECT 1 FROM events WHERE mission_id = $1 LIMIT 1`, [id])).rowCount === 0) {
+    const task = (await db().query(
+      `INSERT INTO tasks (mission_id, agent, kind, input, status, created_at, started_at, finished_at)
+       VALUES ($1, 'scout', 'scout_region', $2, 'done', $3, $3, $4) RETURNING id`,
+      [id, JSON.stringify({ region: "richmond", request: RP_SECRET }), at(0), at(9)],
+    )).rows[0].id;
+    const lead = async (title: string, data: unknown, secs: number, taskId: string | null = null): Promise<string> =>
+      (await db().query(
+        `INSERT INTO findings (mission_id, task_id, agent, kind, title, data, sources, score, created_at)
+         VALUES ($1, $2, 'scout', 'event_lead', $3, $4, $5, 0.7, $6) RETURNING id`,
+        [id, taskId, title, JSON.stringify(data), JSON.stringify([{ url: "https://example.test/x", quote: RP_SECRET }]), at(secs)],
+      )).rows[0].id;
+    // Findings are saved at the same second as the event they should appear at, so the first event (in id order) with
+    // created_at >= the finding's is that event.
+    await lead(RP_LEADS.known, { city: "  Richmond, VA ", region: "richmond", secret: RP_SECRET }, 6);
+    await lead(RP_LEADS.approx, { city: "Testville", region: "dc_nova" }, 7);
+    await lead(RP_LEADS.nowhere, { city: "Testville" }, 8);
+    const dup = await lead(RP_LEADS.dup, { city: "Charlottesville", region: "cville" }, 9);
+    await lead(RP_LEADS.taskRegion, {}, 9, task);
+    const ev = async (agent: string, type: string, summary: string, payload: unknown, secs: number, model: string | null = null, cost = 0) =>
+      db().query(
+        `INSERT INTO events (mission_id, agent, type, summary, payload, model, cost_usd, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [id, agent, type, summary, JSON.stringify(payload), model, cost, at(secs)],
+      );
+    const S = RP_EVENT_SECONDS;
+    await ev("manager", "mission_started", "Test replay: mission started", {}, S[0]);
+    await ev("scout", "tool_call", "Test replay: search", { q: RP_SECRET }, S[1], "test-model", RP_COST);
+    await ev("scout", "tool_call", "Test replay: backwards timestamp", {}, S[2]);
+    await ev("scout", "finding", "Test replay: lead known", {}, S[3]);
+    await ev("scout", "finding", "Test replay: lead approx", {}, S[4]);
+    await ev("scout", "finding", "Test replay: lead nowhere", {}, S[5]);
+    await ev("scout", "finding", "Test replay: lead dup", {}, S[6]);
+    await ev("manager", "handoff", "Test replay: merged 5 leads into 4", { from: "scout", to: "manager", found: 5, duplicates: [{ id: dup, name: RP_LEADS.dup, duplicate_of: "x", rule: "same name" }] }, S[7]);
+    await ev("manager", "mission_finished", "Test replay: mission finished", {}, S[8]);
+  }
+  const eventIds = (await db().query(`SELECT id FROM events WHERE mission_id = $1 ORDER BY id`, [id])).rows.map((r) => String(r.id));
+  const leads = {} as Record<keyof typeof RP_LEADS, string>;
+  for (const k of Object.keys(RP_LEADS) as (keyof typeof RP_LEADS)[]) {
+    leads[k] = (await db().query(`SELECT id FROM findings WHERE mission_id = $1 AND title = $2`, [id, RP_LEADS[k]])).rows[0].id;
+  }
+  return { id, eventIds, leads };
+}
+
+export const RP_BIG_EVENTS = 5001; // one more than REPLAY_LIMITS.maxEvents
+
+// Idempotent: a finished demo mission with 5001 events (the last one is the manager's merge) and two leads, one saved
+// before the cap and one saved at the 5001st event (past the cap).
+export async function seedReplayBig(): Promise<{ id: string; early: string; late: string; dup: string }> {
+  const found = await db().query(`SELECT id, created_at FROM missions WHERE title = $1 AND is_demo AND status = 'done' ORDER BY created_at DESC LIMIT 1`, [RP_BIG_TITLE]);
+  let id: string;
+  let t0: number;
+  if (found.rows[0]) {
+    id = found.rows[0].id;
+    t0 = new Date(found.rows[0].created_at).getTime();
+  } else {
+    t0 = Date.now() - 7_200_000;
+    id = (await db().query(
+      `INSERT INTO missions (title, prompt, status, is_demo, created_at, started_at, finished_at)
+       VALUES ($1, 'Test: replay big prompt', 'done', true, $2, $2, $3) RETURNING id`,
+      [RP_BIG_TITLE, new Date(t0), new Date(t0 + 120_000)],
+    )).rows[0].id;
+  }
+  if ((await db().query(`SELECT 1 FROM events WHERE mission_id = $1 LIMIT 1`, [id])).rowCount === 0) {
+    const lead = async (title: string, secs: number): Promise<string> =>
+      (await db().query(
+        `INSERT INTO findings (mission_id, agent, kind, title, data, sources, score, created_at)
+         VALUES ($1, 'scout', 'event_lead', $2, '{"city":"Richmond"}', '[]', 0.5, $3) RETURNING id`,
+        [id, title, new Date(t0 + secs * 1000)],
+      )).rows[0].id;
+    await lead("Test Big Early", 0.03);
+    const late = await lead("Test Big Late", 60);
+    // 5000 events 10 ms apart (replay time 50 s), then the merge event 60 s in: the 5001st, past the cap.
+    await db().query(
+      `INSERT INTO events (mission_id, agent, type, summary, created_at)
+       SELECT $1, 'scout', 'tool_call', 'Test big: step ' || g, $2::timestamptz + (g * interval '10 milliseconds') FROM generate_series(1, 5000) g ORDER BY g`,
+      [id, new Date(t0)],
+    );
+    await db().query(
+      `INSERT INTO events (mission_id, agent, type, summary, payload, created_at) VALUES ($1, 'manager', 'handoff', 'Test big: merge', $2, $3)`,
+      [id, JSON.stringify({ from: "scout", to: "manager", found: 2, duplicates: [{ id: late, name: "Test Big Late", duplicate_of: "x", rule: "r" }] }), new Date(t0 + 60_000)],
+    );
+  }
+  const q = async (t: string) => (await db().query(`SELECT id FROM findings WHERE mission_id = $1 AND title = $2`, [id, t])).rows[0].id as string;
+  return { id, early: await q("Test Big Early"), late: await q("Test Big Late"), dup: await q("Test Big Late") };
+}
+
+export async function replayCosts(missionId: string): Promise<{ mission: number; overall: number }> {
+  const m = await db().query(`SELECT COALESCE(SUM(cost_usd), 0) AS s FROM events WHERE mission_id = $1 AND model IS NOT NULL`, [missionId]);
+  const o = await db().query(`SELECT COALESCE(SUM(cost_usd), 0) AS s FROM events WHERE model IS NOT NULL`);
+  return { mission: Number(m.rows[0].s), overall: Number(o.rows[0].s) };
+}
