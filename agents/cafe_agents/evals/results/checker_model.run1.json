@@ -1,0 +1,31 @@
+{
+  "claim_paragraphs": 21,
+  "claims_caught_95pct": "92% to 100%",
+  "claims_caught_all_runs": "20 of 21",
+  "claims_caught_by_writer": {
+    "Sonnet": "41 of 42",
+    "by hand": "18 of 18",
+    "drafter (Haiku)": "3 of 3"
+  },
+  "claims_caught_runs": "62 of 63",
+  "clean_false_alarm_runs": "6 of 33",
+  "clean_paragraphs": 11,
+  "clean_passed_all_runs": "6 of 11",
+  "errors": 5,
+  "false_alarms": [
+    "drafter-02",
+    "drafter-04",
+    "drafter-06",
+    "drafter-11"
+  ],
+  "kind": "live model check, 3 runs per paragraph",
+  "missed": [
+    "sonnet-01"
+  ],
+  "model": "claude-haiku-5-5",
+  "run_on": "2026-12-17",
+  "runs": 3,
+  "seconds": 61,
+  "spent_usd": 0.0068,
+  "task_file_sha256": "435f704fe95a52ca448d7b5e8803c2f6570ac9e13db6755d3adfb62f6cbd8216"
+}

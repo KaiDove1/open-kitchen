@@ -251,8 +251,9 @@ SYSTEM = ("You check one paragraph from a small business's application to sell d
 
 class Checker:
     def __init__(self, client, recorder: Recorder, budget: llm.Budget, store: Store, *,
-                 private_name: re.Pattern | None = None, name_check_required: bool = False):
+                 private_name: re.Pattern | None = None, name_check_required: bool = False, model: str = MODEL):
         self.client, self.rec, self.budget, self.store = client, recorder, budget, store
+        self.model = model   # the step 10 eval compares models on the same paragraphs (D-039)
         if private_name is None and os.environ.get("PRIVATE_NAME_PATTERN"):   # set only in the git-ignored .env
             private_name = name_pattern(os.environ["PRIVATE_NAME_PATTERN"])
         self.private_name, self.name_check_required = private_name, name_check_required
@@ -293,14 +294,19 @@ class Checker:
                            problems=problems, checked=checked)
 
     def _claim_check(self, paragraph: str) -> list[Problem]:
+        # Haiku runs with thinking off. Opus 5.5 cannot turn thinking off: it gets low effort and room to think.
+        if self.model == MODEL:
+            settings = {"max_tokens": MAX_TOKENS, "thinking": {"type": "disabled"}}
+        else:
+            settings = {"max_tokens": 2000, "output_config": {"effort": "low"}}
         try:
-            self.budget.check(llm.worst_case(MODEL, 1000, MAX_TOKENS, 0))
+            self.budget.check(llm.worst_case(self.model, 1000, settings["max_tokens"], 0))
             response = llm.create_with_retry(
-                self.client, model=MODEL, max_tokens=MAX_TOKENS, system=SYSTEM, thinking={"type": "disabled"},
+                self.client, model=self.model, system=SYSTEM, **settings,
                 messages=[{"role": "user", "content": f"<paragraph>\n{paragraph.replace('<', ' ').replace('>', ' ')}\n</paragraph>"}])
-            cost = llm.cost_of(MODEL, response.usage)   # record the spend first
+            cost = llm.cost_of(self.model, response.usage)   # record the spend first
             self.budget.add(cost)
-            self.rec.log("thought", "Checker asks the model about claims in the paragraph.", model=MODEL,
+            self.rec.log("thought", "Checker asks the model about claims in the paragraph.", model=self.model,
                          tokens_in=llm.total_input(response.usage),
                          tokens_out=llm._get(response.usage, "output_tokens"), cost_usd=cost,
                          payload={"stop_reason": response.stop_reason})
