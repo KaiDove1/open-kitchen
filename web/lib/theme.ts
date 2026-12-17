@@ -67,6 +67,18 @@ export const replayMapColor = {
   fadedOpacity: 0.3, // a pin merged away as a duplicate
 } as const;
 
+// Cafe view of a replay (step 12, D-041). The room's own colours stay in web/app/styles/artStyles.ts (pixel
+// palette); these are the replay overlays drawn on top of it, shared by the canvas and the HTML staff list.
+// Wall-map pins use replayMapColor above (one instanced mesh: a faded pin mixes pin towards land by fadedOpacity;
+// an approximate pin is drawn smaller, since one instanced mesh cannot be hollow). Always show the word too.
+export const cafeReplayColor = {
+  handoffLine: "#2563eb", // plain three.js line between desks (same blue as accent and pins)
+  error: "#dc2626", // red mark over an errored character, red bubble border, red text in the staff list
+  selected: "#ffe066", // pal_glow: ring under the selected character, outline of the selected staff-list button
+  bubbleBg: "#ffffff", // speech bubble (HTML over the canvas), same as /cafe
+  bubbleInk: "#2d1e2f", // pal_dark
+} as const;
+
 // Light tints for the lanes of the crew map.
 export const groupTint = {
   main: "#f3f4f6",

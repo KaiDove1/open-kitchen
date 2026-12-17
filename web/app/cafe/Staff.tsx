@@ -26,7 +26,7 @@ export function activeSeat(states: StaffStates): Vec3 | null {
 
 // A figure that keeps its own blueprint look while busy. It gets its own copies of the two materials.
 // (Cut: the blueprint plane keeps everything, the pixel plane keeps nothing.)
-const ALL_BLUEPRINT: Cut = { pixel: { n: [0, 1, 0], c: -1e6 }, blueprint: { n: [0, 1, 0], c: 1e6 }, pixelVisible: false, line: [0, 0, 0] };
+export const ALL_BLUEPRINT: Cut = { pixel: { n: [0, 1, 0], c: -1e6 }, blueprint: { n: [0, 1, 0], c: 1e6 }, pixelVisible: false, line: [0, 0, 0] };
 
 function BusyFigure({ base }: { base: { faces: THREE.Material; edges: THREE.LineBasicMaterial } }) {
   const area = useMemo(() => makeArea(base, ALL_BLUEPRINT), [base]);

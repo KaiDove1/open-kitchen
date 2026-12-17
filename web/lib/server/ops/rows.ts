@@ -35,6 +35,7 @@ import type {
   TaskStatus,
 } from "../../contracts/ops.ts";
 import type { ReplayEvent, ReplayMission, ReplayPin } from "../../contracts/replay.ts";
+import { toHandoffAgent } from "../../contracts/replay.ts";
 import {
   APPROVAL_LIMITS,
   BASELINE_LABELS,
@@ -200,7 +201,7 @@ export function toMergeView(payload: unknown, titlesById: Map<string, string>, l
   return { found, kept, duplicates };
 }
 
-// ---- Step 11: replay (no payloads: see lib/contracts/replay.ts) ----
+// ---- Step 11: replay (no payloads except handoff from/to, D-041: see lib/contracts/replay.ts) ----
 
 export function toReplayEvent(r: Row): ReplayEvent {
   return {
@@ -210,6 +211,9 @@ export function toReplayEvent(r: Row): ReplayEvent {
     summary: String(r.summary),
     createdAt: iso(r.created_at),
     taskId: r.task_id === null || r.task_id === undefined ? null : String(r.task_id),
+    // D-041: only HANDOFF_AGENTS names pass; null for non-handoff events (SQL sends NULL) and anything unknown.
+    handoffFrom: toHandoffAgent(r.handoff_from),
+    handoffTo: toHandoffAgent(r.handoff_to),
   };
 }
 

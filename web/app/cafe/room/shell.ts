@@ -1,4 +1,4 @@
-import { BACK_WALL, DOOR, DOORMAT, FLOOR, LEFT_WALL, WALL } from "@/lib/cafe/layout";
+import { BACK_WALL, DOOR, DOORMAT, FLOOR, LEFT_WALL, WALL, WALL_MAP } from "@/lib/cafe/layout";
 import { Pen } from "./block";
 
 const X0 = -FLOOR.width / 2; // -5.5, inner face of the left wall
@@ -38,6 +38,12 @@ export function artFrame(p: Pen, x: number, y: number, w: number, h: number) {
   p.box([x + w * 0.1, y + h * 0.25, 0.06], [w * 0.2, h * 0.2, 0.01], "red");
 }
 
+// The wall map: a wood frame and a blank paper (outline and pins are drawn by cafe-3d). Two boxes, same as artFrame.
+export function mapFrame(p: Pen, x: number, y: number, w: number, h: number) {
+  p.box([x, y, 0.02], [w + 0.12, h + 0.12, 0.04], "woodDark");
+  p.box([x, y, 0.045], [w, h, 0.02], "paper");
+}
+
 // Wall shelf with jars (upper) or cups (lower).
 export function shelf(p: Pen, x: number, y: number, jars: boolean) {
   p.box([x, y, 0.12], [0.8, 0.04, 0.24], "woodDark");
@@ -63,6 +69,7 @@ export function walls(p: Pen) {
   const back = p.at(0, 0, Z0, 0);
   BACK_WALL.windows.forEach(([a, b]) => windowFrame(back, (a + b) / 2, b - a, 0.9, 2.3));
   BACK_WALL.art.forEach((a) => artFrame(back, a.x, 1.6, a.w, a.h));
+  mapFrame(back, WALL_MAP.centre[0], WALL_MAP.centre[1], WALL_MAP.width, WALL_MAP.height);
   BACK_WALL.chalkboards.forEach((c) => chalkboard(back, c.x, c.y, c.w, c.h));
   BACK_WALL.shelves.forEach((s, i) => shelf(back, s.x, s.y, i >= 2));
   for (const x of BACK_WALL.beams) p.slab(x - 0.1, x + 0.1, 2.5, 2.7, Z0, Z0 + 0.9, "woodDark");

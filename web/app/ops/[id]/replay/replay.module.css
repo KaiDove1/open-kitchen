@@ -1,2 +1,7 @@
 .grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--sp-md); align-items: start; }
 @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+.room { height: 520px; min-width: 0; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
+.toggle { display: flex; gap: var(--sp-xs); margin: var(--sp-sm) 0; }
+.toggleButton { font: inherit; padding: var(--sp-xs) var(--sp-md); border: 1px solid var(--line); border-radius: var(--r-sm); background: transparent; color: inherit; cursor: pointer; }
+.toggleButton[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.toggleButton:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

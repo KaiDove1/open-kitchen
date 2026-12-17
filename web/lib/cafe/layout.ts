@@ -9,6 +9,8 @@
 // Agents sit facing +z (towards the camera): the chair is behind, the table in front.
 // See docs/CAFE_VIEW.md section 9.2.
 
+import { MAP } from "../replay/map.ts";
+
 export type Vec3 = [number, number, number];
 
 // ---- Room shell ----------------------------------------------------------------------------------------------
@@ -132,7 +134,7 @@ export const DOORMAT = { x: -4.65, z: DOOR.z, width: 1.0, depth: 0.8 };
 // Back wall (brick) features: windows [x0, x1], art and chalkboards [centre x, width], beams [x].
 export const BACK_WALL = {
   windows: [[-1.5, 0.5], [2.3, 4.3]] as [number, number][],
-  art: [{ x: 1.2, w: 0.6, h: 0.8 }, { x: -1.9, w: 0.5, h: 0.65 }] as { x: number; w: number; h: number }[],
+  art: [{ x: -1.9, w: 0.5, h: 0.65 }] as { x: number; w: number; h: number }[],
   chalkboards: [{ x: -2.85, w: 0.9, h: 0.8, y: 1.9 }] as { x: number; w: number; h: number; y: number }[],
   shelves: [{ x: -4.2, y: 1.45 }, { x: -3.3, y: 1.45 }, { x: -4.2, y: 1.85 }, { x: -3.3, y: 1.85 }],
   beams: [-2.4, 1.0, 4.9],
@@ -143,6 +145,17 @@ export const LEFT_WALL = {
   windows: [[-3.1, -1.3], [1.8, 3.3]] as [number, number][],
   chalkboard: { z: -0.25, w: 0.8, h: 0.9, y: 1.5 },
   beams: [-3.0, 0.0, 3.0],
+};
+
+// The wall map (step 12, D-041): a framed paper map on the back wall between the two windows (gap x 0.53..2.27).
+// `centre` is the middle of the paper's front surface (the paper's front is 0.055 m off the wall, z = -3.5 + 0.055).
+// cafe-3d draws the outline and pins in front of it. Height keeps the replay map's aspect ratio (800 x 348).
+const MAP_WIDTH = 1.4;
+export const WALL_MAP = {
+  wall: "back" as const,
+  centre: [1.4, 1.75, -3.445] as Vec3,
+  width: MAP_WIDTH,
+  height: (MAP_WIDTH * MAP.height) / MAP.width,
 };
 
 export const PLANTS: { at: Vec3; big: boolean }[] = [

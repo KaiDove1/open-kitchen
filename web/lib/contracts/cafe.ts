@@ -1,0 +1,279 @@
+// Shapes for the cafe view of a replay (step 12, D-041): the "Cafe view" side of the toggle on /ops/[id]/replay.
+// The 3D room is a picture of ONE thing: what each character is doing at replay time t. A pure module
+// (web/lib/cafe/cafeTimeline.ts, owner cafe-3d) turns a ReplayBundle into that answer; the canvas, the HTML staff
+// list and the agent panel only draw it. Same clock, controls and data as the ops view: no second clock, no fetch.
+// Node-safe: types, `as const` objects and small functions, no enums, so plain Node can import it in unit tests.
+//
+// Three rules:
+// - Replay data only. Everything here is built from the ReplayBundle up to time t. The agent panel never reads
+//   MissionDetailResponse: that is the END state (it would show results before they happen) and it holds private
+//   forecast cup counts.
+// - Text equivalent. The HTML staff list says in words what the canvas shows (one button per character, the
+//   cafeStaffLine() text). Tests click the list, not the canvas.
+// - Event-granular. A CafeFrame changes only when the number of shown events changes. The only things that move
+//   between two events are walk progress and the handoff line's end, and the canvas works those out every animation
+//   frame from tRef with walkProgress() and handoffVisible(), without a React render.
+
+import type { CharacterState } from "../cafe/characterState.ts";
+import { STATE_LABEL } from "../cafe/characterState.ts";
+import type { AgentRole } from "../cafe/layout.ts";
+import type { HandoffAgent, PinState, PlacedPin, ReplayEvent, ReplaySpeed } from "./replay.ts";
+
+// ---- Characters -------------------------------------------------------------------------------------------------
+
+// One character per seat in the room (web/lib/cafe/layout.ts: DESKS + MANAGER). The same 10 names.
+export type CafeRole = AgentRole;
+
+// Fixed order for the staff list, the panel and every per-character array: the manager, then the room's work flow.
+export const CAFE_ROLES: readonly CafeRole[] = [
+  "manager",
+  "scout_1",
+  "scout_2",
+  "scout_3",
+  "menu",
+  "analyst",
+  "pricer",
+  "forecaster",
+  "drafter",
+  "checker",
+];
+
+// What the staff list, the panel and the canvas label call each character.
+export const CAFE_ROLE_LABELS: Record<CafeRole, string> = {
+  manager: "Manager",
+  scout_1: "Scout 1",
+  scout_2: "Scout 2",
+  scout_3: "Scout 3",
+  menu: "Menu agent",
+  analyst: "Analyst",
+  pricer: "Pricer",
+  forecaster: "Forecaster",
+  drafter: "Drafter",
+  checker: "Checker",
+};
+
+// Which character an event belongs to (rules for buildCafeTimeline, cafe-3d):
+// - agent "scout": scout_1, scout_2, scout_3 in the order each distinct taskId first appears among the events
+//   (id order). A scout event with taskId null is scout_1. A 4th or later distinct scout task is scout_3 (the room
+//   has three scout seats; the manager sends three).
+// - agents "manager", "menu", "analyst", "pricer", "forecaster", "drafter", "checker": the role of the same name.
+// - agent "owner" (approval_decided) and any unknown agent: no character. "owner"'s approval_decided still sets the
+//   manager idle (docs/CAFE_VIEW.md section 5).
+// The fixed list of agents that go OUTSIDE (walk out of the door while their task runs): the scouts and the menu
+// agent (a scout subclass). Never guessed from text.
+export const OUTSIDE_AGENTS = ["scout", "menu"] as const;
+
+// Timing in REAL milliseconds (wall clock). The module multiplies by the replay speed to get replay ms.
+export const CAFE_TIMING = {
+  // A walk out or back takes min(walkRealMs x speed, replay ms until that character's next state change).
+  // At 60x a quick scout can have a walk of 0 ms: it simply appears outside (or at its seat).
+  walkRealMs: 2500,
+  // A handoff line shows for handoffRealMs x speed replay ms after its event (or until a newer handoff replaces it).
+  handoffRealMs: 2000,
+} as const;
+
+export const CAFE_LIMITS = {
+  panelEvents: 20, // the agent panel lists at most this many of the character's newest shown events
+} as const;
+
+// A walk between the seat (progress 0) and outside the door (progress 1, the last point of the character's
+// layout route, WP_OUTSIDE), in replay ms. "out" goes 0 -> 1, "in" goes 1 -> 0. endMs >= startMs; equal means
+// instant. The canvas maps progress onto the route with walk.ts (pathLength, pointAlongPath).
+export type CafeWalk = {
+  direction: "out" | "in";
+  startMs: number;
+  endMs: number;
+};
+
+// One character at one moment (after the first `shownCount` events).
+// State rules (buildCafeTimeline, cafe-3d; docs/CAFE_VIEW.md section 5 with D-041's changes):
+// - task_started: an OUTSIDE_AGENTS character becomes "away" and walks out; anyone else becomes "working".
+//   It also clears `errored`.
+// - handoff (handoffFrom / handoffTo): every character of the sender becomes "idle", every character of the
+//   receiver "working". "scout" means every scout seen so far (scout_1 when none). A null end changes nothing.
+// - task_finished: an away character walks back in and becomes "back_with_results"; anyone else becomes "idle".
+// - error: an away character STAYS away (errored true, red mark). Its own later task_finished brings it back as
+//   above (scouts log task_finished right after an error). Anyone else becomes "idle" with errored true.
+// - mission_started / approval_requested: the manager becomes "working". approval_decided: the manager "idle".
+// - The mission's end: the mission_finished event; or, when there is none, the bundle's last event if
+//   mission.status is in FINISHED_STATUSES and the bundle is not truncated. Then every away character walks back
+//   in as "back_with_results" (errored kept) and everyone else becomes "idle".
+// - WHILE AWAY only the character's own task_finished and the mission's end bring it back; every other event
+//   (a handoff naming it, a thought, a tool call) leaves it away.
+// - thought, tool_call, tool_result, finding: no state change (bubble and lastSummary only).
+// - back_with_results lasts until that character's next state change (or the end): it does not time out, so
+//   the frame stays event-granular.
+// Produced by: cafe-3d (web/lib/cafe/cafeTimeline.ts). Read by: cafe-3d (canvas), web-ui (staff list, panel).
+export type CafeCharacterFrame = {
+  role: CafeRole;
+  label: string; // CAFE_ROLE_LABELS[role]
+  agent: HandoffAgent; // the events.agent the character stands for ("scout" for scout_1..3)
+  taskId: string | null; // scouts: their own task; others: the taskId of their newest shown event, or null
+  state: CharacterState; // one of the four: idle, working, away, back_with_results
+  walk: CafeWalk | null; // the newest walk started at or before this frame; null if it never left
+  errored: boolean; // its newest task ended in an error (cleared by its next task_started)
+  seen: boolean; // at least one of its events is shown (false = it has not taken part yet)
+  lastEventId: string | null; // its newest shown event (own events and handoffs that name it)
+  lastSummary: string | null; // that event's summary; web text, render as text only
+};
+
+// A wall-map pin: the step 11 placement plus its state at this moment. Same order as ReplayBundle.pins.
+// "off_map" pins (x and y null) are not drawn in 3D; the HTML ReplayMap lists them.
+// Produced by: cafe-3d (from placePin + pinsAt in web/lib/replay). Read by: cafe-3d (wall map instanced mesh).
+export type CafePinFrame = PlacedPin & { state: PinState };
+
+// The newest shown event that belongs to a character: one bubble in the room at a time (text in HTML, over the
+// canvas, never drawn in 3D). error true for type "error" (red bubble).
+// Produced by: cafe-3d. Read by: cafe-3d (the bubble overlay).
+export type CafeBubble = {
+  role: CafeRole;
+  eventId: string;
+  text: string; // the event's summary; web text, render as text only
+  error: boolean;
+};
+
+// The newest shown handoff event with at least one known end. A plain three.js line from each sender character to
+// each receiver character, at desk height, shown while handoffVisible(line, t). An away end is drawn to the door.
+// Produced by: cafe-3d. Read by: cafe-3d (the line), web-ui (cafeHandoffText in the staff list's caption).
+export type CafeHandoffLine = {
+  eventId: string;
+  from: HandoffAgent | null;
+  to: HandoffAgent | null;
+  fromRoles: CafeRole[]; // [] when from is null
+  toRoles: CafeRole[]; // [] when to is null
+  startMs: number; // replayMs of the handoff event
+  untilMs: number; // startMs + CAFE_TIMING.handoffRealMs x speed
+  summary: string; // the event's summary; web text
+};
+
+// Everything the cafe shows after the first `shownCount` events. Identical for every t with the same
+// visibleCount(timeline, t), so React re-renders only when that count changes.
+// Produced by: cafe-3d (cafeFrameAt). Read by: cafe-3d (CafeReplay), web-ui (staff list, panel, canvas label).
+export type CafeFrame = {
+  shownCount: number; // visibleCount(timeline, t)
+  characters: CafeCharacterFrame[]; // always 10, in CAFE_ROLES order
+  pins: CafePinFrame[];
+  bubble: CafeBubble | null;
+  handoff: CafeHandoffLine | null;
+  missionEnded: boolean; // the mission's end (rule above) is among the shown events
+};
+
+// Built once per (bundle, speed) by buildCafeTimeline(bundle, timeline, speed); rebuilt when the speed changes
+// (walk and handoff lengths are in real time). It replays the events once and keeps one frame per prefix, so
+// answering "what is happening at t" is a binary search plus an array read.
+// Produced by: cafe-3d. Read by: web-ui (passes it to cafeFrameAt / characterEvents; never builds frames itself).
+export type CafeTimeline = {
+  speed: number;
+  durationMs: number; // same as ReplayTimeline.durationMs
+  replayMs: number[]; // per event, same as ReplayTimeline.replayMs (for visibleCount)
+  frames: CafeFrame[]; // frames[k] = after the first k events; length events.length + 1
+  eventRoles: CafeRole[][]; // per event, the characters it concerns (its own character, plus a handoff's ends)
+  busiestMs: number; // replayMs of the first event after which the most characters are not idle (draw-call test)
+};
+
+// The module's functions (web/lib/cafe/cafeTimeline.ts, owner cafe-3d; unit tests by web-qa):
+//   buildCafeTimeline(bundle: ReplayBundle, timeline: ReplayTimeline, speed: number): CafeTimeline
+//   cafeFrameAt(cafe: CafeTimeline, t: number): CafeFrame             -> frames[visibleCount(cafe, t)]
+//   walkProgress(walk: CafeWalk | null, t: number): number            -> 0..1; 0 for null; per animation frame
+//   isOutside(walk: CafeWalk | null, t: number): boolean              -> direction "out" and t >= endMs: hide it
+//   handoffVisible(line: CafeHandoffLine | null, t: number): boolean  -> startMs <= t <= untilMs
+//   characterEvents(cafe, events: ReplayEvent[], role, shownCount): ReplayEvent[]
+//       -> the character's shown events (eventRoles includes it), newest first, at most CAFE_LIMITS.panelEvents
+
+// ---- Components (props are the handshake between cafe-3d and web-ui) -------------------------------------------
+
+// The 3D room for a replay. Client only: cafe-3d's web/app/cafe/CafeReplayView.tsx loads the canvas with
+// next/dynamic and ssr: false (so the ops view never downloads three.js) and is wrapped in React.memo.
+// - frame: memoised by the page on (cafe, shownCount), so it is the same object between events.
+// - tRef: the page's existing replay-time ref (ReplayView's tRef). The canvas reads it in useFrame for walk
+//   progress and the handoff line; it never asks the page to re-render.
+// - onSelect: a stable callback (useCallback); clicking a character calls it with its role.
+// - showStats: the page passes true for ?stats; the canvas then writes renderer.info into
+//   [data-testid="cafe-stats"] once a second ("draw calls N, ...", same text as /cafe?stats).
+// Produced by: web-ui (mounts it behind the toggle). Read by: cafe-3d (the component).
+export type CafeReplayProps = {
+  frame: CafeFrame;
+  tRef: Readonly<{ current: number }>;
+  speed: ReplaySpeed;
+  selected: CafeRole | null;
+  onSelect: (role: CafeRole) => void;
+  showStats?: boolean;
+};
+
+// The HTML staff list beside the canvas: the canvas's text equivalent. One <button> per character in CAFE_ROLES
+// order, text cafeStaffLine(character), aria-pressed when selected, data-testid cafeStaffTestId(role).
+// Produced by: web-ui (web/components/CafeStaffList.tsx, mounted in ReplayView). Read by: web-qa (clicks it).
+export type CafeStaffListProps = {
+  characters: CafeCharacterFrame[];
+  handoff: CafeHandoffLine | null; // shown as a caption with cafeHandoffText() while it is the newest handoff
+  selected: CafeRole | null;
+  onSelect: (role: CafeRole) => void;
+};
+
+// The agent detail panel, opened from the canvas or the staff list. Built ONLY from replay data up to t: the
+// character's frame and characterEvents(...) for the same shownCount. Never MissionDetailResponse.
+// Events render as text (opsAgentLabel(agent) + summary), newest first; CAFE_TEXT.panelEmpty when there are none.
+// Produced by: web-ui (web/components/AgentReplayPanel.tsx; shared, so step 13's demo can reuse it).
+// Read by: web-qa.
+export type AgentReplayPanelProps = {
+  character: CafeCharacterFrame;
+  events: ReplayEvent[];
+  onClose: () => void;
+};
+
+// ---- Fixed texts and test ids (web-qa checks for them) ----------------------------------------------------------
+
+export const CAFE_TEXT = {
+  viewToggleLabel: "View", // the toggle's group label
+  cafeView: "Cafe view",
+  opsView: "Ops view",
+  staffHeading: "Staff",
+  staffNote: "Each line says what that character is doing at this point in the replay. Select one for details.",
+  canvasLabel: "3D cafe room replaying this mission; the staff list beside it says the same in words.",
+  erroredSuffix: " (stopped with an error)",
+  outsideSuffix: " (outside)",
+  notStartedSuffix: " (not in this mission yet)",
+  panelNote: "What this agent did up to this point in the replay.",
+  panelEmpty: "No events from this agent yet.",
+  panelClose: "Close",
+  wallMapNote: "The wall map shows the same pins as the ops view's map; use the ops view to read it.",
+} as const;
+
+// One staff-list line. "Scout 2: Away (outside)", "Analyst: Working", "Menu agent: Back with results (stopped with
+// an error)", "Checker: Idle (not in this mission yet)". Away always says "(outside)": the text does not follow the
+// walk (the frame is event-granular).
+export function cafeStaffLine(c: Pick<CafeCharacterFrame, "label" | "state" | "errored" | "seen">): string {
+  let line = `${c.label}: ${STATE_LABEL[c.state]}`;
+  if (c.state === "away") line += CAFE_TEXT.outsideSuffix;
+  if (c.errored) line += CAFE_TEXT.erroredSuffix;
+  if (!c.seen) line += CAFE_TEXT.notStartedSuffix;
+  return line;
+}
+
+// "Handoff: Scouts to Manager." / "Handoff: Manager to Analyst." An unknown end reads "someone".
+export function cafeHandoffText(line: Pick<CafeHandoffLine, "from" | "to">): string {
+  const name = (a: HandoffAgent | null) => (a === null ? "someone" : HANDOFF_LABELS[a]);
+  return `Handoff: ${name(line.from)} to ${name(line.to)}.`;
+}
+const HANDOFF_LABELS: Record<HandoffAgent, string> = {
+  manager: "Manager",
+  scout: "Scouts",
+  analyst: "Analyst",
+  menu: "Menu agent",
+  pricer: "Pricer",
+  forecaster: "Forecaster",
+  drafter: "Drafter",
+  checker: "Checker",
+};
+
+export const CAFE_TEST_IDS = {
+  viewToggle: "replay-view-toggle", // the group holding the two toggle buttons
+  canvas: "cafe-replay-canvas", // the canvas wrapper (role="img", aria-label CAFE_TEXT.canvasLabel)
+  staffList: "cafe-staff-list",
+  handoff: "cafe-handoff", // the staff list's handoff caption
+  panel: "cafe-agent-panel",
+  stats: "cafe-stats",
+} as const;
+export function cafeStaffTestId(role: CafeRole): string {
+  return `cafe-staff-${role}`;
+}

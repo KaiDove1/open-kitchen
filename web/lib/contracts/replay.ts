@@ -5,7 +5,9 @@
 // Two rules:
 // - NO PAYLOADS. Neither events.payload nor findings.data/sources travel in a ReplayBundle. The server reads one
 //   payload, the manager's merge event (ids only, the exception in docs/WEB.md section 4), to set
-//   ReplayPin.mergedAwayAtEventId, and reads findings.data->>'city' and ->>'region' for the pin. Nothing else.
+//   ReplayPin.mergedAwayAtEventId, and reads findings.data->>'city' and ->>'region' for the pin. Step 12 (D-041)
+//   adds one narrow read: payload->>'from' and ->>'to' of handoff events, sent only when they are a HANDOFF_AGENTS
+//   name (ReplayEvent.handoffFrom / handoffTo). Nothing else.
 // - Pins are CITY LEVEL. Scouts never record coordinates, so the map is never more precise than a city, and a city
 //   that is not in the city table sits at its region's centre as a hollow "approximate" pin.
 
@@ -20,8 +22,20 @@ export function replayApiPath(missionId: string): string {
   return `/api/ops/missions/${encodeURIComponent(missionId)}/replay`;
 }
 // The page: /ops/[id]/replay (dev only, owner web-ui). Linked from /ops/[id].
-export function replayPagePath(missionId: string): string {
-  return `/ops/${encodeURIComponent(missionId)}/replay`;
+// Step 12 (D-041): the page has two views behind a "Cafe view / Ops view" toggle. `view` "cafe" adds ?view=cafe so
+// a link (and a Playwright test) can open the cafe view directly; "ops" (the default) adds nothing.
+export function replayPagePath(missionId: string, view: ReplayView = "ops"): string {
+  const base = `/ops/${encodeURIComponent(missionId)}/replay`;
+  return view === "cafe" ? `${base}?${REPLAY_VIEW_PARAM}=cafe` : base;
+}
+
+// The two views of the replay page (step 12). "ops" is the step 11 page (map + feed); "cafe" is the 3D room.
+// The page reads ?view= once on load with parseReplayView(); anything else than "cafe" means "ops".
+export const REPLAY_VIEWS = ["ops", "cafe"] as const;
+export type ReplayView = (typeof REPLAY_VIEWS)[number];
+export const REPLAY_VIEW_PARAM = "view";
+export function parseReplayView(value: string | null | undefined): ReplayView {
+  return value === "cafe" ? "cafe" : "ops";
 }
 
 export const REPLAY_LIMITS = {
@@ -51,7 +65,12 @@ export type ReplayMission = Pick<
 // replay clock (web/lib/replay/) applies the running maximum, the server does not.
 // taskId is a column, not payload: step 12 needs it to tell the three scouts apart (docs/CAFE_VIEW.md section 5).
 // summary is web text in places: render as text only.
-// Produced by: web-data (route). Read by: web/lib/replay (clock), web-ui (feed beside the map), cafe-3d (step 12).
+// handoffFrom / handoffTo (step 12, D-041): for type "handoff" only, payload->>'from' and payload->>'to' when the
+// value is exactly a HANDOFF_AGENTS name, else null. Every other event type: both null. Read in SQL as two text
+// columns (never the payload itself). Optional so step 11 fixtures and saved bundles still type-check: a reader
+// treats a missing field as null. The cafe draws the handoff line from them (scouts -> manager, manager -> analyst).
+// Produced by: web-data (route, rows.ts toReplayEvent). Read by: web/lib/replay (clock), web-ui (feed beside the
+// map), cafe-3d (web/lib/cafe/cafeTimeline.ts, step 12).
 export type ReplayEvent = {
   id: string; // bigserial as a string; replay order is id ascending
   agent: string; // show with opsAgentLabel()
@@ -59,7 +78,31 @@ export type ReplayEvent = {
   summary: string;
   createdAt: string; // ISO 8601, as stored
   taskId: string | null;
+  handoffFrom?: HandoffAgent | null;
+  handoffTo?: HandoffAgent | null;
 };
+
+// The agent names a handoff may name in payload.from / payload.to. Mirrors the manager_log("handoff", ...) calls
+// in agents/cafe_agents/graph.py ("scout" -> "manager" is the merge; then manager -> analyst, menu, pricer,
+// forecaster, drafter; drafter -> checker; checker -> drafter). Every OPS_AGENTS key except "owner" (the owner
+// decides approvals and never hands work on). If graph.py gains a handoff to a new agent, add it here too.
+export const HANDOFF_AGENTS = [
+  "manager",
+  "scout",
+  "analyst",
+  "menu",
+  "pricer",
+  "forecaster",
+  "drafter",
+  "checker",
+] as const;
+export type HandoffAgent = (typeof HANDOFF_AGENTS)[number];
+// The one check web-data uses for both fields: a string that is exactly one of HANDOFF_AGENTS, else null.
+export function toHandoffAgent(value: unknown): HandoffAgent | null {
+  return typeof value === "string" && (HANDOFF_AGENTS as readonly string[]).includes(value)
+    ? (value as HandoffAgent)
+    : null;
+}
 
 // One event_lead finding as a map pin. Duplicates are INCLUDED (every lead drops a pin when found; a duplicate
 // fades at the merge event). Order: findings.created_at, then id.
@@ -86,8 +129,9 @@ export type ReplayPin = {
 
 // GET /api/ops/missions/[id]/replay. Any mission status is allowed (a running one replays what exists so far; the
 // page says so with REPLAY_TEXT.notFinished). Cache-Control: no-store.
-// Produced by: web-data (web/app/api/ops/missions/[id]/replay/route.ts). Read by: web-ui (/ops/[id]/replay);
-// step 13 saves the same shape as static JSON for the public demo (demo missions only).
+// Produced by: web-data (web/app/api/ops/missions/[id]/replay/route.ts). Read by: web-ui (/ops/[id]/replay),
+// cafe-3d (buildCafeTimeline, step 12); step 13 saves the same shape as static JSON for the public demo (demo
+// missions only).
 export type ReplayBundle = {
   mission: ReplayMission;
   events: ReplayEvent[]; // id ascending, at most REPLAY_LIMITS.maxEvents

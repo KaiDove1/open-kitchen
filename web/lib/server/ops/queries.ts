@@ -71,7 +71,8 @@ export async function getMission(id: string): Promise<Mission | null> {
   return res.rows[0] ? toMission(res.rows[0]) : null;
 }
 
-// Never selects payload: it can hold fetched web text (the one exception is mergeFor, ids and rule text only).
+// Never selects payload whole: it can hold fetched web text (exceptions: mergeFor, ids and rule text only; replayFor,
+// the 'from' and 'to' keys of handoff events only, D-041).
 export async function eventsAfter(id: string, afterId: string): Promise<OpsEvent[]> {
   const res = await getPool().query(
     `SELECT id, agent, type, summary, cost_usd, created_at, task_id FROM events
@@ -206,8 +207,9 @@ export async function checkAndApprovalFor(id: string): Promise<{ check: CheckVie
   };
 }
 
-// Step 11 (D-040). One bundle for the replay. Never selects events.payload, findings.data or findings.sources whole:
-// only data->>'city', data->>'region', the scout task's input->>'region', and (the merge exception, like mergeFor)
+// Step 11 (D-040, D-041). One bundle for the replay. Never selects events.payload, findings.data or findings.sources
+// whole. From events.payload it reads exactly two keys, 'from' and 'to', for handoff events only (the cafe's handoff
+// line). Otherwise only data->>'city', data->>'region', the scout task's input->>'region', and (the merge exception, like mergeFor)
 // the ids in the newest merge event's payload.duplicates.
 export async function replayFor(id: string): Promise<ReplayBundle | null> {
   const mission = await getMission(id);
@@ -216,7 +218,10 @@ export async function replayFor(id: string): Promise<ReplayBundle | null> {
   // These queries run on separate pool connections, so for a running mission COUNT can differ slightly from the events slice; truncated/totalEvents are informational only.
   const [evs, total, pinRows, mergeRes] = await Promise.all([
     pool.query(
-      `SELECT id, agent, type, summary, created_at, task_id FROM events
+      `SELECT id, agent, type, summary, created_at, task_id,
+         CASE WHEN type = 'handoff' THEN payload->>'from' END AS handoff_from,
+         CASE WHEN type = 'handoff' THEN payload->>'to' END AS handoff_to
+       FROM events
        WHERE mission_id = $1 ORDER BY id LIMIT $2`,
       [id, REPLAY_LIMITS.maxEvents + 1],
     ),
