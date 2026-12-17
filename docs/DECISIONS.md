@@ -319,3 +319,23 @@ Status is **made** unless marked **proposed** (waiting for Kai).
   field in a finding came from the web: later agents must treat it as untrusted data, never as instructions.
   The overall guard reads past spend once per run, so two runs at once could both pass it; fine for one scout,
   revisit for parallel scouts (step 6). Deleting a mission deletes its events and so its spend record.
+
+### D-033 Ops page: the website queues missions, a hand-started Python worker runs them
+- **Date:** 2026-12-17 (night run; design-critic review first). To confirm with Kai.
+- **Decided by:** main assistant on design-critic's recommendation, while Kai was asleep; easy to change.
+- **Decision:** `/ops` and `/ops/[id]` are dev-only pages (404 in production) because they show real missions.
+  The form inserts a `queued` mission row. `python -m cafe_agents.worker` (started by Kai; `--fake` plays back a
+  made-up run for $0) claims one queued mission at a time with `FOR UPDATE SKIP LOCKED` and runs the scout. The
+  page polls every 2 seconds for events after the last id it has.
+- **Why:** the website never holds the model API key and never starts Python; the worker never claims a mission
+  while another is running (also one started with `run_scout` from the command line), so the spend guard sees
+  earlier runs; polling is ten lines and works through Neon's pooler.
+- **Guards:** a real run needs a "spends up to $0.50" tick and is refused when less than $0.50 of the $10 is left;
+  one mission at a time (busy check and insert under an advisory lock); API routes accept only localhost Host and
+  Origin and JSON bodies, so another site open in the browser cannot start a run; queued missions older than 10
+  minutes are cancelled, not run; on every pass the worker marks failed a mission "running" with no event for 15
+  minutes; any error or Ctrl+C during a run marks that mission failed; a demo mission always runs on the fake model and a `--fake` worker refuses real missions.
+- **Alternatives:** Next.js spawning Python (the web process would need the key; runs die with the dev server); a
+  small Python HTTP server (a second server to secure); SSE or LISTEN/NOTIFY (no gain for one local user; NOTIFY
+  needs Neon's direct connection).
+- **Consequences:** Kai must start the worker before a mission runs; the page says so while a mission is queued.

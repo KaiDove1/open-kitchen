@@ -33,7 +33,8 @@ Phase 1: skeleton (about weeks 1 to 3)
 - [x] Step 1: repo and database (hosted Neon; schema applied and `check_db.py` passed on 2026-12-17)
 - [ ] Step 2: MCP server with three read-only business data tools (2a on demo data done 2026-12-17; 2b real data open)
 - [x] Step 3: one scout with raw tool calling, logging every step (2026-12-17; check changed to a three-month window, D-032: 5 to 6 leads per run, $0.04 to $0.10 a run)
-- [ ] Step 4: ops page: mission list and live event feed (Next.js app scaffolded in `web/` on 2026-12-16; `/cafe` already shows an early 3D coffee shop; the ops page itself is not built)
+- [x] Step 4: ops page: mission list and live event feed (2026-12-17; `/ops`, dev-only, plus a hand-started worker,
+  D-033; a real mission started from the page gave 5 leads for $0.04)
 - [ ] Step 5: analyst + move orchestration to LangGraph (two agents hand off)
 
 Phase 2: real multi-agent (about weeks 4 to 5)

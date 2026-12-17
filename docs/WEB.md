@@ -9,7 +9,7 @@ Only the owner writes to a path. Everyone may read everything.
 | Subagent | Job | Owns (may write) |
 | --- | --- | --- |
 | `web-architect` | Plans pages and routes, defines the shared contracts (data shapes, theme), manages packages and config | `docs/WEB.md`, `web/lib/contracts/`, `web/lib/theme.ts`, `web/package.json`, `web/package-lock.json`, `web/next.config.ts`, `web/tsconfig.json`, `web/eslint.config.mjs` |
-| `web-data` | Server side: reads Postgres, API routes, the live event feed, the crew activity reader | `web/lib/server/` (includes `web/lib/server/crew/`), `web/app/api/` (includes `web/app/api/crew/`) |
+| `web-data` | Server side: reads Postgres, API routes, the live event feed, the crew activity reader | `web/lib/server/` (includes `web/lib/server/crew/` and `web/lib/server/ops/`), `web/app/api/` (includes `web/app/api/crew/` and `web/app/api/ops/`) |
 | `web-ui` | The ops view, the /crew page and shared UI: pages, components, layout, global CSS | `web/app/page.tsx`, `web/app/layout.tsx`, `web/app/globals.css`, `web/app/ops/`, `web/app/crew/`, `web/components/` |
 | `cafe-3d` | The look of the cafe view: art style, materials, blueprint effect, camera, lights, characters, the events-to-character-state module | `web/app/cafe/` (except `room/`), `web/app/styles/`, `web/lib/cafe/` (except `layout.ts`), `web/public/cafe/` (except `room/`), `blender/` (except `room/`), `docs/CAFE_VIEW.md` |
 | `cafe-builder` | The cafe room itself: floor plan, desk and prop positions, walls, bar, desks, booths, plants, lamps, door | `web/lib/cafe/layout.ts`, `web/app/cafe/room/`, `blender/room/`, `web/public/cafe/room/` |
@@ -71,13 +71,21 @@ Skip a crew member when the step does not touch its area.
 - Stack: Next.js 16.5.2 (App Router, TypeScript), React 19.3.1, three 0.187.0, React Three Fiber 9.8.2, drei 10.7.9.
 - Dev server: `npm run dev` in `web/`, bound to 127.0.0.1 (this PC only), http://127.0.0.1:3000 (tests use this address, not
   `localhost`, which on Windows can resolve to the IPv6 `::1` where nothing listens).
-- Pages today: `/` (home, will become the ops view), `/cafe` (pixel-retro coffee shop with the 10 staff), `/cafe/prototype` (one agent in the
+- Pages today: `/` (home; it stays the public home page, the ops view lives at `/ops`), `/cafe` (pixel-retro coffee shop with the 10 staff), `/cafe/prototype` (one agent in the
   cafe corner in Pixel retro with the blueprint effect; buttons stand in for events until step 12.4; owner `cafe-3d`).
   The `/styles` picker (ten art styles) was removed once Pixel retro was chosen.
-  Dev only: `/crew` (live build-crew map) with its API `GET /api/crew`, and `/cafe/room/concepts` (four room
-  concepts side by side, owner `cafe-builder`).
+  Dev only: `/crew` (live build-crew map) with its API `GET /api/crew`, `/cafe/room/concepts` (four room
+  concepts side by side, owner `cafe-builder`), and from step 4 `/ops` (mission list and new-mission form) and
+  `/ops/[id]` (mission detail with live feed) with `GET`/`POST /api/ops/missions` and `GET /api/ops/missions/[id]`.
+  The ops view shows real (`is_demo = false`) missions, so it is never public.
 - Every page shown publicly uses demo data. Never the business's real name or real numbers.
-- Contracts today: `web/lib/contracts/crew.ts` (build-crew map). Shared colours and spacing: `web/lib/theme.ts`.
+- Contracts today: `web/lib/contracts/crew.ts` (build-crew map), `web/lib/contracts/ops.ts` (missions, events,
+  findings, spend budget, the ops API bodies, `OPS_LIMITS`). Shared colours and spacing: `web/lib/theme.ts`
+  (`missionStatusColor` for mission states).
+- Database: `pg` 8.23.1 (`@types/pg` 8.23.1), used only in `web/lib/server/ops/`, behind `import "server-only"`
+  (`server-only` 0.0.1). Connection string: `DATABASE_URL` in `web/.env.local` (git-ignored by `web/.gitignore`'s
+  `.env*`; same value as the repo-root `.env`). The website never holds the model API key and never starts Python:
+  it inserts a `queued` mission and the worker (`python -m cafe_agents.worker`, `--fake` for $0) picks it up.
 - Dev tools, all pinned exactly: TypeScript 5.9.3, ESLint 10.17.0, `@types/node` 24.19.5 (matches Node 24.19 on
   Kai's PC), `@types/react` 19.3.4, `@types/react-dom` 19.3.0, `@types/three` 0.187.0.
 - Test tools: `@playwright/test` 1.66.0 (browser tests, Chromium only) and Node's built-in `node:test` (unit tests,
@@ -85,11 +93,16 @@ Skip a crew member when the step does not touch its area.
 
 ## 5. Dev-only pages
 Some pages read local files from this PC (for example `/crew` reads `.claude/agents/` and `.claude/crew-activity.jsonl`),
-or are only for design work (`/cafe/room/concepts`). Today: `/crew`, `/api/crew`, `/cafe/room/concepts`.
+or are only for design work (`/cafe/room/concepts`), or show real missions from Postgres (`/ops`). Today: `/crew`,
+`/api/crew`, `/cafe/room/concepts`, `/ops`, `/ops/[id]`, `/api/ops/missions`, `/api/ops/missions/[id]`.
 - The page and its API route both answer 404 when `process.env.NODE_ENV === "production"`, checked first, before any file is read.
 - File paths are fixed in the server code and resolved from the repo root (`web/` is the working directory, so the
   repo root is one level up). No part of a path ever comes from the request.
 - Never link a dev-only page from a public page.
+- API routes that read the database also refuse requests whose `Host` is not `127.0.0.1:3000` or `localhost:3000`
+  (403), and a `POST` also needs an `Origin` whose host matches that `Host` and `Content-Type: application/json`.
+  This stops another website open in Kai's browser from starting a mission on the dev server. The port is fixed at
+  3000: if `next dev` falls back to 3001 because 3000 is taken, every ops call answers 403 "Wrong host".
 - Checked 2026-12-17 with `npm run build` and `next start`: `/crew`, `/api/crew` and `/cafe/room/concepts` answer 404;
   `/`, `/cafe` and `/cafe/prototype` answer 200. Repeat this check when a dev-only page is added.
 
@@ -115,6 +128,10 @@ Rules:
 - **No TypeScript-only runtime syntax in `web/lib/`**: no `enum`, no `namespace`, no constructor parameter properties
   (`constructor(private x: number)`). Node only strips types; it cannot run these. Use a union of string literals or
   an `as const` object instead of an enum.
+- **Server code that unit tests import stays free of `server-only` and `pg`**: put pure logic (row mapping,
+  request checks) in its own file (for example `web/lib/server/ops/rows.ts`) and keep the database code in another.
+- **Tests that write to Postgres** insert only `is_demo = true` missions with titles starting `Test:`, leave them in a
+  finished state (never `queued` or `running`, which would block the form), and never delete rows from `events`.
 - **`tsc --noEmit` runs alongside the tests**, because Node's type stripping skips type checking: a unit test can pass
   while the types are wrong.
 - **Do not add `"type": "module"`** to `package.json`. The test script turns off Node's warning about it instead.

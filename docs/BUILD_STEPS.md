@@ -52,10 +52,18 @@ check); "Richmond, March to May" gave 6 leads (2 links failed the automatic chec
 scripts). A run costs $0.04 to $0.10; one early run before prompt caching cost $0.32. Seven real runs, $0.73 total.
 
 ### Step 4. Ops page
-- `npx create-next-app` in `web/` (TypeScript). Read the same database.
-- Pages: mission list; mission detail with a live event feed (poll every 2 seconds or stream), findings table, cost.
-- A "New mission" form that inserts a mission row the Python side picks up.
+- Next.js app in `web/` (already created). The ops view lives at `/ops` (list + new-mission form) and `/ops/[id]`
+  (detail), dev-only: 404 in production, because it shows real missions.
+- Detail: live event feed (polls every 2 seconds), findings table, total cost, status.
+- The form inserts a `queued` mission; the Python worker (`python -m cafe_agents.worker`, `--fake` for $0) claims
+  it. The website never holds the model key or starts Python. The worker marks missions that have been
+  "running" with no event for 15 minutes as failed, so a crashed run cannot block the form.
 **Done when:** starting a scout mission from the page shows events appearing live, and a finished mission can be reopened.
+
+Passed 2026-12-17 (D-033): a real mission "DC and Northern Virginia, March to May" was started from `/ops`
+with the worker running; the feed filled in live, it finished with 5 leads for $0.04, and it reopened from the
+list. Tests: 8 worker tests (Python, fake model and fake database), 9 new web unit tests, 17 new Playwright tests
+including a $0 run through the page with `worker --fake`.
 
 ### Step 5. Analyst + LangGraph
 - Add the analyst: for each lead, call the MCP tools, produce an `EventScore`.

@@ -2,6 +2,16 @@
 
 Newest first.
 
+## 2026-12-17 (night): step 4, the ops page
+
+- Step 4 is done: a dev-only ops page at /ops lists missions, starts a new one and shows a live event feed and findings table.
+- Added a worker (python -m cafe_agents.worker) that claims queued missions and runs the scout. A fake model (--fake) runs it for nothing.
+- The website only queues missions. It never holds the model key and never starts Python.
+- Guards: a spend tick for real runs, one mission at a time, localhost-only API routes, stale missions marked failed.
+- Added tests (47 Python, 37 web unit, 37 end-to-end).
+- A real mission started from the page gave 5 leads for 4 cents. Recorded as D-033.
+- Updated the plan, build steps, decisions and web docs.
+
 ## 2026-12-17 (night): step 3, the event scout
 
 - Step 3 is done: the first cafe agent, the event scout, searches the web for local events and saves leads.
