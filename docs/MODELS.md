@@ -134,7 +134,12 @@ Exact model IDs: to confirm when the config file is written (only the opus ID, `
 
 What this means (illustrative, made-up token counts, not measured): if each scout uses about 20K input and 2K output
 tokens and 5 web searches, the scout's model cost is well under one cent, while its 5 searches cost 5 cents. So the
-search cap per task matters more for cost than the scout's model choice. Replace this with real numbers after step 3.
+search cap per task matters more for cost than the scout's model choice.
+
+Measured in step 3 (2026-12-17, Haiku 5.5, six real runs, $0.69 total): with prompt caching a scout run costs
+$0.04 to $0.10, mostly web searches ($0.01 each, 3 to 12 per run). One run before caching cost $0.32, because
+search results are re-sent every turn and the prompt passed 100K tokens, where Haiku costs 5x. Caching is required
+for every agent that searches. Search caps per task, not the model price, decide the cost.
 
 ## Docs to fix (reported, not edited)
 

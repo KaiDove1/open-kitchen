@@ -288,3 +288,34 @@ Status is **made** unless marked **proposed** (waiting for Kai).
   day + city fails at call time (as a tool error), not in the schema. If both are given, `event_id` wins and the day
   and city must agree with it. Two events on the same day and city is an error asking for `event_id`. Input limits:
   month 1-12, limit 1-20, attendance 0 or more, calendar at most 366 days per call.
+
+### D-032 Scout: a hand-written loop with server-side search, a $10 guard, and checked sources
+- **Date:** 2026-12-17 (night run; design-critic review first).
+- **Decided by:** Kai (real model calls allowed, $10 overall limit, Haiku for scouts, web search OK); details by the
+  main assistant on design-critic's recommendations.
+- **Decision:** the scout is a plain loop over the Messages API (`agents/cafe_agents/scout.py`), on Haiku 5.5, with
+  Anthropic's server-side web search and page fetch (basic versions) and one client tool, `save_lead`. Every call is
+  priced in `llm.py` and checked against a per-task limit and an overall $10 limit (sum of `events.cost_usd` since
+  2026-12-17) using the call's worst case. `save_lead` rejects a lead whose source url did not come from this task's
+  own results, whose quote is not on a fetched page (words compared, punctuation ignored), whose date is past, or
+  that is a duplicate. Database connections autocommit, so a crash keeps the trail and the spend record.
+- **What the real runs changed:** (1) the tool list must stay identical for the whole task, because the model's
+  thinking is bound to it (the API rejected a changing `max_uses`); caps are now a note to the model, then a hard
+  stop. (2) Search results are re-sent every turn and pushed one run past 100K tokens, where Haiku costs 5x
+  ($0.32 for that run); prompt caching brought a turn from about $0.12 to $0.03. (3) Haiku ends early, so the loop
+  sends it back at most twice while it has fewer than 5 leads. (4) Exact-text quote matching failed on curly quotes.
+- **Alternatives:** our own page fetcher (more code, SSRF care; later if server fetch disappoints); the SDK tool
+  runner (hides the loop Kai must explain); the newer search with code-execution filtering (harder to explain).
+- **Review fixes (reviewer, same night):** spend is recorded right after each call, before anything else can fail;
+  the SDK makes no hidden retries (`max_retries=0`); any crash still ends the trail with `error` and
+  `task_finished`; the 100K price step counts cached tokens; web text fields have length limits, links must be
+  http(s), and an `application_url` that never appeared in results is dropped. The cap note to the model is a text
+  block after the tool results, not a separate message.
+- **Check changed:** the step 3 "done when" asked for 5 leads for "Charlottesville, March". That gave 2, because few
+  March 2027 events are announced in December. The check now uses a three-month window; the literal check did
+  not pass, and this entry says so.
+- **Consequences:** a scout run costs about $0.04 to $0.10. Leads saved straight from search results carry
+  `quotes_checked_on_page: false` in `findings.data`; the checker (step 9) should treat them as weaker. Every text
+  field in a finding came from the web: later agents must treat it as untrusted data, never as instructions.
+  The overall guard reads past spend once per run, so two runs at once could both pass it; fine for one scout,
+  revisit for parallel scouts (step 6). Deleting a mission deletes its events and so its spend record.

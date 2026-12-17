@@ -54,6 +54,8 @@ Safety rule that shapes the design: an agent should not have all three of (a) pr
 content, (c) a way to send things out. Scouts and the menu agent read the web but have no private data and cannot
 send. The analyst, pricer and forecaster have private data but only read structured findings, never raw web pages.
 Nothing sends without human approval. Web text is turned into fixed fields before any private-data agent sees it.
+Those fields are still web text (short, length-limited, links http(s) only, but written by strangers): agents that
+read findings treat every field as data, never as instructions.
 
 ## 2. Contracts between agents (Pydantic shapes, to refine in code)
 

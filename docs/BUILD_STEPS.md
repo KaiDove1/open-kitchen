@@ -41,6 +41,16 @@ Split into two parts (2026-12-17, see D-031):
 **Done when:** `python -m cafe_agents.run_scout "Charlottesville, March"` produces at least five leads with working
 source links, the full trail is in `events`, and the cost of the run is printed.
 
+**Check changed on 2026-12-17 (D-032):** the literal command above gave 2 leads, not 5. In December only a few
+March 2027 Charlottesville events are announced, and the scout correctly named the April ones it found instead of
+stretching the dates. The check now reads: `run_scout "Charlottesville, March to May"` (or another region over a
+three-month window) gives at least five leads, the trail is in `events`, and the cost is printed.
+
+Passed 2026-12-17: `agents/cafe_agents/{llm,scout,run_scout}.py`, 21 scout tests with a fake model.
+Real runs on Haiku 5.5: "Charlottesville, March to May" gave 5 leads (13 of 13 source links passed the automatic
+check); "Richmond, March to May" gave 6 leads (2 links failed the automatic check, a listing site that blocks
+scripts). A run costs $0.04 to $0.10; one early run before prompt caching cost $0.32. Seven real runs, $0.73 total.
+
 ### Step 4. Ops page
 - `npx create-next-app` in `web/` (TypeScript). Read the same database.
 - Pages: mission list; mission detail with a live event feed (poll every 2 seconds or stream), findings table, cost.

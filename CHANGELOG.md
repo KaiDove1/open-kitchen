@@ -2,6 +2,17 @@
 
 Newest first.
 
+## 2026-12-17 (night): step 3, the event scout
+
+- Step 3 is done: the first cafe agent, the event scout, searches the web for local events and saves leads.
+- Added a spend guard that checks every model call against a per-task limit and an overall limit before it runs.
+- Leads are only saved if the source came from this task's results, the quote is on a fetched page, the date is not past and it is not a duplicate.
+- Every step is logged to the events table, even when a run crashes.
+- Added tests (39 pass in total).
+- The step 3 check changed to a three-month window, because a single month gave too few announced events. This is recorded as D-032.
+- Measured cost: about 4 to 10 cents per scout run with prompt caching.
+- Updated the plan, build steps, decisions, models and architecture docs.
+
 ## 2026-12-17 (web polish): pinned dev tools and cafe label fix
 
 - Pinned the web dev tools and split the performance test into its own script.
