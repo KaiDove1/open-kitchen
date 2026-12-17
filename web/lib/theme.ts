@@ -43,6 +43,20 @@ export const findingBadgeColor = {
   private: "#7c3aed", // violet: "private" tag on the forecast (business sales volume, ops page only)
 } as const;
 
+// Check and Approval panels (step 9; keys = CheckVerdict and ApprovalStatus in lib/contracts/ops.ts).
+// Always show the word too (CHECK_VERDICT_LABELS, the approval status); colour is a hint only.
+export const checkVerdictColor = {
+  passed: "#16a34a", // green, same as a done mission
+  retry: "#ea580c", // orange: still working
+  needs_human: "#dc2626", // red
+} as const;
+
+export const approvalStatusColor = {
+  pending: "#ca8a04", // dark yellow, same as a waiting_approval mission
+  approved: "#16a34a", // green
+  rejected: "#6b7280", // dark grey, same as a cancelled mission
+} as const;
+
 // Light tints for the lanes of the crew map.
 export const groupTint = {
   main: "#f3f4f6",

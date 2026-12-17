@@ -12,6 +12,17 @@
 // missions.status, exactly the CHECK list in db/schema.sql.
 export type MissionStatus = "queued" | "running" | "waiting_approval" | "done" | "failed" | "cancelled";
 
+// The word StatusBadge shows for each status (step 9). Colour is in theme.missionStatusColor; always show the word.
+// waiting_approval: the agents are finished and a checked draft waits for the owner's Approve or Reject.
+export const MISSION_STATUS_LABELS: Record<MissionStatus, string> = {
+  queued: "queued",
+  running: "running",
+  waiting_approval: "waiting for approval",
+  done: "done",
+  failed: "failed",
+  cancelled: "cancelled",
+};
+
 // events.type, exactly the CHECK list in db/schema.sql.
 export type OpsEventType =
   | "mission_started"
@@ -178,6 +189,8 @@ export const OPS_AGENTS = {
   pricer: "Pricer",
   forecaster: "Forecaster", // step 8
   drafter: "Drafter", // step 8
+  checker: "Checker", // step 9: agents/cafe_agents/checker.py (events, one check_draft task, check_result findings)
+  owner: "Owner", // step 9: the person who decides an approval; written by the web (approval_decided events), no tasks
 } as const;
 export type OpsAgent = keyof typeof OPS_AGENTS;
 export function opsAgentLabel(agent: string): string {
@@ -190,12 +203,13 @@ export const PRICED_DRINKS = ["latte", "cold brew", "matcha latte", "iced tea", 
 export type MenuDrink = (typeof PRICED_DRINKS)[number] | "other";
 
 // The agents that run after the analyst, one task each, in mission order (step 7: menu, pricer; step 8:
-// forecaster, drafter).
-export const LATER_AGENTS = ["menu", "pricer", "forecaster", "drafter"] as const;
+// forecaster, drafter; step 9: checker, kind 'check_draft'). The drafter keeps one task across its retries.
+export const LATER_AGENTS = ["menu", "pricer", "forecaster", "drafter", "checker"] as const;
 export type LaterAgent = (typeof LATER_AGENTS)[number];
 
 // One task of an agent in LATER_AGENTS: a tasks row with agent 'menu' (kind 'collect_menu_prices'), 'pricer'
-// (kind 'price_plan'), 'forecaster' (kind 'forecast') or 'drafter' (kind 'draft_application'), children of the
+// (kind 'price_plan'), 'forecaster' (kind 'forecast'), 'drafter' (kind 'draft_application') or 'checker'
+// (kind 'check_draft'), children of the
 // manager task. Created only when the mission reaches them, so a mission that stops after the analyst has none.
 // Produced by: web-data (lib/server/ops/). Read by: web-ui (the "who is working" strip, beside the scouts).
 export type AgentTaskView = {
@@ -279,7 +293,7 @@ export type PricePlanView = {
 };
 
 // Fixed text shown above the price plan. web-qa checks for it.
-export const PRICE_PLAN_NOTE = "Proposal only. Nothing changes a price; approvals come in step 9.";
+export const PRICE_PLAN_NOTE = "Proposal only. Nothing on this page changes a price.";
 
 // ---- Step 8: forecaster and drafter ----------------------------------------------------------------------------
 
@@ -368,19 +382,21 @@ export function draftNumberSource(field: string): string {
   return Object.hasOwn(lead, field) ? lead[field] : field;
 }
 
-// The drafter's application for the top lead: the ONE findings row of kind "draft" (agent 'drafter') of the
-// mission; if there were ever two, the newest (created_at, then id) wins. data = Draft in drafter.py:
-// {lead_id, kind: "application", text, numbers_used{field: value}, inputs{lead_id, price_plan_id, forecast_id,
-// profile_version}, paragraph_from: "model" | "template"}.
+// The drafter's application for the top lead: the newest findings row of kind "draft" (agent 'drafter') of the
+// mission (created_at, then id). From step 9 a mission can have up to CHECK_MAX_ATTEMPTS drafts (one per attempt,
+// title "Application for <lead> (attempt N)" from attempt 2); the newest is the one that counts.
+// data = Draft in drafter.py: {lead_id, kind: "application", text, numbers_used{field: value}, inputs{lead_id,
+// price_plan_id, forecast_id, profile_version}, paragraph_from: "model" | "template", missing[], attempt}.
 // text holds web text (the lead name, venue) and one model-written paragraph: UNTRUSTED. Render it as React text
 // inside <pre> (white-space: pre-wrap), never as HTML or Markdown, never with dangerouslySetInnerHTML.
-// Nothing is sent: the checker and approvals come in step 9.
+// Nothing is sent, ever: approving only marks it approved (see APPROVAL_NOTE).
 // Mapping rules (map defensively, data is jsonb):
 // - text: data.text when a string, else "".
 // - numbersUsed: entries whose value is a string, sorted by field (jsonb does not keep key order); from =
 //   draftNumberSource(field).
 // - inputs: each value a string, else null. paragraphFrom: "model" or "template", else null.
-// - leadName: findings.title without "Application for "; web text.
+// - leadName: findings.title without "Application for " and without a trailing " (attempt N)"; web text.
+// - attempt (step 9): data.attempt when an integer >= 1, else 1 (step 8 drafts have no attempt field).
 // - missing: the string entries of data.missing ("prices" and/or "forecast": the draft was made without
 //   them), else [] when data.missing is absent or not an array.
 // Produced by: web-data (lib/server/ops/). Read by: web-ui (the Draft panel on /ops/[id]).
@@ -399,10 +415,11 @@ export type DraftView = {
   };
   paragraphFrom: "model" | "template" | null;
   missing: string[]; // inputs the draft was made without, e.g. ["prices", "forecast"]; [] when complete
+  attempt: number; // step 9: 1, 2 or 3 (CHECK_MAX_ATTEMPTS); the third always uses the template paragraph
 };
 
 // Fixed texts for the Draft panel. web-qa checks for them.
-export const DRAFT_NOTE = "Draft only. Nothing is sent; the checker and approvals come in step 9.";
+export const DRAFT_NOTE = "Draft only. Nothing is sent: the checker reads it first, then it waits for the owner.";
 export const DRAFT_TEMPLATE_BADGE = "template paragraph"; // shown when paragraphFrom is "template"
 // When DraftView.missing is not empty: DRAFT_INCOMPLETE_PREFIX + missing.join(", no "),
 // e.g. "Incomplete: no prices, no forecast".
@@ -410,6 +427,150 @@ export const DRAFT_INCOMPLETE_PREFIX = "Incomplete: no ";
 // Shown on finished missions that have no forecast / no draft finding.
 export const FORECAST_NOT_SAVED = "No forecast was saved for this mission.";
 export const DRAFT_NOT_SAVED = "No draft was saved for this mission.";
+
+// ---- Step 9: checker and approvals (D-038) ---------------------------------------------------------------------
+
+// At most this many drafts per mission: the first and two retries. Mirrors MAX_DRAFTS in agents/cafe_agents/graph.py.
+export const CHECK_MAX_ATTEMPTS = 3;
+
+// CheckResult.verdict in agents/cafe_agents/checker.py.
+// passed: an approval waits. retry: only the paragraph was wrong, the drafter tries again (seen only while running).
+// needs_human: a number, source, private value or structure was wrong; no approval row, no override.
+export type CheckVerdict = "passed" | "retry" | "needs_human";
+
+// Problem.kind in checker.py (ProblemKind). "paragraph" and "claim" are the only kinds a retry can fix.
+export type CheckProblemKind = "number" | "source" | "private" | "structure" | "paragraph" | "claim" | "review_unavailable";
+
+// One entry of CheckResult.problems. text is a FIXED sentence written by checker.py code, never model or web text
+// (the lead name is not in it), so it is safe to show; still render it as text.
+export type CheckProblemView = {
+  kind: CheckProblemKind | "other"; // "other" when the stored kind is not one of the known ones
+  text: string;
+};
+
+// The checker's verdict on the newest draft: the newest findings row of kind "check_result" (agent 'checker') of
+// the mission (created_at, then id); one row per draft attempt. data = CheckResult in checker.py:
+// {draft_id, attempt, passed, verdict, problems[{kind, text}], checked{field: value}}.
+// Mapping rules (map defensively, data is jsonb):
+// - draftId: data.draft_id when a string, else null. The panel shows the check beside the draft only when
+//   draftId === DraftView.id; otherwise it says the check is for an older draft (should not happen once finished).
+// - attempt: data.attempt when an integer >= 1, else 1.
+// - verdict: data.verdict when one of CheckVerdict, else "needs_human" (an unreadable check never counts as passed).
+// - passed: verdict === "passed" AND data.passed === true.
+// - problems: entries that are objects with a string text; kind as above. Stored order.
+// - checked: entries whose value is a string, sorted by field, from = draftNumberSource(field) (same fields as
+//   Draft.numbers_used: "price.<drink>", "lead.start_date"). This is what the checker recomputed itself.
+// Produced by: web-data (lib/server/ops/rows.ts toCheck). Read by: web-ui (the Check panel on /ops/[id]).
+export type CheckView = {
+  id: string; // uuid of the check_result finding (approvals.payload.check_id points here)
+  draftId: string | null;
+  attempt: number; // show "attempt N of CHECK_MAX_ATTEMPTS"
+  verdict: CheckVerdict;
+  passed: boolean;
+  problems: CheckProblemView[]; // [] when passed
+  checked: DraftNumberView[];
+};
+
+// Verdict words for the Check panel. Always show the word; colour (theme.checkVerdictColor) is a hint only.
+export const CHECK_VERDICT_LABELS: Record<CheckVerdict, string> = {
+  passed: "Passed",
+  retry: "Sent back to the drafter",
+  needs_human: "Needs a person",
+};
+
+// approvals.status, exactly the CHECK list in db/schema.sql.
+export type ApprovalStatus = "pending" | "approved" | "rejected";
+
+// The newest approvals row of the mission (created_at, then id). Only kind 'send_application' exists today (no
+// change_price approvals until something can change a price, D-038). payload = {draft_id, check_id, lead_id,
+// price_plan_id, text_sha256}; the server reads it and sends only the fields below, never the payload itself.
+// Mapping rules:
+// - draftId, checkId, textSha256: the payload string, else null.
+// - textMatches: computed by the server: sha256 (hex, UTF-8) of the text of the draft finding payload.draft_id
+//   (same mission, kind 'draft') equals payload.text_sha256. false when the draft or hash is missing.
+//   The worker hashes with Python hashlib.sha256(text.encode()).hexdigest(); Node's
+//   createHash("sha256").update(text, "utf8").digest("hex") gives the same string.
+// - checkPassed: computed by the server (D-038: a failed check has no override, and the web must not rely on the
+//   Python worker alone for that). true only when ALL hold for the findings row whose id = payload.check_id:
+//   same mission as the approval, kind 'check_result', data.verdict === "passed", data.passed === true, and
+//   data.draft_id === payload.draft_id (both strings). Anything missing or of the wrong
+//   type gives false. Same reading as CheckView.passed, plus the same-draft check.
+// - decidedBy: approvals.decided_by ('owner' when decided from the ops page), else null.
+// The rule for the buttons and the POST: textMatches false or checkPassed false refuses ONLY "approve" (409
+// text_changed / check_not_passed; text_changed is tested first). "reject" stays allowed while the approval is
+// pending, so a mission is never stuck in waiting_approval: rejecting sends nothing and is always safe.
+// summary is written by run_scout.py but contains the lead name (web text): render as text only.
+// note is the owner's own words from the reject/approve form: render as text only.
+// Produced by: web-data (lib/server/ops/). Read by: web-ui (the Approval panel on /ops/[id]).
+export type ApprovalView = {
+  id: string; // approvals.id (uuid); POST /api/ops/approvals/<id>
+  kind: string; // "send_application"
+  summary: string;
+  status: ApprovalStatus;
+  createdAt: string; // ISO 8601
+  decidedAt: string | null;
+  decidedBy: string | null; // show with opsAgentLabel(): "owner" -> "Owner"
+  note: string | null;
+  // The draft that was checked. "Copy approved text" copies that draft's text only, and only when status is
+  // "approved" AND textMatches is true (otherwise the text on the page is not the text that was approved).
+  draftId: string | null;
+  checkId: string | null;
+  textSha256: string | null;
+  textMatches: boolean; // false: show APPROVAL_TEXT_CHANGED; no Approve button (POST approve: 409); Reject stays
+  checkPassed: boolean; // false: show APPROVAL_CHECK_NOT_PASSED; no Approve button (POST approve: 409); Reject stays
+};
+
+// Limits for the decision form, shared by the form and the POST check.
+export const APPROVAL_LIMITS = {
+  noteMaxChars: 500, // after trim; an empty note is stored as NULL
+} as const;
+
+// POST /api/ops/approvals/[id] body (JSON, Content-Type application/json). Unknown fields: 400 invalid.
+// Produced by: web-ui (the Approval panel, after its confirm step). Read by: web-data (rows.ts checkApprovalDecision).
+export type ApprovalDecision = "approve" | "reject";
+export type ApprovalDecisionRequest = {
+  decision: ApprovalDecision;
+  note?: string; // optional, trimmed length 0..APPROVAL_LIMITS.noteMaxChars
+};
+
+// POST /api/ops/approvals/[id] answer: 200 with the decided approval and the mission's new status
+// ("done" after approve, "cancelled" after reject). Errors: OpsErrorResponse (see OpsErrorCode).
+// Produced by: web-data. Read by: web-ui.
+export type ApprovalDecisionResponse = {
+  approval: ApprovalView;
+  missionStatus: MissionStatus;
+};
+
+// The one plain sentence web-data writes as events.summary (agent 'owner', type 'approval_decided').
+// Fixed text: no note, no lead name, so the feed never shows owner or web text from this event.
+export const APPROVAL_DECIDED_SUMMARIES: Record<ApprovalDecision, string> = {
+  approve: "The owner approved the application. Nothing was sent; the owner pastes it into the organiser's form.",
+  reject: "The owner rejected the application. The mission is cancelled.",
+};
+
+// Fixed texts for the Check and Approval panels. web-qa checks for them.
+export const APPROVAL_NOTE =
+  "Approving sends nothing. After you approve, copy the text and paste it into the organiser's form yourself.";
+export const CHECK_NO_OVERRIDE_NOTE =
+  "This draft did not pass the check, so it cannot be approved. There is no override: fix the cause and run a new mission.";
+export const CHECK_RETRY_NOTE = "The paragraph goes back to the drafter for another attempt.";
+export const CHECK_OLDER_DRAFT_NOTE = "This check is for an older draft attempt.";
+export const CHECK_NOT_SAVED = "No check was saved for this mission.";
+export const APPROVAL_TEXT_CHANGED =
+  "The draft text no longer matches the text the checker passed, so it cannot be approved. You can still reject it.";
+export const APPROVAL_CHECK_NOT_PASSED =
+  "This approval does not point to a passed check of this draft, so it cannot be approved. You can still reject it.";
+
+// The 409 messages of POST /api/ops/approvals/[id] (OpsErrorResponse.message). Fixed text, no ids, no web text.
+export const APPROVAL_ERROR_MESSAGES = {
+  text_changed: "The draft text no longer matches the text the checker passed. Only Reject is possible.",
+  check_not_passed: "This approval does not point to a passed check of this draft. Only Reject is possible.",
+} as const;
+export const APPROVAL_CONFIRM = {
+  approve: "Approve this application? Nothing is sent; you paste the text into the organiser's form yourself.",
+  reject: "Reject this application? The mission is cancelled and cannot be approved later.",
+} as const;
+export const APPROVAL_COPY_LABEL = "Copy approved text";
 
 // Overall model spend since the guard's start date (the same sum the Python spend guard uses).
 // remainingUsd = limitUsd - SUM(events.cost_usd) WHERE model IS NOT NULL AND created_at >= since. Can go below 0.
@@ -448,6 +609,9 @@ export type MissionDetailResponse = {
   // Step 8. Optional for the same reason; web-data always sends them.
   forecast?: ForecastView | null; // kind "forecast", newest; null until the forecaster has saved one
   draft?: DraftView | null; // kind "draft", newest; null until the drafter has saved one
+  // Step 9. Optional for the same reason; web-data always sends them.
+  check?: CheckView | null; // kind "check_result", newest; null until the checker has saved one
+  approval?: ApprovalView | null; // newest approvals row; null when none (a failed check never makes one)
   serverTime: string; // ISO; compare with the last event's createdAt for "stalled", so the PC clock does not matter
 };
 
@@ -465,11 +629,27 @@ export type NewMissionResponse = { mission: Mission };
 // Any 4xx answer from the ops API. message is plain text for the page to show.
 // invalid (400): bad JSON, request too short/long, unknown fields. confirm_needed (400): real run without confirmSpend.
 // busy (409): a mission is queued or running. no_budget (409): real run with remainingUsd below missionLimitUsd.
-// forbidden (403): wrong Origin or Host. not_found (404): production, or no such mission.
-export type OpsErrorCode = "invalid" | "confirm_needed" | "busy" | "no_budget" | "forbidden" | "not_found";
+// forbidden (403): wrong Origin or Host. not_found (404): production, or no such mission or approval (also a
+// malformed uuid). Step 9, POST /api/ops/approvals/[id], both 409 and nothing changes:
+// already_decided: the approval is not pending, or its mission is no longer waiting_approval (any decision).
+// text_changed: decision "approve" only: the draft's text no longer hashes to approvals.payload.text_sha256.
+// check_not_passed: decision "approve" only: ApprovalView.checkPassed would be false (re-checked inside the
+// transaction, like text_changed). Order: not_found, already_decided, text_changed, check_not_passed.
+// "reject" is never refused for text_changed or check_not_passed. Messages: APPROVAL_ERROR_MESSAGES.
+export type OpsErrorCode =
+  | "invalid"
+  | "confirm_needed"
+  | "busy"
+  | "no_budget"
+  | "forbidden"
+  | "not_found"
+  | "already_decided"
+  | "text_changed"
+  | "check_not_passed";
 export type OpsErrorResponse = { error: OpsErrorCode; message: string };
 
 // Missions in these states never change again: stop polling.
+// waiting_approval is NOT in it: the page keeps polling, so a decision (from this tab or another) shows up.
 export const FINISHED_STATUSES: readonly MissionStatus[] = ["done", "failed", "cancelled"];
 
 // One mission's shared spend cap (step 6, D-035): 3 scouts at $0.25 each plus the analyst, all from one budget.

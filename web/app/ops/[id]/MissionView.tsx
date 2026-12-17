@@ -5,6 +5,8 @@ import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type {
   AgentTaskView,
+  ApprovalView,
+  CheckView,
   DraftView,
   EventScoreView,
   ForecastView,
@@ -17,10 +19,12 @@ import type {
   PricePlanView,
   ScoutView,
 } from "@/lib/contracts/ops";
-import { DRAFT_NOT_SAVED, FINISHED_STATUSES, FORECAST_NOT_SAVED, OPS_LIMITS, OPS_SECTION_IDS, opsAgentLabel } from "@/lib/contracts/ops";
+import { CHECK_NOT_SAVED, DRAFT_NOT_SAVED, FINISHED_STATUSES, FORECAST_NOT_SAVED, OPS_LIMITS, OPS_SECTION_IDS, opsAgentLabel } from "@/lib/contracts/ops";
 import AgentTaskStrip from "@/components/AgentTaskStrip";
 import MenuItemsList from "@/components/MenuItemsList";
 import PricePlanTable from "@/components/PricePlanTable";
+import ApprovalPanel from "@/components/ApprovalPanel";
+import CheckPanel from "@/components/CheckPanel";
 import DraftPanel from "@/components/DraftPanel";
 import ForecastPanel from "@/components/ForecastPanel";
 import FindingsTable from "@/components/FindingsTable";
@@ -41,11 +45,14 @@ export default function MissionView() {
   const [pricePlan, setPricePlan] = useState<PricePlanView | null>(null);
   const [forecast, setForecast] = useState<ForecastView | null>(null);
   const [draft, setDraft] = useState<DraftView | null>(null);
+  const [check, setCheck] = useState<CheckView | null>(null);
+  const [approval, setApproval] = useState<ApprovalView | null>(null);
   const [merge, setMerge] = useState<MergeView | null>(null);
   const [serverTime, setServerTime] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const lastId = useRef<string | null>(null);
+  const decidedIds = useRef(new Set<string>()); // approvals decided in this tab; older poll answers must not undo them
   const finished = mission ? FINISHED_STATUSES.includes(mission.status) : false;
 
   useEffect(() => {
@@ -69,11 +76,13 @@ export default function MissionView() {
         }
         const data = (await res.json()) as MissionDetailResponse;
         if (!alive) return;
+        // A poll that started before our POST committed can still say "pending". Ignore that approval (and its status).
+        const stale = data.approval?.status === "pending" && decidedIds.current.has(data.approval.id);
         if (data.events.length > 0) {
           lastId.current = data.events[data.events.length - 1].id;
           setEvents((prev) => [...prev, ...data.events]);
         }
-        setMission(data.mission);
+        if (!stale) setMission(data.mission);
         setFindings(data.findings);
         setScores(data.scores ?? []);
         setScouts(data.scouts ?? []);
@@ -83,6 +92,8 @@ export default function MissionView() {
         setPricePlan(data.pricePlan ?? null);
         setForecast(data.forecast ?? null);
         setDraft(data.draft ?? null);
+        setCheck(data.check ?? null);
+        if (!stale) setApproval(data.approval ?? null);
         setServerTime(data.serverTime);
         setFailed(false);
         if (FINISHED_STATUSES.includes(data.mission.status)) done = true;
@@ -268,6 +279,35 @@ export default function MissionView() {
                 No draft yet.
               </p>
             )
+          )}
+
+          {check ? (
+            <section id="check" aria-label="Check">
+              <h2 className={styles.h2}>Check</h2>
+              <CheckPanel check={check} draft={draft} />
+            </section>
+          ) : (
+            finished &&
+            draft && (
+              <p className={styles.note} data-testid="check-missing">
+                {CHECK_NOT_SAVED}
+              </p>
+            )
+          )}
+
+          {approval && (
+            <section id="approval" aria-label="Approval">
+              <h2 className={styles.h2}>Approval</h2>
+              <ApprovalPanel
+                approval={approval}
+                draft={draft}
+                onDecided={(a, status) => {
+                  decidedIds.current.add(a.id);
+                  setApproval(a);
+                  setMission((m) => (m ? { ...m, status } : m));
+                }}
+              />
+            </section>
           )}
 
           {menuItems.length > 0 && (

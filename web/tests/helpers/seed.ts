@@ -2,6 +2,7 @@
 // The connection string is read from web/.env.local and is never printed.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { createHash } from "node:crypto";
 import pg from "pg";
 
 function databaseUrl(): string {
@@ -465,4 +466,120 @@ export async function seedForecastRunning(): Promise<string> {
   await db().query(`INSERT INTO tasks (mission_id, agent, kind, input, status, created_at, started_at) VALUES ($1, 'forecaster', 'forecast', '{}', 'running', $2, $2)`, [id, new Date(now - 5_000)]);
   await addEvent(id, "mission_started", "Test forecast running started", 0, new Date(now - 10_000));
   return id;
+}
+
+// ---- Step 9: checker, approvals, scoreboard ------------------------------------------------------------------
+export const AP_LEAD = "Test Approval Fair";
+export const AP_TEXT = "Dear organiser,\n\nWe would love to serve at Test Approval Fair.\nLatte $4.50.\n";
+export const AP_NOTE = "Test: owner note that must stay out of the event feed";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- test helper: rows are read by column name
+export async function sql(text: string, params: unknown[] = []): Promise<Record<string, any>[]> {
+  return (await db().query(text, params)).rows;
+}
+
+type ApOpts = {
+  verdict?: "passed" | "needs_human" | "retry";
+  hash?: "match" | "wrong"; // wrong = text_sha256 of other text
+  withApproval?: boolean;
+  attempt?: number;
+  problems?: { kind: string; text: string }[];
+  // "other_draft": the check is a passed check of a different draft of the same mission (data.draft_id differs).
+  checkOf?: "this_draft" | "other_draft";
+};
+export type ApSeed = { id: string; approvalId: string | null; draftId: string; checkId: string };
+
+// A fresh is_demo "Test: approval" mission in waiting_approval with a draft, a check_result and (by default) one
+// pending send_application approval whose hash matches the draft text. Never queued or running.
+export async function seedApproval(o: ApOpts = {}): Promise<ApSeed> {
+  const verdict = o.verdict ?? "passed";
+  const attempt = o.attempt ?? 1;
+  const t0 = Date.now() - 600_000;
+  const at = (s: number) => new Date(t0 + s * 1000);
+  const id: string = (await db().query(
+    `INSERT INTO missions (title, prompt, status, is_demo, created_at, started_at)
+     VALUES ('Test: approval', 'Test: approval prompt', 'waiting_approval', true, $1, $1) RETURNING id`, [at(0)],
+  )).rows[0].id;
+  const task = async (agent: string, kind: string, parent: string | null, from: number) =>
+    (await db().query(
+      `INSERT INTO tasks (mission_id, parent_task_id, agent, kind, input, status, created_at, started_at, finished_at)
+       VALUES ($1, $2, $3, $4, '{}', 'done', $5, $5, $6) RETURNING id`, [id, parent, agent, kind, at(from), at(from + 1)],
+    )).rows[0].id;
+  const manager = await task("manager", "plan_scouts", null, 1);
+  const tDraft = await task("drafter", "draft_application", manager, 10);
+  const tCheck = await task("checker", "check_draft", manager, 12);
+  const lead = (await db().query(
+    `INSERT INTO findings (mission_id, agent, kind, title, data, sources, score, created_at)
+     VALUES ($1, 'scout', 'event_lead', $2, $3, '[]', 0.7, $4) RETURNING id`,
+    [id, AP_LEAD, JSON.stringify({ city: "Testville", start_date: "2027-05-02", event_type: "market", quotes_checked_on_page: true }), at(5)],
+  )).rows[0].id;
+  const draftId: string = (await db().query(
+    `INSERT INTO findings (mission_id, task_id, agent, kind, title, data, sources, created_at) VALUES ($1, $2, 'drafter', 'draft', $3, $4, '[]', $5) RETURNING id`,
+    [id, tDraft, attempt > 1 ? `Application for ${AP_LEAD} (attempt ${attempt})` : `Application for ${AP_LEAD}`, JSON.stringify({
+      lead_id: lead, kind: "application", text: AP_TEXT, numbers_used: { "price.latte": "$4.50", "lead.start_date": "2027-05-02" },
+      paragraph_from: "model", missing: [], attempt,
+      inputs: { lead_id: lead, price_plan_id: null, forecast_id: null, profile_version: "demo-1" },
+    }), at(11)],
+  )).rows[0].id;
+  let checkedDraft = draftId;
+  if (o.checkOf === "other_draft") {
+    checkedDraft = (await db().query(
+      `INSERT INTO findings (mission_id, task_id, agent, kind, title, data, sources, created_at) VALUES ($1, $2, 'drafter', 'draft', $3, $4, '[]', $5) RETURNING id`,
+      [id, tDraft, `Application for ${AP_LEAD} (older)`, JSON.stringify({ lead_id: lead, kind: "application", text: "Test: an older draft", numbers_used: {}, paragraph_from: "template", missing: [], attempt: 1 }), at(6)],
+    )).rows[0].id;
+  }
+  const checkId: string = (await db().query(
+    `INSERT INTO findings (mission_id, task_id, agent, kind, title, data, sources, created_at) VALUES ($1, $2, 'checker', 'check_result', $3, $4, '[]', $5) RETURNING id`,
+    [id, tCheck, `Check for ${AP_LEAD}`, JSON.stringify({
+      draft_id: checkedDraft, attempt, passed: verdict === "passed", verdict, problems: o.problems ?? [],
+      checked: { "price.latte": "$4.50", "lead.start_date": "2027-05-02" },
+    }), at(13)],
+  )).rows[0].id;
+  let approvalId: string | null = null;
+  if (o.withApproval ?? (verdict === "passed")) {
+    const sha = createHash("sha256").update(o.hash === "wrong" ? AP_TEXT + "tampered" : AP_TEXT, "utf8").digest("hex");
+    approvalId = (await db().query(
+      `INSERT INTO approvals (mission_id, task_id, kind, summary, payload, created_at)
+       VALUES ($1, $2, 'send_application', $3, $4, $5) RETURNING id`,
+      [id, tCheck, `Send the application for ${AP_LEAD}`, JSON.stringify({ draft_id: draftId, check_id: checkId, lead_id: lead, price_plan_id: null, text_sha256: sha, missing: [] }), at(14)],
+    )).rows[0].id;
+  }
+  await db().query(`INSERT INTO events (mission_id, agent, type, summary, cost_usd, created_at) VALUES ($1, 'manager', 'mission_started', 'Test approval mission started', 0, $2)`, [id, at(0.5)]);
+  await db().query(`INSERT INTO events (mission_id, task_id, agent, type, summary, cost_usd, created_at) VALUES ($1, $2, 'checker', 'tool_call', 'Test: checker reading the draft', 0, $3)`, [id, tCheck, at(12.5)]);
+  return { id, approvalId, draftId, checkId };
+}
+
+// Safety net: any "Test: approval" demo mission still waiting is closed (UPDATE only).
+export async function closeWaitingTestMissions(): Promise<void> {
+  await db().query(`UPDATE missions SET status = 'cancelled', finished_at = now() WHERE title = 'Test: approval' AND is_demo AND status = 'waiting_approval'`);
+}
+
+// ---- Scoreboard, non-empty branch ------------------------------------------------------------------------------
+// One finished is_demo = false "Test:" mission with a done scout task, a passed check_result and a pending approval,
+// and no events (events are append-only and are never written for it). Removed by deleteRealTestMission in afterAll.
+export async function seedRealTestMission(): Promise<string> {
+  const id: string = (await db().query(
+    `INSERT INTO missions (title, prompt, status, is_demo, created_at, started_at, finished_at)
+     VALUES ('Test: real scoreboard', 'Test: real scoreboard prompt', 'done', false, now(), now(), now()) RETURNING id`,
+  )).rows[0].id;
+  await db().query(
+    `INSERT INTO tasks (mission_id, agent, kind, input, status, created_at, started_at, finished_at)
+     VALUES ($1, 'scout', 'scout_region', '{}', 'done', now(), now(), now())`, [id],
+  );
+  await db().query(
+    `INSERT INTO findings (mission_id, agent, kind, title, data, sources) VALUES ($1, 'checker', 'check_result', 'Test: check', $2, '[]')`,
+    [id, JSON.stringify({ draft_id: "x", attempt: 1, passed: true, verdict: "passed", problems: [], checked: {} })],
+  );
+  await db().query(`INSERT INTO approvals (mission_id, kind, summary, payload) VALUES ($1, 'send_application', 'Test: approval row', '{}')`, [id]);
+  return id;
+}
+
+// Deletes only a non-demo "Test: real scoreboard" mission by id (rows of the other tables go with it by ON DELETE CASCADE).
+export async function deleteRealTestMission(id: string): Promise<void> {
+  await db().query(`DELETE FROM missions WHERE id = $1 AND is_demo = false AND title = 'Test: real scoreboard'`, [id]);
+}
+
+// Safety net for a run that died before afterAll.
+export async function deleteStrayRealTestMissions(): Promise<void> {
+  await db().query(`DELETE FROM missions WHERE is_demo = false AND title = 'Test: real scoreboard' AND status = 'done'`);
 }

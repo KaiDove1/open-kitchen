@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import type { MissionDetailResponse } from "@/lib/contracts/ops";
 import {
   agentTasksFor,
+  checkAndApprovalFor,
   eventsAfter,
   forecastAndDraftFor,
   findingsFor,
@@ -28,7 +29,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   }
   const mission = await getMission(id);
   if (!mission) return errorResponse(404, "not_found", "No such mission.");
-  const [events, findings, scores, scouts, merge, agentTasks, menuAndPlan, forecastAndDraft] = await Promise.all([
+  const [events, findings, scores, scouts, merge, agentTasks, menuAndPlan, forecastAndDraft, checkAndApproval] = await Promise.all([
     eventsAfter(id, afterParam ?? "0"),
     findingsFor(id),
     scoresFor(id),
@@ -37,6 +38,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     agentTasksFor(id),
     menuAndPlanFor(id),
     forecastAndDraftFor(id),
+    checkAndApprovalFor(id),
   ]);
   const body: MissionDetailResponse = {
     mission,
@@ -50,6 +52,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     pricePlan: menuAndPlan.pricePlan,
     forecast: forecastAndDraft.forecast,
     draft: forecastAndDraft.draft,
+    check: checkAndApproval.check,
+    approval: checkAndApproval.approval,
     serverTime: new Date().toISOString(),
   };
   return Response.json(body, { headers: { "Cache-Control": "no-store" } });

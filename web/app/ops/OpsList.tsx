@@ -49,6 +49,11 @@ export default function OpsList() {
     <main className={styles.page} style={opsVars}>
       <h1 className={styles.h1}>Ops: missions</h1>
       <p className={styles.note}>Dev only. Real missions from the events log, so never public.</p>
+      <nav aria-label="Ops pages">
+        <Link className={styles.link} href="/ops/scoreboard">
+          Scoreboard
+        </Link>
+      </nav>
 
       {failed && (
         <p role="alert" className={styles.warn}>

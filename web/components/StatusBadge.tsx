@@ -1,5 +1,6 @@
 // A mission status as a coloured dot plus the word (never colour alone). Shared by the ops list and detail.
 import type { MissionStatus } from "@/lib/contracts/ops";
+import { MISSION_STATUS_LABELS } from "@/lib/contracts/ops";
 import { missionStatusColor } from "@/lib/theme";
 
 export default function StatusBadge({ status }: { status: MissionStatus }) {
@@ -12,11 +13,11 @@ export default function StatusBadge({ status }: { status: MissionStatus }) {
           width: 10,
           height: 10,
           borderRadius: "50%",
-          background: missionStatusColor[status],
+          background: missionStatusColor[status] ?? "#888",
           marginRight: 6,
         }}
       />
-      {status.replace("_", " ")}
+      {MISSION_STATUS_LABELS[status] ?? String(status).replace("_", " ")}
     </span>
   );
 }

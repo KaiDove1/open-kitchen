@@ -1,6 +1,14 @@
 // Pure row mapping and request checks for the ops API. No pg, no server-only: node --test imports this file.
+import { createHash } from "node:crypto";
 import type {
   AgentTaskView,
+  ApprovalDecisionRequest,
+  ApprovalStatus,
+  ApprovalView,
+  CheckProblemKind,
+  CheckProblemView,
+  CheckVerdict,
+  CheckView,
   BaselineView,
   DraftNumberView,
   DraftView,
@@ -27,6 +35,7 @@ import type {
   TaskStatus,
 } from "../../contracts/ops.ts";
 import {
+  APPROVAL_LIMITS,
   BASELINE_LABELS,
   LATER_AGENTS,
   OPS_AGENTS,
@@ -385,7 +394,7 @@ export function toDraft(r: Row): DraftView {
   return {
     id: String(r.id),
     leadId: str(d.lead_id),
-    leadName: stripPrefix(String(r.title ?? ""), "Application for "),
+    leadName: stripPrefix(String(r.title ?? ""), "Application for ").replace(/ \(attempt \d+\)$/, ""),
     kind: str(d.kind) ?? "application",
     text: str(d.text) ?? "",
     numbersUsed,
@@ -397,14 +406,109 @@ export function toDraft(r: Row): DraftView {
     },
     paragraphFrom: d.paragraph_from === "model" || d.paragraph_from === "template" ? d.paragraph_from : null,
     missing: strList(d.missing),
+    attempt: attemptOf(d.attempt),
   };
+}
+
+function attemptOf(v: unknown): number {
+  return typeof v === "number" && Number.isInteger(v) && v >= 1 ? v : 1;
+}
+
+// ---- Step 9: checker and approvals ----
+
+const CHECK_VERDICTS: readonly string[] = ["passed", "retry", "needs_human"];
+const CHECK_KINDS: readonly string[] = ["number", "source", "private", "structure", "paragraph", "claim", "review_unavailable"];
+
+function numbersFrom(v: unknown): DraftNumberView[] {
+  return Object.entries(obj(v))
+    .filter((e): e is [string, string] => typeof e[1] === "string")
+    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+    .map(([field, value]) => ({ field, value, from: draftNumberSource(field) }));
+}
+
+export function toCheck(r: Row): CheckView {
+  const d = obj(r.data);
+  const verdict: CheckVerdict = CHECK_VERDICTS.includes(d.verdict as string) ? (d.verdict as CheckVerdict) : "needs_human";
+  const problems: CheckProblemView[] = [];
+  if (Array.isArray(d.problems)) {
+    for (const raw of d.problems) {
+      const o = obj(raw);
+      if (typeof o.text !== "string") continue;
+      const kind = typeof o.kind === "string" && CHECK_KINDS.includes(o.kind) ? (o.kind as CheckProblemKind) : "other";
+      problems.push({ kind, text: o.text });
+    }
+  }
+  return {
+    id: String(r.id),
+    draftId: str(d.draft_id),
+    attempt: attemptOf(d.attempt),
+    verdict,
+    passed: verdict === "passed" && d.passed === true,
+    problems,
+    checked: numbersFrom(d.checked),
+  };
+}
+
+// Same string as Python hashlib.sha256(text.encode()).hexdigest().
+export function textSha256(text: string): string {
+  return createHash("sha256").update(text, "utf8").digest("hex");
+}
+
+// row: an approvals row. draftText: the text of the draft finding payload.draft_id (same mission), or null.
+// The payload is read for three strings and never sent.
+// check: the check_result finding named by payload.check_id (same mission), or null.
+export function toApproval(r: Row, draftText: string | null, check: { kind: unknown; data: unknown } | null): ApprovalView {
+  const p = obj(r.payload);
+  const textSha = str(p.text_sha256);
+  const cd = check ? obj(check.data) : {};
+  const checkPassed =
+    check !== null &&
+    check.kind === "check_result" &&
+    cd.verdict === "passed" &&
+    cd.passed === true &&
+    typeof cd.draft_id === "string" &&
+    p.draft_id !== undefined &&
+    p.draft_id !== null &&
+    cd.draft_id === String(p.draft_id);
+  const status = r.status === "approved" || r.status === "rejected" ? (r.status as ApprovalStatus) : "pending";
+  return {
+    id: String(r.id),
+    kind: String(r.kind),
+    summary: String(r.summary ?? ""),
+    status,
+    createdAt: iso(r.created_at),
+    decidedAt: isoOrNull(r.decided_at),
+    decidedBy: str(r.decided_by),
+    note: str(r.note),
+    draftId: str(p.draft_id),
+    checkId: str(p.check_id),
+    textSha256: textSha,
+    textMatches: draftText !== null && textSha !== null && textSha256(draftText) === textSha,
+    checkPassed,
+  };
+}
+
+export function checkApprovalDecision(body: unknown): ApprovalDecisionRequest | OpsErrorResponse {
+  if (body === null || typeof body !== "object" || Array.isArray(body)) {
+    return bad("invalid", "The request body must be a JSON object.");
+  }
+  const b = body as Row;
+  if (Object.keys(b).some((k) => k !== "decision" && k !== "note")) return bad("invalid", "Unknown fields in the request.");
+  if (b.decision !== "approve" && b.decision !== "reject") return bad("invalid", "decision must be approve or reject.");
+  if (b.note === undefined || b.note === null) return { decision: b.decision };
+  if (typeof b.note !== "string") return bad("invalid", "note must be text.");
+  const note = b.note.trim();
+  if (note.length > APPROVAL_LIMITS.noteMaxChars) {
+    return bad("invalid", `The note must be at most ${APPROVAL_LIMITS.noteMaxChars} characters.`);
+  }
+  return note === "" ? { decision: b.decision } : { decision: b.decision, note };
 }
 
 function bad(error: OpsErrorResponse["error"], message: string): OpsErrorResponse {
   return { error, message };
 }
 
-export function isErrorResponse(v: NewMissionRequest | OpsErrorResponse): v is OpsErrorResponse {
+export function isErrorResponse<T extends object>(v: T | OpsErrorResponse): v is OpsErrorResponse {
   return "error" in v;
 }
 

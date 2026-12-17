@@ -1,6 +1,10 @@
 import "server-only";
 import type {
   AgentTaskView,
+  ApprovalDecisionRequest,
+  ApprovalDecisionResponse,
+  ApprovalView,
+  CheckView,
   DraftView,
   ForecastView,
   MenuItemView,
@@ -14,11 +18,13 @@ import type {
   ScoutView,
   SpendBudget,
 } from "../../contracts/ops.ts";
-import { OPS_LIMITS } from "../../contracts/ops.ts";
+import { APPROVAL_DECIDED_SUMMARIES, OPS_LIMITS } from "../../contracts/ops.ts";
 import { getPool } from "./db.ts";
 import {
   citedMenuItemIds,
   toAgentTask,
+  toApproval,
+  toCheck,
   toDraft,
   toEventScore,
   toFinding,
@@ -119,7 +125,7 @@ export async function scoresFor(id: string): Promise<EventScoreView[]> {
 export async function agentTasksFor(id: string): Promise<AgentTaskView[]> {
   const res = await getPool().query(
     `SELECT id, agent, status, started_at, finished_at FROM tasks
-     WHERE mission_id = $1 AND agent IN ('menu', 'pricer', 'forecaster', 'drafter') ORDER BY created_at, id`,
+     WHERE mission_id = $1 AND agent IN ('menu', 'pricer', 'forecaster', 'drafter', 'checker') ORDER BY created_at, id`,
     [id],
   );
   return res.rows.map(toAgentTask);
@@ -167,6 +173,34 @@ export async function forecastAndDraftFor(id: string): Promise<{ forecast: Forec
   };
 }
 
+// Step 9. Newest check_result and newest approvals row of the mission. The approval's payload is read for ids and the
+// hash only (rows.toApproval); the draft text is read only to compare its hash and is never sent.
+export async function checkAndApprovalFor(id: string): Promise<{ check: CheckView | null; approval: ApprovalView | null }> {
+  const pool = getPool();
+  const [ck, ap] = await Promise.all([
+    pool.query(
+      `SELECT id, data FROM findings WHERE mission_id = $1 AND kind = 'check_result'
+       ORDER BY created_at DESC, id DESC LIMIT 1`,
+      [id],
+    ),
+    pool.query(
+      `SELECT a.id, a.kind, a.summary, a.status, a.created_at, a.decided_at, a.decided_by, a.note, a.payload,
+         f.data->>'text' AS draft_text, c.kind AS check_kind, c.data AS check_data
+       FROM approvals a LEFT JOIN findings f
+         ON f.id::text = a.payload->>'draft_id' AND f.mission_id = a.mission_id AND f.kind = 'draft'
+         LEFT JOIN findings c
+         ON c.id::text = a.payload->>'check_id' AND c.mission_id = a.mission_id AND c.kind = 'check_result'
+       WHERE a.mission_id = $1 ORDER BY a.created_at DESC, a.id DESC LIMIT 1`,
+      [id],
+    ),
+  ]);
+  const row = ap.rows[0];
+  return {
+    check: ck.rows[0] ? toCheck(ck.rows[0]) : null,
+    approval: row ? toApproval(row, typeof row.draft_text === "string" ? row.draft_text : null, checkOf(row)) : null,
+  };
+}
+
 // Same SQL as cafe_agents.db.model_spend_since.
 export async function spendBudget(): Promise<SpendBudget> {
   const res = await getPool().query(
@@ -182,6 +216,98 @@ export async function spendBudget(): Promise<SpendBudget> {
   };
 }
 
+// The joined check_result finding of an approvals row, or null when payload.check_id names none in this mission.
+function checkOf(row: { check_kind?: unknown; check_data?: unknown }): { kind: unknown; data: unknown } | null {
+  return row.check_kind == null ? null : { kind: row.check_kind, data: row.check_data };
+}
+
+// On a failure, roll back. If the rollback fails too the connection is broken: release(err) makes the pool destroy it.
+async function rollbackOrBreak(client: { query: (q: string) => Promise<unknown> }, err: unknown): Promise<Error | undefined> {
+  try {
+    await client.query("ROLLBACK");
+    return undefined;
+  } catch {
+    return err instanceof Error ? err : new Error("connection broken");
+  }
+}
+
+export type DecideResult =
+  | { ok: ApprovalDecisionResponse }
+  | { refused: "not_found" | "already_decided" | "text_changed" | "check_not_passed" };
+
+// The one write the website makes besides queueing a mission. One transaction; every refusal rolls back.
+export async function decideApproval(id: string, req: ApprovalDecisionRequest): Promise<DecideResult> {
+  const client = await getPool().connect();
+  let releaseErr: Error | undefined;
+  try {
+    await client.query("BEGIN");
+    const sel = await client.query(
+      `SELECT a.id, a.kind, a.summary, a.status, a.created_at, a.decided_at, a.decided_by, a.note, a.payload,
+         m.status AS mission_status, f.data->>'text' AS draft_text, c.kind AS check_kind, c.data AS check_data
+       FROM approvals a JOIN missions m ON m.id = a.mission_id
+         LEFT JOIN findings f ON f.id::text = a.payload->>'draft_id' AND f.mission_id = a.mission_id AND f.kind = 'draft'
+         LEFT JOIN findings c ON c.id::text = a.payload->>'check_id' AND c.mission_id = a.mission_id AND c.kind = 'check_result'
+       WHERE a.id = $1 FOR UPDATE OF a, m`,
+      [id],
+    );
+    const row = sel.rows[0];
+    if (!row) {
+      await client.query("ROLLBACK");
+      return { refused: "not_found" };
+    }
+    if (row.status !== "pending" || row.mission_status !== "waiting_approval") {
+      await client.query("ROLLBACK");
+      return { refused: "already_decided" };
+    }
+    const draftText = typeof row.draft_text === "string" ? row.draft_text : null;
+    const check = checkOf(row);
+    const approve = req.decision === "approve";
+    if (approve) {
+      const view = toApproval(row, draftText, check);
+      if (!view.textMatches) {
+        await client.query("ROLLBACK");
+        return { refused: "text_changed" };
+      }
+      if (!view.checkPassed) {
+        await client.query("ROLLBACK");
+        return { refused: "check_not_passed" };
+      }
+    }
+    const upd = await client.query(
+      `UPDATE approvals SET status = $2, decided_by = 'owner', decided_at = now(), note = $3
+       WHERE id = $1 AND status = 'pending'
+       RETURNING id, kind, summary, status, created_at, decided_at, decided_by, note, payload`,
+      [id, approve ? "approved" : "rejected", req.note ?? null],
+    );
+    if (upd.rowCount !== 1) {
+      await client.query("ROLLBACK");
+      return { refused: "already_decided" };
+    }
+    const missionStatus = approve ? "done" : "cancelled";
+    const mis = await client.query(
+      `UPDATE missions SET status = $2, finished_at = COALESCE(finished_at, now())
+       WHERE id = (SELECT mission_id FROM approvals WHERE id = $1) AND status = 'waiting_approval'`,
+      [id, missionStatus],
+    );
+    if (mis.rowCount !== 1) {
+      await client.query("ROLLBACK");
+      return { refused: "already_decided" };
+    }
+    await client.query(
+      `INSERT INTO events (mission_id, agent, type, summary, payload)
+       SELECT mission_id, 'owner', 'approval_decided', $2, $3::jsonb FROM approvals WHERE id = $1`,
+      [id, APPROVAL_DECIDED_SUMMARIES[req.decision], JSON.stringify({ approval_id: id, decision: req.decision })],
+    );
+    await client.query("COMMIT");
+    return { ok: { approval: toApproval(upd.rows[0], draftText, check), missionStatus } };
+  } catch (err) {
+    releaseErr = await rollbackOrBreak(client, err);
+    throw err;
+  } finally {
+    client.release(releaseErr);
+  }
+}
+
 export async function isBusy(): Promise<boolean> {
   const res = await getPool().query(BUSY_SQL, [OPS_LIMITS.queuedExpiresMinutes]);
   return res.rows[0].busy === true;
@@ -192,6 +318,7 @@ export async function insertQueuedMission(
   req: NewMissionRequest,
 ): Promise<{ mission: Mission } | { refused: "busy" | "no_budget" }> {
   const client = await getPool().connect();
+  let releaseErr: Error | undefined;
   try {
     await client.query("BEGIN");
     await client.query("SELECT pg_advisory_xact_lock(hashtext('ops_new_mission'))");
@@ -218,9 +345,9 @@ export async function insertQueuedMission(
     const mission = await getMission(ins.rows[0].id);
     return { mission: mission as Mission };
   } catch (err) {
-    await client.query("ROLLBACK").catch(() => {});
+    releaseErr = await rollbackOrBreak(client, err);
     throw err;
   } finally {
-    client.release();
+    client.release(releaseErr);
   }
 }

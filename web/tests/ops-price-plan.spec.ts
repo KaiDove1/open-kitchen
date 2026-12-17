@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { PRICE_PLAN_NOTE } from "../lib/contracts/ops";
-import { BAD_URL, closeDb, closeStrayTestMissions, PRICE_CAFE_SCRIPT, PRICE_LEAD, PRICE_MENU_ITEMS, seedDone, seedPricePlan, SEEDED_LEADS } from "./helpers/seed";
+import { BAD_URL, bumpToTop, closeDb, closeStrayTestMissions, PRICE_CAFE_SCRIPT, PRICE_LEAD, PRICE_MENU_ITEMS, seedDone, seedPricePlan, SEEDED_LEADS } from "./helpers/seed";
 
 // Step 7: menu prices and the price plan on /ops/[id]. Demo data only. Needs the dev server and the database.
 test.setTimeout(60_000);
@@ -11,6 +11,7 @@ test.beforeAll(async () => {
   await closeStrayTestMissions();
   doneId = await seedDone();
   priceId = await seedPricePlan();
+  await bumpToTop(priceId); // the list shows only the newest 50 missions
 });
 test.afterAll(async () => {
   await closeStrayTestMissions();

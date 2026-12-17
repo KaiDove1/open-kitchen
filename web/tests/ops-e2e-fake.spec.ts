@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { DRAFT_NOTE, FORECAST_NOTE, PRICE_PLAN_NOTE } from "../lib/contracts/ops";
+import { APPROVAL_DECIDED_SUMMARIES, CHECK_NO_OVERRIDE_NOTE, CHECK_VERDICT_LABELS, DRAFT_NOTE, FORECAST_NOTE, PRICE_PLAN_NOTE } from "../lib/contracts/ops";
 import { closeDb, closeStrayTestMissions } from "./helpers/seed";
 import { cupsLeakedIntoLetter } from "./helpers/cups";
 
@@ -14,7 +14,7 @@ test.afterAll(async () => {
 
 // Starts a demo mission from the form, waits for the worker, samples the strip until done.
 // Returns the mission id and the largest "N scouts working" seen.
-async function runMission(page: Page, prompt: string): Promise<{ id: string; maxWorking: number }> {
+async function runMission(page: Page, prompt: string, end: RegExp = /waiting for approval/i): Promise<{ id: string; maxWorking: number }> {
   await closeStrayTestMissions();
   await page.goto("/ops");
   await expect(page.getByRole("form", { name: "New mission" })).toBeVisible();
@@ -45,10 +45,10 @@ async function runMission(page: Page, prompt: string): Promise<{ id: string; max
     const line = await page.locator('[data-testid="scouts-working"]:visible').first().textContent({ timeout: 500 }).catch(() => null);
     const n = Number(/^(\d+) scouts? working$/.exec(line ?? "")?.[1] ?? 0);
     maxWorking = Math.max(maxWorking, n);
-    if (/done|failed|cancelled/i.test((await status.textContent()) ?? "")) break;
+    if (/done|failed|cancelled|waiting for approval/i.test((await status.textContent()) ?? "")) break;
     await page.waitForTimeout(150);
   }
-  await expect(status).toContainText(/done/i, { timeout: 10_000 });
+  await expect(status).toContainText(end, { timeout: 10_000 });
   expect(navigations).toBe(0);
   return { id, maxWorking };
 }
@@ -88,9 +88,9 @@ test("demo mission with no region: 3 region scouts, 7 leads, 0 duplicates", asyn
 
   // Step 7: the menu agent and the pricer ran after the analyst.
   const agentCards = page.locator('[data-testid="agent-task-strip"]:visible').getByTestId("agent-task-card");
-  await expect(agentCards).toHaveCount(4); // menu, pricer, forecaster, drafter
+  await expect(agentCards).toHaveCount(5); // menu, pricer, forecaster, drafter, checker
   for (const c of await agentCards.all()) await expect(c.getByTestId("status")).toContainText(/done/i);
-  for (const a of ["menu", "pricer", "forecaster", "drafter"]) await expect(page.locator(`[data-testid="agent-task-card"][data-agent="${a}"]`)).toHaveCount(1);
+  for (const a of ["menu", "pricer", "forecaster", "drafter", "checker"]) await expect(page.locator(`[data-testid="agent-task-card"][data-agent="${a}"]`)).toHaveCount(1);
   await expect(page.getByTestId("menu-item")).toHaveCount(10);
   await expect(page.locator('[data-testid="menu-item"][data-drink="other"]')).toHaveCount(1);
   await expect(page.getByRole("heading", { level: 2, name: "Menu prices collected (10)" })).toBeVisible();
@@ -130,6 +130,16 @@ test("demo mission with no region: 3 region scouts, 7 leads, 0 duplicates", asyn
   await expect(page.getByTestId("feed")).toContainText("Forecaster");
   await expect(page.getByTestId("feed")).toContainText("Drafter");
 
+  // Step 9: the checker passed the clean draft and one approval waits for the owner.
+  await expect(page.getByTestId("check-verdict")).toContainText(CHECK_VERDICT_LABELS.passed);
+  await expect(page.getByTestId("check-problems")).toHaveCount(0);
+  expect(await page.getByTestId("check-number").count()).toBeGreaterThan(0);
+  await expect(page.getByTestId("approval-status")).toHaveText("pending");
+  await expect(page.getByTestId("feed")).toContainText("Checker");
+  const detail = await (await page.request.get(`/api/ops/missions/${id}`)).json();
+  expect(detail.approval.textMatches).toBe(true);
+  expect(detail.approval.status).toBe("pending");
+
   await page.getByRole("link", { name: "Back to missions" }).click();
   await expect(page).toHaveURL(/\/ops$/);
   const link = page.locator(`[data-testid="mission-row"] a[href$="/ops/${id}"]`);
@@ -138,6 +148,13 @@ test("demo mission with no region: 3 region scouts, 7 leads, 0 duplicates", asyn
   await expect(page).toHaveURL(new RegExp(`/ops/${id}$`));
   await expect(page.getByTestId("finding-row")).toHaveCount(7);
   await expectScoresRanked(page, 7);
+
+  // Approve it through the page: the mission becomes done and the copy button appears.
+  await page.getByTestId("approve").click();
+  await page.getByTestId("confirm-decision").click();
+  await expect(page.locator('[data-testid="status"]:visible').first()).toContainText(/done/i);
+  await expect(page.getByTestId("copy-approved")).toBeVisible();
+  await expect(page.locator('[data-testid="event"][data-type="approval_decided"]')).toContainText(APPROVAL_DECIDED_SUMMARIES.approve);
 });
 
 test("demo mission naming Charlottesville: 3 scouts share the region, 3 leads, 6 duplicates merged", async ({ page }) => {
@@ -160,4 +177,21 @@ test("demo mission naming Charlottesville: 3 scouts share the region, 3 leads, 6
   await expect(hand.filter({ hasText: /Manager hands 3 leads to the analyst/ })).toHaveCount(1);
   await expectScoresRanked(page, 3);
   await expect(page.getByTestId("cost")).toHaveText(/^Cost \$0(\.0+)?$/);
+
+  // leave no mission waiting: reject its approval
+  await page.getByTestId("reject").click();
+  await page.getByTestId("confirm-decision").click();
+  await expect(page.locator('[data-testid="status"]:visible').first()).toContainText(/cancelled/i);
+});
+
+test("seeded wrong number: the checker catches it, mission is done with no approval and no override", async ({ page }) => {
+  const { id } = await runMission(page, "Test: seed wrong number e2e", /done/i);
+  await expect(page.getByTestId("check-verdict")).toContainText(CHECK_VERDICT_LABELS.needs_human);
+  await expect(page.getByTestId("check-panel")).toContainText(CHECK_NO_OVERRIDE_NOTE);
+  await expect(page.getByTestId("check-problems")).toContainText("latte");
+  await expect(page.getByTestId("approval-panel")).toHaveCount(0);
+  await expect(page.getByTestId("approve")).toHaveCount(0);
+  const detail = await (await page.request.get(`/api/ops/missions/${id}`)).json();
+  expect(detail.approval).toBeNull();
+  expect(detail.check.passed).toBe(false);
 });

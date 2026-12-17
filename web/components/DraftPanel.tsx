@@ -1,7 +1,7 @@
 // The drafter's application letter. Draft only. The text is UNTRUSTED: React text inside <pre>, never HTML or Markdown.
 // No forecast numbers here: the forecast is private and only linked.
 import type { DraftView, ForecastView, PricePlanView } from "@/lib/contracts/ops";
-import { DRAFT_INCOMPLETE_PREFIX, DRAFT_NOTE, DRAFT_TEMPLATE_BADGE, OPS_SECTION_IDS } from "@/lib/contracts/ops";
+import { CHECK_MAX_ATTEMPTS, DRAFT_INCOMPLETE_PREFIX, DRAFT_NOTE, DRAFT_TEMPLATE_BADGE, OPS_SECTION_IDS } from "@/lib/contracts/ops";
 import { findingBadgeColor } from "@/lib/theme";
 import styles from "./ForecastPanel.module.css";
 
@@ -50,6 +50,11 @@ export default function DraftPanel({
           >
             {DRAFT_TEMPLATE_BADGE}
           </span>
+        </p>
+      )}
+      {draft.attempt > 1 && (
+        <p className={styles.note} data-testid="draft-attempt">
+          Attempt {draft.attempt} of {CHECK_MAX_ATTEMPTS}
         </p>
       )}
       <pre className={styles.letter} data-testid="draft-text">{draft.text}</pre>
