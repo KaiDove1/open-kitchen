@@ -8,7 +8,9 @@ The Next.js app (TypeScript, App Router). Ops view first (step 4), cafe view lat
 - `/cafe/prototype` one agent, to try the blueprint effects.
 - Dev only (404 in production): `/crew` (live build-crew map), `/cafe/room/concepts` (four room concepts).
 
-Tests: `npm test` (type check, unit tests, Playwright). See `docs/WEB.md` section 6.
+Tests: `npm test` (type check, unit tests, headless Playwright tests; needs `npm run dev` running).
+`npm run test:perf` is the manual fps check: it opens a real browser window, so run it by hand only.
+See `docs/WEB.md` section 6.
 
 Run it:
 

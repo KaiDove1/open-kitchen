@@ -78,6 +78,8 @@ Skip a crew member when the step does not touch its area.
   concepts side by side, owner `cafe-builder`).
 - Every page shown publicly uses demo data. Never the business's real name or real numbers.
 - Contracts today: `web/lib/contracts/crew.ts` (build-crew map). Shared colours and spacing: `web/lib/theme.ts`.
+- Dev tools, all pinned exactly: TypeScript 5.9.3, ESLint 10.17.0, `@types/node` 24.19.5 (matches Node 24.19 on
+  Kai's PC), `@types/react` 19.3.4, `@types/react-dom` 19.3.0, `@types/three` 0.187.0.
 - Test tools: `@playwright/test` 1.66.0 (browser tests, Chromium only) and Node's built-in `node:test` (unit tests,
   no extra package). Node 24.19 runs the `.ts` test files directly by stripping the types.
 
@@ -98,8 +100,9 @@ All tests live in `web/tests/` (owner `web-qa`). Run them from `web/`.
 | --- | --- |
 | `npm run typecheck` | `tsc --noEmit`: type-checks the whole of `web/`, tests included |
 | `npm run test:unit` | `node --test "tests/unit/**/*.test.ts"`: unit tests of plain logic in `web/lib/`, no browser, no server |
-| `npm run test:e2e` | `playwright test`: browser tests against the dev server, which must already be running (`npm run dev`) |
-| `npm test` | typecheck, then unit, then e2e; stops at the first failure |
+| `npm run test:e2e` | `playwright test --project=functional`: headless browser tests against the dev server, which must already be running (`npm run dev`) |
+| `npm run test:perf` | `playwright test --project=perf`: the manual, headed fps check; opens a browser window. Run it by hand only |
+| `npm test` | typecheck, then unit, then e2e (functional only, never perf); stops at the first failure |
 
 Rules:
 - **Unit tests use `node --test`** (Node's built-in runner, `node:test` and `node:assert/strict`). Files are named
@@ -117,8 +120,8 @@ Rules:
 - **Do not add `"type": "module"`** to `package.json`. The test script turns off Node's warning about it instead.
 - **Playwright runs one worker at a time.** Each 3D page uses a WebGL context and parallel browsers run out of them.
 - **Performance gates.**
-  - Frames per second is a **manual, headed check on Kai's laptop** (the separate `perf` Playwright project, left out
-    of the default run). A headless browser renders without the real graphics card, so its fps means nothing.
+  - Frames per second is a **manual, headed check on Kai's laptop** (the separate `perf` Playwright project, run with
+    `npm run test:perf`; `test:e2e` and `npm test` never start it). A headless browser renders without the real graphics card, so its fps means nothing.
   - **Draw calls are the automatic gate**: `renderer.info.render.calls` on `/cafe` must be under the budget in
     `docs/CAFE_VIEW.md` section 6 (under 150). It failed at 510 until the room was rebuilt with instanced
     blocks; it now passes at about 90 (2026-12-17). Do not loosen the budget to make it pass.

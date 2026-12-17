@@ -16,7 +16,7 @@ export default defineConfig({
       testIgnore: /.*\.perf\.spec\.ts/,
     },
     {
-      // Kai runs this by hand on his laptop: npx playwright test --project=perf
+      // Kai runs this by hand on his laptop: npm run test:perf
       name: "perf",
       use: { ...devices["Desktop Chrome"], headless: false },
       testMatch: /.*\.perf\.spec\.ts/,
