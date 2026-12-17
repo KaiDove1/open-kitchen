@@ -30,8 +30,8 @@ read-only MCP server. Details and diagrams: `docs/ARCHITECTURE.md`.
 
 ## Build order (details in docs/BUILD_STEPS.md)
 Phase 1: skeleton (about weeks 1 to 3)
-- [ ] Step 1: repo and database (committed and pushed; still needs: create database, run the two scripts)
-- [ ] Step 2: MCP server with three read-only business data tools
+- [x] Step 1: repo and database (hosted Neon; schema applied and `check_db.py` passed on 2026-12-17)
+- [ ] Step 2: MCP server with three read-only business data tools (2a on demo data done 2026-12-17; 2b real data open)
 - [ ] Step 3: one scout with raw tool calling, logging every step
 - [ ] Step 4: ops page: mission list and live event feed (Next.js app scaffolded in `web/` on 2026-12-16; `/cafe` already shows an early 3D coffee shop; the ops page itself is not built)
 - [ ] Step 5: analyst + move orchestration to LangGraph (two agents hand off)

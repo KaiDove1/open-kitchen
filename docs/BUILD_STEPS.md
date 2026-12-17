@@ -7,12 +7,12 @@ Hours assume 15 to 20 a week. If behind, drop step 12 (the 3D cafe view) first, 
 
 ### Step 1. Repo and database
 Files already exist: `db/schema.sql`, `agents/cafe_agents/db.py`, `agents/scripts/apply_schema.py`, `agents/scripts/check_db.py`.
-Still to do on Kai's PC:
-1. Commit and push to `origin`. (Done.)
-2. Create a PostgreSQL database (hosted, for example Neon free tier, or local if the numbers must not leave the PC).
+All done on 2026-12-17 (step ticked):
+1. Commit and push to `origin`.
+2. Create a PostgreSQL database: hosted Neon, see `docs/PLATFORM.md` section 0 and D-030.
 3. Copy `.env.example` to `.env`, set `DATABASE_URL`.
 4. `python -m venv .venv`, activate, `pip install -r agents/requirements.txt`.
-5. `python agents/scripts/apply_schema.py` then `python agents/scripts/check_db.py`.
+5. `python agents/scripts/apply_schema.py` then `python agents/scripts/check_db.py`: passed.
 **Done when:** the check prints three sample events and `OK: database is ready.`
 
 ### Step 2. MCP server with three read-only tools
@@ -23,6 +23,14 @@ Still to do on Kai's PC:
 - Add tests that call each tool in demo mode.
 **Done when:** an MCP client (Claude Code itself via `/mcp`, or a test script) lists the three tools and gets
 correct demo answers, and no real number appears anywhere in the repo.
+
+Split into two parts (2026-12-17, see D-031):
+- **2a, demo (done 2026-12-17).** `agents/cafe_agents/business_data.py` (one interface, `DemoData`, a `RealData`
+  stub), `agents/cafe_agents/mcp_server.py` (MCP Python SDK 2.x, `MCPServer`, stdio), demo files made by
+  `agents/demo_data/make_demo.py` (fixed seed, fabricated names and numbers), tests in `agents/tests/`
+  (`cd agents; ..\.venv\Scripts\python.exe -m pytest`): 13 pass, including one over a real stdio subprocess.
+- **2b, real data (open).** Needs Kai's answers to open questions 2 to 5. Implement `RealData` behind the same
+  interface; sales are looked up by date + city so a register export that only knows time and place still fits.
 
 ### Step 3. One scout with raw tool calling
 - No framework. Call the model API directly with a tool list: `web_search`, `fetch_page`, `save_lead`.

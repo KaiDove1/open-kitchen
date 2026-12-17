@@ -120,6 +120,6 @@ Rules:
   - Frames per second is a **manual, headed check on Kai's laptop** (the separate `perf` Playwright project, left out
     of the default run). A headless browser renders without the real graphics card, so its fps means nothing.
   - **Draw calls are the automatic gate**: `renderer.info.render.calls` on `/cafe` must be under the budget in
-    `docs/CAFE_VIEW.md` section 6 (under 150). This test **fails today**. That is the true state of the room, and the
-    test stays red until the room is merged and instanced. Do not loosen the budget to make it pass.
+    `docs/CAFE_VIEW.md` section 6 (under 150). It failed at 510 until the room was rebuilt with instanced
+    blocks; it now passes at about 90 (2026-12-17). Do not loosen the budget to make it pass.
 - No `webServer` block in the Playwright config yet: Kai starts the dev server himself. Add one when tests move to CI.
