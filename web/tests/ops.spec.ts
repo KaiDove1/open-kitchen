@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { OPS_LIMITS } from "../lib/contracts/ops";
-import { BAD_URL, closeDb, closeStrayTestMissions, DUP_KEPT_TITLE, DUP_RULE, DUP_TITLE, ERROR_SUMMARY, finishMission, RANKED_TITLES, SCOUT_KEPT, SCOUT_REQUEST_SECRET, SCOUTS_TITLE, seedDone, seedScouts, seedStalled, SEEDED_EVENTS, SEEDED_LEADS, SEEDED_TITLE } from "./helpers/seed";
+import { BAD_URL, bumpToTop, closeDb, closeStrayTestMissions, DUP_KEPT_TITLE, DUP_RULE, DUP_TITLE, ERROR_SUMMARY, finishMission, RANKED_TITLES, SCOUT_KEPT, SCOUT_REQUEST_SECRET, SCOUTS_TITLE, seedDone, seedScouts, seedStalled, SEEDED_EVENTS, SEEDED_LEADS, SEEDED_TITLE } from "./helpers/seed";
 
 // /ops and /ops/[id]: demo data only. Needs the dev server and the database.
 test.setTimeout(60_000);
@@ -11,6 +11,8 @@ test.beforeAll(async () => {
   await closeStrayTestMissions();
   doneId = await seedDone();
   scoutsId = await seedScouts();
+  await bumpToTop(doneId);
+  await bumpToTop(scoutsId);
 });
 test.afterAll(async () => {
   await closeStrayTestMissions();

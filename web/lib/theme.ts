@@ -28,6 +28,15 @@ export const missionStatusColor = {
   cancelled: "#6b7280", // dark grey
 } as const;
 
+// Price plan (step 7): the change column and the flag chips. Always show the signed amount or the flag text too;
+// colour is a hint only. "up" is not "bad": a raise can be what the plan wants.
+export const priceChangeColor = {
+  up: "#ea580c", // orange: proposed above today
+  down: "#2563eb", // blue: proposed below today
+  same: "#6b7280", // grey: no change
+  flag: "#ca8a04", // dark yellow chip for flags such as "above market"
+} as const;
+
 // Light tints for the lanes of the crew map.
 export const groupTint = {
   main: "#f3f4f6",

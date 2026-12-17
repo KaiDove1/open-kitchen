@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { PRICE_PLAN_NOTE } from "../lib/contracts/ops";
 import { closeDb, closeStrayTestMissions } from "./helpers/seed";
 
 // Needs the $0 demo worker: python -m cafe_agents.worker --fake. Submits DEMO missions only.
@@ -83,6 +84,24 @@ test("demo mission with no region: 3 region scouts, 7 leads, 0 duplicates", asyn
   expect(await page.locator('[data-testid="event-scout"]:visible').count()).toBeGreaterThan(0);
   await expectScoresRanked(page, 7);
   await expect(page.getByTestId("cost")).toHaveText(/^Cost \$0(\.0+)?$/);
+
+  // Step 7: the menu agent and the pricer ran after the analyst.
+  const agentCards = page.locator('[data-testid="agent-task-strip"]:visible').getByTestId("agent-task-card");
+  await expect(agentCards).toHaveCount(2);
+  for (const c of await agentCards.all()) await expect(c.getByTestId("status")).toContainText(/done/i);
+  await expect(page.getByTestId("menu-item")).toHaveCount(10);
+  await expect(page.locator('[data-testid="menu-item"][data-drink="other"]')).toHaveCount(1);
+  await expect(page.getByRole("heading", { level: 2, name: "Menu prices collected (10)" })).toBeVisible();
+  await expect(page.getByTestId("price-plan-note")).toHaveText(PRICE_PLAN_NOTE);
+  await expect(page.getByTestId("price-row")).toHaveCount(6);
+  await expect(page.locator('[data-testid="price-row"][data-drink="latte"]')).toContainText("$4.50");
+  await expect(page.locator('[data-testid="price-row"][data-drink="cold brew"]')).toContainText("$5.50");
+  await expect(page.locator('[data-testid="price-row"][data-drink="matcha latte"]')).toContainText("$5.75");
+  const hosts = await page.locator('[data-testid="menu-items"] a').evaluateAll((els) => els.map((e) => new URL((e as HTMLAnchorElement).href).host));
+  expect(hosts.length).toBeGreaterThan(0);
+  for (const h of hosts) expect(h).toMatch(/^demo-cafe-[a-d]\.example\.org$/);
+  await expect(page.getByTestId("feed")).toContainText("Menu agent");
+  await expect(page.getByTestId("feed")).toContainText("Pricer");
 
   await page.getByRole("link", { name: "Back to missions" }).click();
   await expect(page).toHaveURL(/\/ops$/);

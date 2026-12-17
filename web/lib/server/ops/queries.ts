@@ -1,5 +1,8 @@
 import "server-only";
 import type {
+  AgentTaskView,
+  MenuItemView,
+  PricePlanView,
   EventScoreView,
   Finding,
   MergeView,
@@ -11,7 +14,18 @@ import type {
 } from "../../contracts/ops.ts";
 import { OPS_LIMITS } from "../../contracts/ops.ts";
 import { getPool } from "./db.ts";
-import { toEventScore, toFinding, toMergeView, toMission, toOpsEvent, toScoutView } from "./rows.ts";
+import {
+  citedMenuItemIds,
+  toAgentTask,
+  toEventScore,
+  toFinding,
+  toMenuItem,
+  toMergeView,
+  toMission,
+  toOpsEvent,
+  toPricePlan,
+  toScoutView,
+} from "./rows.ts";
 
 // Leads the manager merged into another are listed in its merge event's payload.duplicates[].id.
 // This is the one place the server reads a payload (ids only); a non-array duplicates field counts as [].
@@ -95,6 +109,37 @@ export async function scoresFor(id: string): Promise<EventScoreView[]> {
     [id],
   );
   return res.rows.map(toEventScore);
+}
+
+// Step 7. None of these select events.payload.
+export async function agentTasksFor(id: string): Promise<AgentTaskView[]> {
+  const res = await getPool().query(
+    `SELECT id, agent, status, started_at, finished_at FROM tasks
+     WHERE mission_id = $1 AND agent IN ('menu', 'pricer') ORDER BY created_at, id`,
+    [id],
+  );
+  return res.rows.map(toAgentTask);
+}
+
+// Menu items and the price plan, mapped together: the plan says which menu items it cites, and the items resolve into the plan.
+export async function menuAndPlanFor(id: string): Promise<{ menuItems: MenuItemView[]; pricePlan: PricePlanView | null }> {
+  const pool = getPool();
+  const [plan, menu] = await Promise.all([
+    pool.query(
+      `SELECT id, title, data, sources FROM findings WHERE mission_id = $1 AND kind = 'price_plan'
+       ORDER BY created_at DESC, id DESC LIMIT 1`,
+      [id],
+    ),
+    pool.query(
+      `SELECT id, title, data, sources FROM findings WHERE mission_id = $1 AND kind = 'menu_item' ORDER BY created_at, id`,
+      [id],
+    ),
+  ]);
+  const planRow = plan.rows[0];
+  const cited = citedMenuItemIds(planRow ? planRow.data : null);
+  const menuItems: MenuItemView[] = menu.rows.map((r) => toMenuItem(r, cited));
+  const byId = new Map(menuItems.map((m) => [m.id, m]));
+  return { menuItems, pricePlan: planRow ? toPricePlan(planRow, byId) : null };
 }
 
 // Same SQL as cafe_agents.db.model_spend_since.

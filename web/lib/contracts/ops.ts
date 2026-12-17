@@ -1,6 +1,6 @@
 // Shapes for the ops view (/ops and /ops/[id], dev only: they show real missions, so never public).
 // Mirrors db/schema.sql (missions, tasks, events, findings) as the API returns it, in camelCase.
-// Node-safe: types plus one `as const` object, no enums, so plain Node can import it in unit tests.
+// Node-safe: types, `as const` objects and one tiny function, no enums, so plain Node can import it in unit tests.
 //
 // Database facts the server mapping must handle (pg returns these as strings or Dates):
 // - events.id is bigserial: pg returns it as a string, and it stays a string here.
@@ -53,7 +53,7 @@ export type TaskStatus = "queued" | "running" | "done" | "failed" | "cancelled";
 // Produced by: web-data. Read by: web-ui (the live feed). The worker writes the rows through cafe_agents.db.log_event.
 export type OpsEvent = {
   id: string; // bigserial as a string; also the feed cursor (?after=<id>)
-  agent: string; // "manager", "scout", ...
+  agent: string; // "manager", "scout", "analyst", "menu", "pricer" (see OPS_AGENTS); show with opsAgentLabel()
   type: OpsEventType;
   summary: string; // one plain sentence; may quote web text
   costUsd: number;
@@ -164,6 +164,116 @@ export type EventScoreView = {
   risks: string[];
 };
 
+// ---- Step 7: menu agent and pricer ----------------------------------------------------------------------------
+
+// Agents that write to `events` and `tasks`, with the label the page shows. OpsEvent.agent stays a plain string
+// (an unknown agent is still shown, as its raw name); use opsAgentLabel() for the text.
+// Mirrors the agent names passed to cafe_agents.db.log_event in agents/cafe_agents/ (manager.py, scout.py,
+// run_scout.py recorders). If an agent is added there, add it here too.
+export const OPS_AGENTS = {
+  manager: "Manager",
+  scout: "Scout",
+  analyst: "Analyst",
+  menu: "Menu agent",
+  pricer: "Pricer",
+} as const;
+export type OpsAgent = keyof typeof OPS_AGENTS;
+export function opsAgentLabel(agent: string): string {
+  return Object.hasOwn(OPS_AGENTS, agent) ? OPS_AGENTS[agent as OpsAgent] : agent;
+}
+
+// The business's drinks the pricer prices, in its order. Mirrors DRINKS in agents/cafe_agents/menu.py.
+export const PRICED_DRINKS = ["latte", "cold brew", "matcha latte", "iced tea", "hot chocolate", "lemonade"] as const;
+// A menu item's drink: one of PRICED_DRINKS, or "other" (saved but never used for pricing).
+export type MenuDrink = (typeof PRICED_DRINKS)[number] | "other";
+
+// One task of the menu agent or the pricer: a tasks row with agent 'menu' (kind 'collect_menu_prices') or
+// 'pricer' (kind 'price_plan'), children of the manager task. Created only when the mission reaches them,
+// so a mission that stops after the analyst has none.
+// Produced by: web-data (lib/server/ops/). Read by: web-ui (the "who is working" strip, beside the scouts).
+export type AgentTaskView = {
+  taskId: string; // tasks.id (uuid); matches OpsEvent.taskId
+  agent: "menu" | "pricer";
+  label: string; // OPS_AGENTS[agent]
+  status: TaskStatus;
+  startedAt: string | null; // ISO 8601
+  finishedAt: string | null;
+};
+
+// One findings row of kind "menu_item" (agent 'menu'): a drink price from another cafe's own menu page.
+// Written by run_scout.MenuDbRecorder.save_menu_item: title "<cafe>: <menu name>", sources [{url, quote}],
+// data = {cafe_name, city, drink, menu_name, size_oz, size_label, price_usd, quotes_checked_on_page}.
+// Mapping rules (map defensively, data is jsonb):
+// - cafeName, menuName, city: the data string, else "" (cafeName falls back to the part of title before ": ").
+// - drink: data.drink when it is one of PRICED_DRINKS or "other", else "other".
+// - sizeOz, priceUsd: finite numbers, else null. sizeLabel: string, else null.
+// - source: the FIRST entry of sources mapped like FindingSource (href only when http(s)), else null.
+// - citedByPlan: true when this id is in any item's citations.menu_item_ids of the mission's price plan.
+// Web text (cafe name, menu name, quote, url): untrusted, render as text only, link only through source.href.
+// Produced by: web-data (lib/server/ops/rows.ts). Read by: web-ui (the "Menu prices collected" list and the
+// competitor rows inside a price plan's citations).
+export type MenuItemView = {
+  id: string; // uuid of the menu_item finding; what PricePlan citations.menu_item_ids point to
+  cafeName: string;
+  city: string;
+  drink: MenuDrink; // "other": show as "not used" (the pricer never uses it)
+  menuName: string; // the drink's name as the menu writes it
+  sizeOz: number | null;
+  sizeLabel: string | null;
+  priceUsd: number | null;
+  quotesCheckedOnPage: boolean | null;
+  source: FindingSource | null;
+  citedByPlan: boolean;
+};
+
+// PricedItem.basis in agents/cafe_agents/pricer.py.
+export type PriceBasis = "past events" | "competitor range" | "both";
+
+// What one proposed price rests on (PricedItem.citations). Every priced item has at least one entry in
+// pastEventIds or menuItems (the pricer refuses to build an item without one).
+export type PriceCitationsView = {
+  pastEventIds: string[]; // citations.past_event_ids: ids of the business's past events (demo ids in demo mode); text
+  // citations.menu_item_ids resolved against this mission's menu_item findings, in the cited order.
+  menuItems: MenuItemView[];
+  missingMenuItems: number; // cited ids with no menu_item finding in this mission (should be 0; show it if not)
+};
+
+// One drink of the plan (PricedItem in agents/cafe_agents/pricer.py), snake_case -> camelCase.
+// Numbers that are missing or not finite map to null; flags keep only string entries; reason "" when missing.
+export type PricedItemView = {
+  drink: string; // one of PRICED_DRINKS in practice; shown as text
+  size: string; // always "regular" today
+  currentPrice: number | null; // today's price, USD
+  proposedPrice: number | null; // USD, on $0.25 steps
+  change: number | null; // proposed - current; show the sign ("+$0.25", "-$0.50", "no change")
+  basis: PriceBasis | null; // null when the stored value is not one of the three
+  competitorLow: number | null; // 25th percentile of regular-size competitor prices; null = too few to form a range
+  competitorHigh: number | null; // 75th percentile
+  competitorItemCount: number; // competitor_items (a count), 0 when missing
+  competitorCafeCount: number; // competitor_cafes (a count), 0 when missing
+  aboveCostFloor: boolean | null; // the plan holds no cost figure, only this yes/no
+  flags: string[]; // e.g. "raised to meet the target margin", "above market"
+  reason: string; // one plain sentence written by code (pricer.py), not by a model
+  citations: PriceCitationsView;
+};
+
+// The pricer's proposal for the top lead: the ONE findings row of kind "price_plan" (agent 'pricer') of the
+// mission; if there were ever two, the newest (created_at, then id) wins. data = PricePlan in pricer.py:
+// {lead_id, lead_name, city, items[], skipped[]}. A proposal only: nothing on the page changes a price.
+// The plan holds the business's prices: demo numbers in demo mode; this page is dev-only and never public.
+// Produced by: web-data (lib/server/ops/). Read by: web-ui (the "Price plan for <lead>" table on /ops/[id]).
+export type PricePlanView = {
+  id: string; // uuid of the price_plan finding
+  leadId: string | null; // data.lead_id; a Finding.id when the lead is still listed
+  leadName: string; // data.lead_name, else the findings.title without "Price plan for "; web text
+  city: string; // data.city, else ""
+  items: PricedItemView[]; // data.items, in the stored order (non-object entries skipped)
+  skipped: string[]; // drinks with no evidence at all, not priced
+};
+
+// Fixed text shown above the price plan. web-qa checks for it.
+export const PRICE_PLAN_NOTE = "Proposal only. Nothing changes a price; approvals come in step 9.";
+
 // Overall model spend since the guard's start date (the same sum the Python spend guard uses).
 // remainingUsd = limitUsd - SUM(events.cost_usd) WHERE model IS NOT NULL AND created_at >= since. Can go below 0.
 export type SpendBudget = {
@@ -194,6 +304,10 @@ export type MissionDetailResponse = {
   scores: EventScoreView[]; // kind "event_score" only, oldest first; if two share a leadId, the last one wins
   scouts: ScoutView[]; // step 6: tasks with agent 'scout', oldest first (created_at, id); [] for none
   merge: MergeView | null; // step 6: null until the manager has merged
+  // Step 7. Optional only so an older server answer still parses; web-data always sends them.
+  agentTasks?: AgentTaskView[]; // tasks with agent 'menu' or 'pricer', oldest first (created_at, id); [] for none
+  menuItems?: MenuItemView[]; // kind "menu_item" only, oldest first, including drink "other"; [] for none
+  pricePlan?: PricePlanView | null; // kind "price_plan", newest; null until the pricer has saved one
   serverTime: string; // ISO; compare with the last event's createdAt for "stalled", so the PC clock does not matter
 };
 

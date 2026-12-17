@@ -1,5 +1,10 @@
 // Pure row mapping and request checks for the ops API. No pg, no server-only: node --test imports this file.
 import type {
+  AgentTaskView,
+  MenuDrink,
+  MenuItemView,
+  PricedItemView,
+  PricePlanView,
   EventScoreView,
   Finding,
   DuplicateView,
@@ -15,7 +20,7 @@ import type {
   ScoutView,
   TaskStatus,
 } from "../../contracts/ops.ts";
-import { OPS_LIMITS, SCOUT_REGIONS } from "../../contracts/ops.ts";
+import { OPS_AGENTS, OPS_LIMITS, PRICED_DRINKS, SCOUT_REGIONS } from "../../contracts/ops.ts";
 
 type Row = Record<string, unknown>;
 
@@ -169,6 +174,115 @@ export function toMergeView(payload: unknown, titlesById: Map<string, string>, l
     }
   }
   return { found, kept, duplicates };
+}
+
+// ---- Step 7: menu agent and pricer ----
+
+function finiteOrNull(v: unknown): number | null {
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+
+export function toAgentTask(r: Row): AgentTaskView {
+  const agent = r.agent === "pricer" ? "pricer" : "menu";
+  return {
+    taskId: String(r.id),
+    agent,
+    label: OPS_AGENTS[agent],
+    status: r.status as TaskStatus,
+    startedAt: safeIso(r.started_at),
+    finishedAt: safeIso(r.finished_at),
+  };
+}
+
+// Every string in items[].citations.menu_item_ids of the price plan's data (jsonb, so defensive).
+export function citedMenuItemIds(planData: unknown): Set<string> {
+  const out = new Set<string>();
+  const items = obj(planData).items;
+  if (!Array.isArray(items)) return out;
+  for (const item of items) {
+    const ids = obj(obj(item).citations).menu_item_ids;
+    if (!Array.isArray(ids)) continue;
+    for (const id of ids) if (typeof id === "string") out.add(id);
+  }
+  return out;
+}
+
+export function toMenuItem(r: Row, citedIds: Set<string>): MenuItemView {
+  const d = obj(r.data);
+  const id = String(r.id);
+  const title = String(r.title ?? "");
+  const sep = title.indexOf(": ");
+  const drink = d.drink;
+  const sources = toSources(r.sources);
+  return {
+    id,
+    cafeName: str(d.cafe_name) ?? (sep >= 0 ? title.slice(0, sep) : ""),
+    city: str(d.city) ?? "",
+    drink:
+      typeof drink === "string" && (drink === "other" || (PRICED_DRINKS as readonly string[]).includes(drink))
+        ? (drink as MenuDrink)
+        : "other",
+    menuName: str(d.menu_name) ?? "",
+    sizeOz: finiteOrNull(d.size_oz),
+    sizeLabel: str(d.size_label),
+    priceUsd: finiteOrNull(d.price_usd),
+    quotesCheckedOnPage: typeof d.quotes_checked_on_page === "boolean" ? d.quotes_checked_on_page : null,
+    source: sources[0] ?? null,
+    citedByPlan: citedIds.has(id),
+  };
+}
+
+function count(v: unknown): number {
+  return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0;
+}
+
+export function toPricePlan(r: Row, menuById: Map<string, MenuItemView>): PricePlanView {
+  const d = obj(r.data);
+  const items: PricedItemView[] = [];
+  if (Array.isArray(d.items)) {
+    for (const raw of d.items) {
+      if (raw === null || typeof raw !== "object" || Array.isArray(raw)) continue;
+      const it = raw as Row;
+      const cit = obj(it.citations);
+      const menuItems: MenuItemView[] = [];
+      let missing = 0;
+      if (Array.isArray(cit.menu_item_ids)) {
+        for (const mid of cit.menu_item_ids) {
+          if (typeof mid !== "string") continue;
+          const found = menuById.get(mid);
+          if (found) menuItems.push(found);
+          else missing += 1;
+        }
+      }
+      const basis = it.basis;
+      items.push({
+        drink: str(it.drink) ?? "",
+        size: str(it.size) ?? "",
+        currentPrice: finiteOrNull(it.current_price),
+        proposedPrice: finiteOrNull(it.proposed_price),
+        change: finiteOrNull(it.change),
+        basis: basis === "past events" || basis === "competitor range" || basis === "both" ? basis : null,
+        competitorLow: finiteOrNull(it.competitor_low),
+        competitorHigh: finiteOrNull(it.competitor_high),
+        competitorItemCount: count(it.competitor_items),
+        competitorCafeCount: count(it.competitor_cafes),
+        aboveCostFloor: typeof it.above_cost_floor === "boolean" ? it.above_cost_floor : null,
+        flags: strList(it.flags),
+        reason: str(it.reason) ?? "",
+        citations: { pastEventIds: strList(cit.past_event_ids), menuItems, missingMenuItems: missing },
+      });
+    }
+  }
+  const title = String(r.title ?? "");
+  const prefix = "Price plan for ";
+  return {
+    id: String(r.id),
+    leadId: str(d.lead_id),
+    leadName: str(d.lead_name) ?? (title.startsWith(prefix) ? title.slice(prefix.length) : title),
+    city: str(d.city) ?? "",
+    items,
+    skipped: strList(d.skipped),
+  };
 }
 
 function bad(error: OpsErrorResponse["error"], message: string): OpsErrorResponse {

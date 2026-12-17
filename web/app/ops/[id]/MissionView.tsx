@@ -3,8 +3,22 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import type { EventScoreView, Finding, MergeView, Mission, MissionDetailResponse, OpsEvent, ScoutView } from "@/lib/contracts/ops";
-import { FINISHED_STATUSES, OPS_LIMITS } from "@/lib/contracts/ops";
+import type {
+  AgentTaskView,
+  EventScoreView,
+  Finding,
+  MenuItemView,
+  MergeView,
+  Mission,
+  MissionDetailResponse,
+  OpsEvent,
+  PricePlanView,
+  ScoutView,
+} from "@/lib/contracts/ops";
+import { FINISHED_STATUSES, OPS_LIMITS, opsAgentLabel } from "@/lib/contracts/ops";
+import AgentTaskStrip from "@/components/AgentTaskStrip";
+import MenuItemsList from "@/components/MenuItemsList";
+import PricePlanTable from "@/components/PricePlanTable";
 import FindingsTable from "@/components/FindingsTable";
 import ScoutStrip from "@/components/ScoutStrip";
 import StatusBadge from "@/components/StatusBadge";
@@ -18,6 +32,9 @@ export default function MissionView() {
   const [findings, setFindings] = useState<Finding[]>([]);
   const [scores, setScores] = useState<EventScoreView[]>([]);
   const [scouts, setScouts] = useState<ScoutView[]>([]);
+  const [agentTasks, setAgentTasks] = useState<AgentTaskView[]>([]);
+  const [menuItems, setMenuItems] = useState<MenuItemView[]>([]);
+  const [pricePlan, setPricePlan] = useState<PricePlanView | null>(null);
   const [merge, setMerge] = useState<MergeView | null>(null);
   const [serverTime, setServerTime] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -55,6 +72,9 @@ export default function MissionView() {
         setScores(data.scores ?? []);
         setScouts(data.scouts ?? []);
         setMerge(data.merge ?? null);
+        setAgentTasks(data.agentTasks ?? []);
+        setMenuItems(data.menuItems ?? []);
+        setPricePlan(data.pricePlan ?? null);
         setServerTime(data.serverTime);
         setFailed(false);
         if (FINISHED_STATUSES.includes(data.mission.status)) done = true;
@@ -147,6 +167,7 @@ export default function MissionView() {
           )}
 
           <ScoutStrip scouts={scouts} />
+          <AgentTaskStrip tasks={agentTasks} />
 
           <h2 className={styles.h2}>Event feed</h2>
           {events.length === 0 && <p className={styles.note}>No events yet.</p>}
@@ -154,7 +175,7 @@ export default function MissionView() {
             {events.map((e) => (
               <li key={e.id} className={e.type === "error" ? styles.isError : undefined} data-testid="event" data-type={e.type}>
                 <span className={styles.time}>{new Date(e.createdAt).toLocaleTimeString()}</span>
-                <span>{e.agent}</span>
+                <span>{opsAgentLabel(e.agent)}</span>
                 <span>{e.type === "error" ? "ERROR" : e.type}</span>
                 <span className={styles.summary}>
                   {e.taskId && scoutName.has(e.taskId) && (
@@ -187,6 +208,30 @@ export default function MissionView() {
             </div>
           )}
           <FindingsTable findings={findings} scores={scores} />
+
+          {pricePlan ? (
+            <>
+              <h2 className={styles.h2}>
+                Price plan for {pricePlan.leadName}
+                {pricePlan.city ? ` (${pricePlan.city})` : ""}
+              </h2>
+              <PricePlanTable plan={pricePlan} />
+            </>
+          ) : (
+            !finished &&
+            mission.status !== "queued" && (
+              <p className={styles.note} data-testid="price-plan-pending">
+                No price plan yet.
+              </p>
+            )
+          )}
+
+          {menuItems.length > 0 && (
+            <>
+              <h2 className={styles.h2}>Menu prices collected ({menuItems.length})</h2>
+              <MenuItemsList items={menuItems} />
+            </>
+          )}
         </>
       )}
     </main>

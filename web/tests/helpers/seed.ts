@@ -200,3 +200,96 @@ export async function seedScouts(): Promise<string> {
   }, 30);
   return id;
 }
+
+// ---- Step 7: menu agent, pricer, menu items and a price plan -----------------------------------------------
+export const PRICE_TITLE = "Test: price plan";
+export const PRICE_LEAD = "Test Price Fair";
+export const PRICE_CAFE_SCRIPT = "<script>alert(1)</script>";
+export const PRICE_MISSING_ID = "00000000-0000-4000-8000-00000000dead";
+export const PRICE_MENU_ITEMS = 4;
+
+// Idempotent: found by title; the tasks, lead, menu items and plan are added once, never deleted. All names and
+// prices are made up. The plan cites 3 of the 4 menu items (the 4th is drink "other") plus one id that does not exist.
+export async function seedPricePlan(): Promise<string> {
+  const found = await db().query(`SELECT id, created_at FROM missions WHERE title = $1 AND is_demo AND status = 'done' ORDER BY created_at DESC LIMIT 1`, [PRICE_TITLE]);
+  let id: string;
+  let t0: number;
+  if (found.rows[0]) {
+    id = found.rows[0].id;
+    t0 = new Date(found.rows[0].created_at).getTime();
+  } else {
+    t0 = Date.now() - 1200_000;
+    const ins = await db().query(
+      `INSERT INTO missions (title, prompt, status, is_demo, created_at, started_at, finished_at)
+       VALUES ($1, 'Test: price plan prompt', 'done', true, $2, $2, $3) RETURNING id`,
+      [PRICE_TITLE, new Date(t0), new Date(t0 + 40_000)],
+    );
+    id = ins.rows[0].id;
+  }
+  const at = (s: number) => new Date(t0 + s * 1000);
+  const had = await db().query(`SELECT 1 FROM tasks WHERE mission_id = $1 AND agent = 'pricer'`, [id]);
+  if (had.rowCount! > 0) return id;
+
+  const addTask = async (agent: string, kind: string, parent: string | null, from: number, to: number): Promise<string> =>
+    (await db().query(
+      `INSERT INTO tasks (mission_id, parent_task_id, agent, kind, input, status, created_at, started_at, finished_at)
+       VALUES ($1, $2, $3, $4, '{}', 'done', $5, $5, $6) RETURNING id`,
+      [id, parent, agent, kind, at(from), at(to)],
+    )).rows[0].id;
+  const manager = await addTask("manager", "plan_scouts", null, 1, 2);
+  const menu = await addTask("menu", "collect_menu_prices", manager, 10, 20);
+  const pricer = await addTask("pricer", "price_plan", manager, 21, 30);
+
+  const lead = (await db().query(
+    `INSERT INTO findings (mission_id, agent, kind, title, data, sources, score, created_at)
+     VALUES ($1, 'scout', 'event_lead', $2, $3, '[]', 0.7, $4) RETURNING id`,
+    [id, PRICE_LEAD, JSON.stringify({ city: "Testville", start_date: "2026-05-02", event_type: "market", quotes_checked_on_page: true }), at(5)],
+  )).rows[0].id;
+
+  const addMenu = async (cafe: string, drink: string, menuName: string, price: number, url: string, quote: string, secs: number): Promise<string> =>
+    (await db().query(
+      `INSERT INTO findings (mission_id, task_id, agent, kind, title, data, sources, created_at)
+       VALUES ($1, $2, 'menu', 'menu_item', $3, $4, $5, $6) RETURNING id`,
+      [id, menu, `${cafe}: ${menuName}`,
+        JSON.stringify({ cafe_name: cafe, city: "Testville", drink, menu_name: menuName, size_oz: 12, size_label: "regular", price_usd: price, quotes_checked_on_page: true }),
+        JSON.stringify([{ url, quote }]), at(secs)],
+    )).rows[0].id;
+  const a = await addMenu("Test Cafe One", "latte", "House Latte", 4.5, "https://example.com/one/menu", "House Latte 4.50", 11);
+  const b = await addMenu("Test Cafe Two", "latte", "Café Latte", 5.0, "https://example.com/two/menu", "Cafe Latte 5.00", 12);
+  const c = await addMenu(PRICE_CAFE_SCRIPT, "cold brew", "Cold Brew", 5.25, BAD_URL, "Cold Brew 5.25", 13);
+  await addMenu("Test Cafe Four", "other", "Test Smoothie", 6.0, "https://example.com/four/menu", "Test Smoothie 6.00", 14);
+
+  const item = (drink: string, current: number, proposed: number, over: Record<string, unknown>) => ({
+    drink, size: "regular", current_price: current, proposed_price: proposed, change: Math.round((proposed - current) * 100) / 100,
+    basis: "both", competitor_low: null, competitor_high: null, competitor_items: 0, competitor_cafes: 0,
+    above_cost_floor: true, flags: [], reason: `Test reason for ${drink}`, citations: { past_event_ids: [], menu_item_ids: [] }, ...over,
+  });
+  const data = {
+    lead_id: lead, lead_name: PRICE_LEAD, city: "Testville",
+    items: [
+      item("latte", 4.25, 4.5, { basis: "both", competitor_low: 4.5, competitor_high: 5.0, competitor_items: 2, competitor_cafes: 2, citations: { past_event_ids: ["demo-001", "demo-002"], menu_item_ids: [a, b] } }),
+      item("cold brew", 5.0, 5.0, { basis: "competitor range", flags: ["thin evidence"], citations: { past_event_ids: [], menu_item_ids: [c, PRICE_MISSING_ID] } }),
+      item("matcha latte", 5.5, 5.25, { basis: "past events", citations: { past_event_ids: ["demo-003"], menu_item_ids: [] } }),
+      item("iced tea", 3.0, 3.0, { basis: "past events", citations: { past_event_ids: ["demo-001"], menu_item_ids: [] } }),
+    ],
+    skipped: ["hot chocolate"],
+  };
+  await db().query(
+    `INSERT INTO findings (mission_id, task_id, agent, kind, title, data, sources, created_at) VALUES ($1, $2, 'pricer', 'price_plan', $3, $4, '[]', $5)`,
+    [id, pricer, `Price plan for ${PRICE_LEAD}`, JSON.stringify(data), at(29)],
+  );
+
+  const ev = async (task: string | null, agent: string, type: string, summary: string, secs: number) =>
+    db().query(`INSERT INTO events (mission_id, task_id, agent, type, summary, cost_usd, created_at) VALUES ($1, $2, $3, $4, $5, 0, $6)`, [id, task, agent, type, summary, at(secs)]);
+  await ev(null, "manager", "mission_started", "Test price mission started", 0.5);
+  await ev(menu, "menu", "tool_call", "Test: menu agent reading a menu page", 15);
+  await ev(pricer, "pricer", "tool_call", "Test: pricer building the plan", 25);
+  await ev(null, "manager", "mission_finished", "Test price mission finished", 31);
+  return id;
+}
+
+// The mission list shows only the newest OPS_LIMITS.listLimit missions. Test runs pile up, so a reused seeded
+// mission can fall off the list. Move one "Test:" demo mission to the top (UPDATE only, nothing deleted).
+export async function bumpToTop(id: string): Promise<void> {
+  await db().query(`UPDATE missions SET created_at = now() WHERE id = $1 AND is_demo AND title LIKE 'Test:%'`, [id]);
+}
