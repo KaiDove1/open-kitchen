@@ -17,7 +17,8 @@ Hours: Kai has not logged any yet.
 | 4 | Ops page | done | 2026-12-17 | 2026-12-17 | `745a554`, `ef64c54`, `5c271e7` (web scaffold earlier: `a3a0d00`) | not logged |
 | 5 | Analyst + LangGraph | done (D-034 to confirm with Kai) | 2026-12-17 | 2026-12-17 | `4f62e39`, `3d41109`, `adb191e` | not logged |
 | 6 | Manager + parallel scouts | done (D-035 to confirm with Kai) | 2026-12-17 | 2026-12-17 | `e7317ba`, `956cf1a`, `7f0f7ab` | not logged |
-| 7-10 | Phase 2: real multi-agent | not started | - | - | - | - |
+| 7 | Menu agent + pricer | done (D-036 to confirm with Kai) | 2026-12-17 | 2026-12-17 | `168832e`, `2618f87`, `9ba7c9a`, `c21ebf0` | not logged |
+| 8-10 | Phase 2: rest of real multi-agent | not started | - | - | - | - |
 | 11-13 | Phase 3: replay, cafe view, demo | not started (cafe view planned, see 2026-12-16 entry) | - | - | - | - |
 
 Status words: **done** = "done when" check passed and step ticked in `PLAN.md`; **in progress** = code exists but the
@@ -489,3 +490,88 @@ review caught that generic names like 'Farmers Market' could merge across towns;
 **Pending.** D-035 was decided while Kai slept and needs his confirmation. The 3-scout maximum and the 85% cutoff are
 first guesses. A `run_scout` command-line run started during a mission is not seen by the mission budget (the Console
 limit is the backstop). The Google Doc snapshot was skipped on purpose (the account email contains the business name).
+
+---
+
+## Step 7. The menu agent and the pricer (2026-12-17 night, commits `168832e` data, `2618f87` code, `9ba7c9a` ops page, `c21ebf0` docs)
+
+**Goal.** After the analyst scores the leads, read what nearby cafes charge, then propose a price for each drink at the
+top event, with every price traceable to its evidence.
+**Done when** (`docs/BUILD_STEPS.md`): a price plan where every price cites its evidence (past events or a saved
+menu quote). This is enforced by a validator, not by a prompt.
+
+**What was built.**
+- Data (`168832e`): `agents/demo_data/prices.json` holds invented demo prices, costs and a target margin. Two new MCP
+  tools in `agents/cafe_agents/mcp_server.py` and `business_data.py`: `price_history` (today's price per drink, citing
+  the past events it was charged at) and `drink_costs` (returns only the lowest price that meets the margin, never the
+  cost per cup).
+- Menu agent (`agents/cafe_agents/menu.py:132`, `MenuAgent(Scout)`): the scout's loop reused through small subclass
+  hooks (`system_prompt`, `first_message`, `save`) and a `save_menu_item` tool. Haiku, 4 searches, 4 page reads.
+- Keep rules in `menu.py` (`quote_on_page` :67, `price_in_quote` :61, `confirm_drink` :50, `safe_city` :24): a price is
+  kept only from a page the agent opened, the quote must be on that page, the price must be written as a price inside
+  the quote, the drink must be named, the price is $1 to $15, the site passes robots.txt, and it is not a delivery or
+  review site. Code re-checks the drink: "Chai Latte" saved as latte is re-filed as `other`, which is never priced.
+- robots.txt (`agents/cafe_agents/robots.py`): our own matcher of RFC 9309 (the robots standard). `allowed_by` :96,
+  `RobotsCheck` :109 reads each host once per run.
+- Pricer (`agents/cafe_agents/pricer.py`): plain code, no model. `price_drink` :83, `make_plan` :134. `PricedItem`
+  :36 has a validator (`must_cite` :53), so one without a citation cannot be built.
+- Graph (`agents/cafe_agents/graph.py`): after the analyst, `menu_node` then `pricer_node`, for the top-scored lead's
+  city. If either fails, the error is logged and the leads and scores are kept. `fake_model.py` got a menu script so
+  the whole mission runs at $0 in tests.
+- Web (`9ba7c9a`): `web/components/PricePlanTable.tsx` and `MenuItemsList.tsx`, shown on `/ops/[id]`.
+- Tests: 28 new Python tests (`agents/tests/test_menu_pricer.py`), plus web unit and Playwright tests for the price plan.
+
+**How it works, in plain words.** The menu agent searches for cafes in the lead's city and opens their pages. It may
+save a price only if it can quote the page and the quote contains the price. Code then re-checks everything the model
+said. The pricer starts from today's price for each drink. If at least 3 competitor prices from at least 2 cafes
+exist (regular size only), it takes their 25th to 75th percentile. Today's price inside that range stays. Outside, it
+moves to the nearest edge. It never goes below the floor price that meets the margin, and rounds to $0.25. With too
+little evidence it keeps today's price and says so. Each number cites past events or saved menu quotes.
+
+**Decisions.** D-036, marked "to confirm with Kai". Rejected:
+- Sonnet as the pricer (`docs/MODELS.md` first said so): it costs money, can invent numbers, and a price rule should
+  give the same answer every time. Plain code is tested at $0.
+- A separate "price check" mission: cheaper over time but needs a schema change and a second flow.
+- Saving prices from search results: they cannot be checked against a page.
+- Adding random draws to the demo generator: it would have changed the other demo files (see below). Fixed values used.
+- Per-event markups: no evidence for one yet. One menu-wide plan for the top lead.
+
+**Problems hit and how they were fixed.**
+- Design-critic, before coding: the pricer's data did not exist (no demo prices or costs, no MCP tools). Also, adding
+  draws to the seeded demo generator would silently change every other demo file. Fix: fixed values in
+  `prices.json`; the other demo files stayed byte-identical.
+- robots.txt: the page fetch runs on Anthropic's side, so we cannot stop the visit. We decide what we keep. Python's
+  `urllib.robotparser` ignores `*` and `$`, so a wildcard rule would have let data through (a fail-open). Wrote our
+  own small matcher. No robots.txt (404) = allowed; any other error = not kept.
+- Review fixes (reviewer, same night):
+  - "$4.2" matched inside "$4.25" (plain substring); quotes now match whole words.
+  - "12 oz" counted as $12; only "$N" or "N.NN" counts as a price now.
+  - Cafes were counted by the name the model typed; now by website, one median price per cafe.
+  - A pricer error would have failed the whole mission; now logged, leads and scores kept.
+  - The blocked-site check could be bypassed with a port, user name or trailing dot; it reads the real host now.
+  - "tea" matched inside "steamer"; drink checks use whole words.
+  - Rounding happened after the floor check; now before.
+  - The lead's city came from web text into a prompt; it is cleaned first and the lead's name is not passed.
+- First real run stopped early: the menu agent's $0.15 share ran out (the worst-case check uses the over-100K-token
+  rate, 5x). Share raised to $0.25.
+
+**Measured.** One real mission (city: Charlottesville), whole mission $0.155.
+- Menu agent: read 6 pages, kept 4 prices from 2 cafes, stopped on its $0.15 share after spending $0.043.
+- Pricer: no drink reached 3 prices from 2 cafes, so the plan kept today's prices (each citing past events) and
+  raised one drink to its floor. That is the honest "too little evidence" answer, not a failure.
+- Tests: 108 pytest (28 new), 68 web unit, 64 end-to-end (from the task notes; not re-run for this entry).
+- Spend tonight: $1.18 of the $10 limit.
+- Not measured: how often real cafe pages give a usable price (many menus are images or JavaScript), and whether the
+  25th-75th percentile and "regular size" rules suit the business. One real run is a thin sample.
+
+**Explain it in 30 seconds.** "After the events are scored, a small model reads cafe menu pages in the top lead's
+city. It may keep a price only if it quotes the page it opened and the price is inside the quote, and code re-checks
+the drink and the site's robots.txt. Then the pricer, which is plain code with no model, builds the plan: today's
+price, moved to the competitors' middle range if it is outside, never below the floor, rounded to 25 cents. A price
+cannot exist without a citation, because the data type refuses to be built. In the real run it found too little
+evidence and said so, which is the right answer. Review caught things like '12 oz' being read as $12."
+
+**Pending.** D-036 needs Kai's confirmation: which cafes count as competitors, the robots policy, "regular size", the
+demo margin. Open web items (CHANGELOG.md): show "no price plan was made" for finished missions without one, tell an
+unreadable plan from an empty one, make the price-plan test seed atomic. The Google Doc snapshot was skipped on
+purpose.
