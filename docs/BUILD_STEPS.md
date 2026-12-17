@@ -128,8 +128,14 @@ One real run was cut off from outside during the check; re-running the checker o
 code check and led to a narrower claim prompt (D-038).
 
 ### Step 10. Eval set and results table
-See `docs/EVALS.md`. Fixed task sets, three runs each, cost per mission, results written to `docs/RESULTS.md` as percentages.
+See `docs/EVALS.md`. Fixed task sets, three runs each where a model decides, cost per mission, results written to
+`docs/RESULTS.md` as counts with their totals (D-039: report only what was measured).
 **Done when:** `python -m cafe_agents.evals.run_all` regenerates the results table.
+**Passed (2026-12-17):** `run_all` rebuilds the table at $0 from saved results (`--live` / `--live-opus` spend,
+capped). Measured: the checker's model layer on a frozen set of 32 paragraphs that pass every code check (Haiku,
+3 runs; Opus, 1 run for comparison), the checker's code layer (22 seeds, 10 clean letters), model spend per real
+mission. Forecaster and analyst are leakage-guarded pipeline checks on random demo data, not accuracy. Scout and
+mission-quality rows wait on Kai's known-events list and owner judgement.
 
 ## Phase 3: the wow
 

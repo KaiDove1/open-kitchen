@@ -15,6 +15,12 @@ Principles (from Anthropic's agent eval guidance and practitioners such as Hamel
 | Checker | 30 drafts, half with a seeded error (wrong price, missing source, wrong date, a private number, an invented claim such as "award-winning", "organic" or "licensed"); the claim cases decide Haiku vs Opus (D-038) | Seeded errors caught; false alarms on clean drafts | No checker |
 | Whole mission | 10 end-to-end missions | Share that reach approval with no human edits; cost per mission; minutes per mission | - |
 
-Public reporting uses percentages and counts only, never dollar amounts from the business.
+Built in step 10 (D-039): `agents/cafe_agents/evals/`, results in `docs/RESULTS.md`. The checker is tested in
+two layers: a code layer (seeded errors the code must catch, $0) and a model layer (paragraphs that pass every code
+check, so only the model can catch a claim; task file frozen before the first run). Demo data is random, so the
+forecaster and analyst rows are pipeline checks (no leak, sensible output), not accuracy, until real history exists.
+
+Public reporting uses counts with their totals, never dollar amounts from the business. Model API spend per
+mission is the project's own cost, not the business's.
 If the real history is too thin for a test (for example fewer than 30 event days with sales by drink), say so in
 the results and use a smaller, clearly labelled set.

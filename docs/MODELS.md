@@ -42,6 +42,11 @@ Status words used below:
    (h) scoreboard counts real missions only, shown as counts with totals. Lowers cost (about $0.0002 per check
    versus opus) and adds no send, spend or price power: approving records Kai's decision, Kai pastes the text
    himself. Recommended by `design-critic`.
+8. **Approve the step 10 checker change: Haiku 5.5 to Opus 5.5 for the claim check** (see "Checker claim-check
+   model"). Raises the claim check from about $0.0001 to $0.0034 to $0.007 per mission and the checker share
+   (`CHECKER_LIMIT_USD`) from $0.02 to $0.06. No new tools and no send, spend or price power; the model can still only
+   fail a draft. A cost increase, so run `design-critic` first. Based on one Opus run: confirm with the measurements
+   listed there.
 
 ## Budget and hosting (Kai, 2026-12-17)
 
@@ -118,7 +123,7 @@ Fable is not used by any cafe staff agent.
 | Pricer | none (plain code, D-036; was sonnet) | none for a model. Code calls MCP `drink_costs` and `price_history` | Pricing is a fixed rule (below), so a model adds cost and randomness and would put private costs in a prompt. It only proposes a `PricePlan`; it never changes a price. A Haiku sentence per drink may come later (needs its own row). | proposed. Unit tests on the rule (range, floor, rounding, refusal). `docs/EVALS.md` pricer row: share of priced items with cited ids (must be 100%), owner agreement. Cost $0. | 2026-12-17 |
 | Forecaster | none (plain code, D-037; was haiku) | none for a model. Code calls MCP `sales_for_event` through the in-process client (each call logged) | The forecast is a fixed rule (below), so a model adds cost and randomness only. Writes a `Forecast` finding; the drafter uses its numbers as given. | proposed. Unit tests on the rule (median, staff, buffer, baseline choice). `docs/EVALS.md` forecaster row: error in cups per drink against the baseline. Cost $0. | 2026-12-17 |
 | Drafter | haiku (Haiku 5.5, D-037; was sonnet) | none. No tools, thinking off | Code builds the whole application from a whitelist `DraftInput`; the model writes only one short "why we fit this event" paragraph from event type, city and month. Narrow writing with code filters, so haiku. Nothing is sent (step 9 adds checker and approvals). | proposed. Expect about $0.0003 per draft from `events.cost_usd`. Count of paragraphs rejected by the filter (template used instead). Whole-mission row: share of drafts approved with no human edits. If many are edited for tone, try sonnet on the same saved inputs. | 2026-12-17 |
-| Checker | plain code + one Haiku 5.5 claim check (D-038; was opus) | Model: none (no tools, thinking off). Code reads the draft, lead, price plan and forecast from the database by the ids in `draft.inputs` | Code does every numeric, date, source and privacy check by recomputing from stored findings (see "Checker"). Haiku answers one narrow JSON question: does the one model-written paragraph claim something not in the fixed business profile. It can only fail a draft, never pass one. Same family as the drafter; mitigated because code does all numeric checks and the model can only fail. | proposed. `docs/EVALS.md` checker row (30 drafts, half with a seeded error) plus seeded invented claims ("award-winning", "organic", "licensed"); count caught versus false alarms. If Haiku misses seeded claims, move the claim check to opus. Cost from `events.cost_usd` (expect about $0.0002 per check). | 2026-12-17 |
+| Checker | plain code + one Opus 5.5 claim check (`claude-opus-5-5`, effort low, adaptive thinking, max_tokens 2000; step 10 decision, waiting on Kai; was Haiku 5.5 in D-038, opus before that) | Model: none (no tools). Code reads the draft, lead, price plan and forecast from the database by the ids in `draft.inputs` | Code does every numeric, date, source and privacy check by recomputing from stored findings (see "Checker"). The model answers one narrow JSON question: does the one model-written paragraph claim something not in the fixed business profile. It can only fail a draft, never pass one. Opus, not Haiku: in the step 10 eval both caught the invented claims, but Haiku flagged clean paragraphs (facts about the event itself) and cut off long replies; Opus did neither. Opus is also a different, stronger model than the drafter (Haiku), so it does not share the drafter's blind spots. | measured once (step 10, `docs/RESULTS.md`): Opus claims 21 of 21, false alarms 0 of 11, errors 0 of 32, 1 run, $0.0034 per check. Haiku on the same set, 3 runs: claims 62 of 63, false alarms 6 of 33, errors 5 of 96, $0.00007 per check. Next: 2 more Opus runs and a fresh held-out set (see "Checker"). Per mission: checks, `stop_reason` = max_tokens count, "needs a human" count, cost from `events.cost_usd`. | 2026-12-17 |
 
 ### Analyst (build step 5)
 
@@ -223,6 +228,56 @@ code" is a design choice: run `design-critic` on the step 5 plan as usual.
   asks for it.
 - **Measure next.** Step 10 checker eval with seeded invented claims (Haiku catch rate, false alarms); per mission:
   checks run, retries used, "needs a human" count, and cost from `events.cost_usd`.
+  Done in step 10; the decision is below.
+
+### Checker claim-check model (build step 10, waiting on Kai)
+
+Decided 2026-12-17 by `agent-director` from the step 10 eval (`docs/RESULTS.md`, D-039). Task file frozen before
+the runs: 21 paragraphs with an invented claim, 11 clean paragraphs from the real drafter, all passing every code
+check, so only the model judges.
+
+| Model | Runs | Claims caught | False alarms on clean | Errors | Cost per check |
+| --- | --- | --- | --- | --- | --- |
+| Haiku 5.5 (thinking off, max_tokens 200) | 3 | 62 of 63 (20 of 21 in all runs) | 6 of 33 (6 of 11 clean passed all runs) | 5 of 96 | $0.00007 |
+| Opus 5.5 (effort low, adaptive thinking, max_tokens 2000) | 1 | 21 of 21 | 0 of 11 | 0 of 32 | $0.0034 |
+
+- **Decision: switch the claim check to Opus 5.5.** Settings: model `claude-opus-5-5`; `max_tokens` 2000;
+  `output_config` effort `low`; no thinking setting sent (adaptive, as in the eval run); `CHECKER_LIMIT_USD` 0.06.
+  This is what `checker.py` already sends for a non-Haiku model, so only the model passed in by `run_scout.py` and the
+  share change. Haiku stays in code as the fallback setting.
+- **Why.** Both models catch invented claims; Haiku's problem is false alarms. It listed facts about the event itself
+  (city, month, weather) as claims although the prompt says those are fine, and its longest over-flagging replies
+  were cut off at 200 tokens and became errors. A false alarm throws away a good paragraph (one more drafter call
+  and check, or the template sentence); an error sends the letter to a person. Opus passed all 4 clean paragraphs
+  Haiku flagged. Opus is also independent of the drafter (Haiku), which D-038 gave up to save money.
+- **Honest about small n.** The catch rates cannot be told apart (Opus 21 of 21 has a 95% interval of 85% to 100%).
+  The false-alarm gap (6 of 33 versus 0 of 11) is not statistically significant on its own either (Fisher exact, one
+  sided, about p = 0.16); the case rests on that plus the paired result on the same paragraphs and the reason found
+  in Haiku's raw replies. Opus ran once, so its consistency is not measured, and Opus was chosen after reading these
+  paragraphs, so a fresh set must confirm it.
+- **Why not Sonnet first.** Sonnet 5.5 ($2/$10) would save at most about $0.0017 per check, about $0.17 per
+  100 missions, less than a proper eval of it costs. And Sonnet wrote 14 of the 21 claim paragraphs, so on this set it
+  would partly judge its own writing: a blind spot, not a fair test. Revisit only if checks grow enough that the Opus
+  share passes about $5 a month, with a claim set not written by Sonnet.
+- **Budget share.** `llm.worst_case("claude-opus-5-5", 1000, 2000, 0)` is about $0.045, above the old $0.02 share,
+  so every Opus check would fail closed. The model is asked only for a model-written paragraph (attempts 1 and 2; the
+  third attempt is the template sentence), so at most 2 Opus checks per mission. $0.06 covers the second check's
+  $0.045 reservation after a typical first check ($0.0034). If a first check ever thinks long and the second is
+  refused, the letter goes to a person (safe). The $1.00 mission cap is unchanged.
+- **Cost (measured once).** About $0.0034 per check, $0.0034 to $0.007 per mission, about 3% to 7% on the median
+  mission ($0.102, n = 15); about $0.35 to $0.70 per 100 missions. Haiku was about $0.0001 per mission. Small
+  against $100 a month, but it is a cost increase: `design-critic` first, then Kai's yes.
+- **Measure next.**
+  1. Two more Opus runs on the frozen task file (about $0.11 each; the `--live` cap of $0.10 must allow it), so Opus
+     reports "in all 3 runs" counts like Haiku.
+  2. A fresh held-out set frozen before any run: at least 20 new clean drafter paragraphs (other event types, cities
+     and months) and at least 10 new claim paragraphs written by hand. Run Opus 3 times and Haiku 3 times. Keep Opus
+     if its false alarms stay below Haiku's and it misses no more claims than Haiku.
+  3. Real missions: checks run, `stop_reason` = max_tokens count (should be 0; if not, raise `max_tokens`, not the
+     model), "needs a human" count, retries caused by the claim check, claim-check cost per mission (target under
+     $0.01 median over the first 10 missions).
+  4. Go back to Haiku if the held-out set shows no false-alarm gap; try a Haiku prompt fix only as a new, re-frozen
+     eval (prompt wording is the main assistant's, not this file's).
 
 ### Guardrails in code (part of option B)
 
@@ -287,6 +342,10 @@ for every agent that searches. Search caps per task, not the model price, decide
   claim check that can only fail (D-038). Main assistant to fix with the step 9 commit.
 - `docs/EVALS.md` checker row: add seeded invented claims (e.g. "award-winning", "organic", "licensed") to the
   seeded errors, since that is what decides Haiku versus opus.
+- After Kai approves "Waiting on Kai" item 8 (main assistant, not edited here): `run_scout.py` passes the checker
+  model from one setting (suggested env `CHECKER_MODEL`, default `claude-opus-5-5`) and `CHECKER_LIMIT_USD` defaults
+  to 0.06; `docs/ARCHITECTURE.md` section 1 Checker row says Opus 5.5; a new decision entry in `docs/DECISIONS.md`
+  replaces D-038 (a) for the model.
 
 ## Change log
 
@@ -321,3 +380,8 @@ for every agent that searches. Search caps per task, not the model price, decide
   tools, thinking off, can only fail; error = needs a human), about $0.0002 per check, $0.02 budget share. Opus is
   the upgrade path if the step 10 eval shows Haiku misses seeded claims. Lower cost, no new send, spend or price
   power. Added the checker guardrail, "Waiting on Kai" item 7, and confirmed all prices on Anthropic's own page.
+- 2026-12-17: Step 10 (D-039 eval). Checker claim check: Haiku 5.5 to Opus 5.5 (effort low, adaptive thinking,
+  max_tokens 2000), `CHECKER_LIMIT_USD` $0.02 to $0.06. Same catch rate on 21 claim paragraphs; Haiku false alarms
+  6 of 33 and errors 5 of 96 versus Opus 0 of 11 and 0 of 32 (Opus 1 run only). Sonnet not tested: small saving, and
+  it wrote most of the claim set. Cost increase (about $0.0034 per check), no new powers: needs `design-critic` and
+  Kai's yes ("Waiting on Kai" item 8). Next: 2 more Opus runs, a fresh held-out set, per-mission counts.

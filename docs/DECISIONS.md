@@ -572,3 +572,58 @@ Status is **made** unless marked **proposed** (waiting for Kai).
   (c) approval after the graph with `waiting_approval`; (d) no approval row or override for a failed check;
   (e) application approvals only; (f) a draft with no prices can pass but shows "incomplete"; (g) web guard with
   `decided_by` = 'owner', no shared secret; (h) scoreboard on real missions only, counts with totals.
+
+## D-039 Step 10: report only what was measured; one live eval (the checker's model layer) (2026-12-17)
+- **Context:** step 10 asks for fixed task sets, three runs each and a results table. Tonight there is no real sales
+  history (Square is not read), no list of events Kai already knows (scout recall), and about $8.40 of the $10 limit
+  left. design-critic found that the first plan would print numbers that look like findings but are guaranteed by
+  how the code or the demo data was built: the checker's seeded claims are all caught by its own word lists before
+  the model is asked; demo sales are random, so "the forecaster beats the baseline" would be a fact about the
+  random generator; the held-out event would match itself; every price cites evidence because the code refuses one
+  that does not.
+- **Decision:**
+  - `agents/cafe_agents/evals/`, one module per eval, and `python -m cafe_agents.evals.run_all` writes
+    `docs/RESULTS.md` from saved JSON results. By default it spends $0 (code evals run again, the model result is
+    read from its saved file). `--live` runs the model eval, capped at $0.10; `--costs` reads mission costs from the
+    database. Every live call is logged on its own demo "Eval:" mission, so the $10 counter sees it.
+  - **Checker, two layers.** (a) Code: letters built with the real renderer, clean and with seeded errors (wrong
+    price, missing or reordered price line, wrong date, extra number, link, email, a made-up business name, a price
+    without evidence, a lead without a source, private and offer words, broken structure). Deterministic: one run,
+    "N of N". (b) Model: paragraphs that pass every code check, so Haiku is the only judge. Clean ones written by
+    the real drafter (Haiku, its own prompt); claim ones written by Sonnet (a different model) and by hand, worded
+    to avoid the code's word lists. Three runs each; caught, false alarms, all-three-runs counts. The task file is
+    frozen and its sha256 recorded before the first run.
+  - **Forecaster and analyst: pipeline checks, not accuracy.** Leave-one-out on demo data where each held-out event
+    sees only events strictly before it (and never itself). Results say "harness verified on random demo data;
+    accuracy waits on real history". Near-chance numbers are the expected result and show there is no leak.
+  - **Pricer:** stated as a rule the code enforces (a price without evidence cannot be built), not a percentage.
+  - **Cost per mission:** model spend per real mission from the `events` table, as counts and a median. This is
+    API spend, not business money.
+  - **Scout and whole mission:** task files and code are not run; marked "waiting on Kai's known-events list".
+  - Counts with totals everywhere ("12 of 15"); one overall rate gets a 95% interval; no per-kind percentages.
+- **Why:** every number in the table means what it says, and the checker's model layer is the evidence D-038 asked
+  for (Haiku vs Opus). Re-rendering the table never spends money.
+- **Alternatives:** the first plan (fills every row, but three rows measure the code or the random data); checker
+  only (cheapest, but leaves the backtest harness unbuilt for when real data arrives); add an Opus run now (about
+  +$0.35; only worth it if Haiku misses claims).
+- **What happened:** the first builder run crashed (Sonnet 5.5 refuses `thinking: disabled`; it takes
+  `between_tools`), losing 22 drafter paragraphs (under a tenth of a cent); fixed, and the builder now closes its
+  mission on failure. The labelled set: 11 clean drafter paragraphs, 21 claims (14 Sonnet, 6 by hand, 1 by the
+  drafter itself: "cold-pressed", an invented process). Haiku, 3 runs: claims caught 62 of 63 runs, false alarms
+  6 of 33, errors 5 of 96 ($0.007). Reading the raw replies: Haiku lists facts about the event (city, month,
+  weather) as claims, and long replies are cut at 200 tokens, so the JSON breaks and a person must read the letter.
+  The prompt was NOT tuned on these paragraphs (that would fit the test). Instead Opus ran once on the same frozen
+  set: 21 of 21, 0 false alarms, 0 errors ($0.11, about $0.0034 per check). `Checker` gained a `model=` setting
+  (Haiku stays the default) so the eval can compare models.
+- **Review fixes (reviewer, privacy-check):** RESULTS.md no longer calls the analyst's 117 of 176 "near half"; it
+  says a "catch" only means the model flagged something; it names Claude as the labeller (Kai has not reviewed the
+  labels) and says the two models ran with different settings. The eval mission now closes on a crash, stops when
+  its cap is reached, and never overwrites an earlier live result (`checker_model.run1.json` is the first run).
+  The task hash now covers the tasks only (the file's note was corrected after the first runs; tasks unchanged).
+  The eval menu uses odd made-up prices. Haiku was run again on the final code: claims caught in 61 of 63 runs,
+  false alarms in 7 of 33, errors in 5 of 96 (about $0.007) - the same picture as the first run.
+- **Model decision (agent-director, docs/MODELS.md):** recommends Opus 5.5 for the claim check (effort low,
+  max_tokens 2000) and a checker share of $0.06 per mission (from $0.02). Measured once on a small set, so it needs
+  two more Opus runs and a fresh held-out set. **Not switched: waits on Kai** (MODELS.md "Waiting on Kai" item 8).
+- **To confirm with Kai:** shipping step 10 with one measured result and "pipeline verified" rows; publishing model
+  spend per mission; the known-events list for the scout eval; the Haiku-to-Opus switch above.
