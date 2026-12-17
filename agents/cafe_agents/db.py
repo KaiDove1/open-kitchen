@@ -70,6 +70,46 @@ def set_status(conn, table: str, row_id: str, status: str) -> None:
     conn.execute(f"UPDATE {table} SET status = %s{stamp} WHERE id = %s", (status, row_id))
 
 
+def claim_next_mission(conn, max_age_minutes: int = 10) -> dict | None:
+    """Take the oldest queued mission and mark it running, in one statement.
+
+    FOR UPDATE SKIP LOCKED means two workers can never take the same mission. Missions queued more than
+    max_age_minutes ago are not taken (an old click must not start a paid run later); see expire_stale.
+    """
+    row = conn.execute(
+        "UPDATE missions SET status = 'running', started_at = now() WHERE id = ("
+        "  SELECT id FROM missions WHERE status = 'queued' "
+        "  AND created_at > now() - make_interval(mins => %s) "
+        "  AND NOT EXISTS (SELECT 1 FROM missions r WHERE r.status = 'running') "   # never two runs at once
+        "  ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED"
+        ") RETURNING id, prompt, is_demo", (max_age_minutes,)).fetchone()
+    return None if row is None else {"id": str(row[0]), "prompt": row[1], "is_demo": row[2]}
+
+
+def expire_stale(conn, max_age_minutes: int = 10) -> list[str]:
+    """Cancel queued missions too old to start. Returns their ids so the caller can log why."""
+    rows = conn.execute(
+        "UPDATE missions SET status = 'cancelled', finished_at = now() WHERE status = 'queued' "
+        "AND created_at <= now() - make_interval(mins => %s) RETURNING id", (max_age_minutes,)).fetchall()
+    return [str(r[0]) for r in rows]
+
+
+def fail_stuck(conn, quiet_minutes: int = 15) -> list[str]:
+    """Mark failed any mission still 'running' with no event for quiet_minutes (its process died).
+
+    Otherwise a crashed run would block the ops page's form forever. Returns the ids so the caller logs why.
+    """
+    rows = conn.execute(
+        "UPDATE missions m SET status = 'failed', finished_at = now() WHERE m.status = 'running' "
+        "AND COALESCE((SELECT max(created_at) FROM events e WHERE e.mission_id = m.id), m.started_at, m.created_at)"
+        "    < now() - make_interval(mins => %s) RETURNING m.id", (quiet_minutes,)).fetchall()
+    ids = [str(r[0]) for r in rows]
+    if ids:   # their tasks stopped too
+        conn.execute("UPDATE tasks SET status = 'failed', finished_at = now() "
+                     "WHERE status = 'running' AND mission_id = ANY(%s::uuid[])", (ids,))
+    return ids
+
+
 def model_spend_since(conn, since: str) -> float:
     """Dollars spent on model calls (rows with a model) since a date. Feeds the spend guard."""
     row = conn.execute("SELECT COALESCE(SUM(cost_usd), 0) FROM events "

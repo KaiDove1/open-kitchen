@@ -43,32 +43,42 @@ def link_works(url: str) -> bool:
         return False
 
 
+def real_client():
+    # No hidden SDK retries (each could be billed without being recorded), and a firm per-call timeout.
+    return anthropic.Anthropic(max_retries=0, timeout=90)
+
+
+def run_mission(conn, mission_id: str, request: str, client) -> tuple[list[EventLead], llm.Budget]:
+    """Run the scout for a mission that already exists and is marked running. Used by main() and the worker."""
+    task_id = db.create_task(conn, mission_id, "scout", "scout_region", {"request": request})
+    db.set_status(conn, "tasks", task_id, "running")
+    db.log_event(conn, mission_id, "manager", "mission_started", f"Mission received: {request}")
+
+    budget = llm.Budget.from_env(spent_before_task=db.model_spend_since(conn, SPEND_SINCE))
+    scout = Scout(client, DbRecorder(conn, mission_id, task_id), budget)
+    try:
+        leads = scout.run(request)
+    except Exception as exc:   # Scout.run logs its own errors; this catches failures in logging itself
+        db.set_status(conn, "tasks", task_id, "failed")
+        db.set_status(conn, "missions", mission_id, "failed")
+        db.log_event(conn, mission_id, "manager", "error", f"Mission failed: {type(exc).__name__}")
+        raise
+
+    status = "done" if leads else "failed"
+    db.set_status(conn, "tasks", task_id, status)
+    db.set_status(conn, "missions", mission_id, status)
+    short = "" if len(leads) >= scout.target_leads else f" (partial: target was {scout.target_leads})"
+    db.log_event(conn, mission_id, "manager", "mission_finished",
+                 f"Mission finished with {len(leads)} leads{short}.",
+                 payload={"leads": len(leads), "cost_usd": budget.spent_in_task})
+    return leads, budget
+
+
 def main(request: str) -> None:
     with db.connect() as conn:
         mission_id = db.create_mission(conn, f"Scout: {request}", request, is_demo=False)
-        task_id = db.create_task(conn, mission_id, "scout", "scout_region", {"request": request})
         db.set_status(conn, "missions", mission_id, "running")
-        db.set_status(conn, "tasks", task_id, "running")
-        db.log_event(conn, mission_id, "manager", "mission_started", f"Mission received: {request}")
-
-        budget = llm.Budget.from_env(spent_before_task=db.model_spend_since(conn, SPEND_SINCE))
-        # No hidden SDK retries (each could be billed without being recorded), and a firm per-call timeout.
-        client = anthropic.Anthropic(max_retries=0, timeout=90)
-        scout = Scout(client, DbRecorder(conn, mission_id, task_id), budget)
-        try:
-            leads = scout.run(request)
-        except Exception as exc:   # Scout.run logs its own errors; this catches failures in logging itself
-            db.set_status(conn, "tasks", task_id, "failed")
-            db.set_status(conn, "missions", mission_id, "failed")
-            db.log_event(conn, mission_id, "manager", "error", f"Mission failed: {type(exc).__name__}")
-            raise
-
-        status = "done" if leads else "failed"
-        db.set_status(conn, "tasks", task_id, status)
-        db.set_status(conn, "missions", mission_id, status)
-        short = "" if len(leads) >= scout.target_leads else f" (partial: target was {scout.target_leads})"
-        db.log_event(conn, mission_id, "manager", "mission_finished",
-                     f"Mission finished with {len(leads)} leads{short}.")
+        leads, budget = run_mission(conn, mission_id, request, real_client())
 
     print(f"\nMission {mission_id}: {len(leads)} leads")
     for lead in leads:
