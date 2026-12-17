@@ -1,0 +1,24 @@
+// GET /api/ops/missions/[id]?after=<digits> -> MissionDetailResponse. Dev only (see guard.ts).
+import { connection } from "next/server";
+import type { MissionDetailResponse } from "@/lib/contracts/ops";
+import { eventsAfter, findingsFor, getMission } from "@/lib/server/ops/queries";
+import { errorResponse, guard } from "../../guard";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  const blocked = guard(req, false);
+  if (blocked) return blocked;
+  await connection();
+  const { id } = await ctx.params;
+  if (!UUID.test(id)) return errorResponse(404, "not_found", "No such mission.");
+  const afterParam = new URL(req.url).searchParams.get("after");
+  if (afterParam !== null && !/^\d{1,18}$/.test(afterParam)) {
+    return errorResponse(400, "invalid", "after must be an event id (digits).");
+  }
+  const mission = await getMission(id);
+  if (!mission) return errorResponse(404, "not_found", "No such mission.");
+  const [events, findings] = await Promise.all([eventsAfter(id, afterParam ?? "0"), findingsFor(id)]);
+  const body: MissionDetailResponse = { mission, events, findings, serverTime: new Date().toISOString() };
+  return Response.json(body, { headers: { "Cache-Control": "no-store" } });
+}

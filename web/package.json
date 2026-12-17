@@ -17,13 +17,16 @@
     "@react-three/drei": "10.7.9",
     "@react-three/fiber": "9.8.2",
     "next": "16.5.2",
+    "pg": "8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "server-only": "0.0.1",
     "three": "0.187.0"
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",
     "@types/node": "24.19.5",
+    "@types/pg": "8.23.1",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@types/three": "0.187.0",

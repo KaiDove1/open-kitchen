@@ -18,6 +18,16 @@ export const statusColor = {
   idle: "#9ca3af", // grey
 } as const;
 
+// Mission status colours for the ops view (keys = MissionStatus in lib/contracts/ops.ts). Always show the word too.
+export const missionStatusColor = {
+  queued: "#9ca3af", // grey: waiting for the worker
+  running: "#ea580c", // orange, same as a working crew member
+  waiting_approval: "#ca8a04", // dark yellow
+  done: "#16a34a", // green
+  failed: "#dc2626", // red
+  cancelled: "#6b7280", // dark grey
+} as const;
+
 // Light tints for the lanes of the crew map.
 export const groupTint = {
   main: "#f3f4f6",
