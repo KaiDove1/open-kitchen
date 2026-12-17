@@ -135,7 +135,8 @@ SCOUT_LIMIT_USD = float(os.environ.get("SCOUT_LIMIT_USD", "0.25"))   # each scou
 # worst-case check prices the next call at 5x, so the first real run stopped after spending only $0.04.
 MENU_LIMIT_USD = float(os.environ.get("MENU_LIMIT_USD", "0.25"))
 DRAFTER_LIMIT_USD = float(os.environ.get("DRAFTER_LIMIT_USD", "0.05"))   # one short paragraph (step 8)
-CHECKER_LIMIT_USD = float(os.environ.get("CHECKER_LIMIT_USD", "0.02"))   # one short claim check (step 9)
+# Up to two Opus claim checks (D-043): each reserves about $0.045 before it runs, a typical one costs about $0.0034.
+CHECKER_LIMIT_USD = float(os.environ.get("CHECKER_LIMIT_USD", "0.06"))
 MISSION_TARGET = 5
 
 

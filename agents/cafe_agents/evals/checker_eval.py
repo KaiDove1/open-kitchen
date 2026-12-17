@@ -20,7 +20,8 @@ import time
 from datetime import date
 
 from cafe_agents import llm
-from cafe_agents.checker import MODEL as CHECKER_MODEL, Checker, check_text, name_pattern
+# The eval's default run is Haiku, the baseline the step 10 results were measured on (the live checker is Opus, D-043).
+from cafe_agents.checker import HAIKU_MODEL as CHECKER_MODEL, Checker, check_text, name_pattern
 from cafe_agents.drafter import DraftInput, MenuLine, render, template_paragraph
 from cafe_agents.evals.common import TASKS_DIR, save, wilson
 

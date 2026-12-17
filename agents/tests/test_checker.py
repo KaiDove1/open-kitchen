@@ -59,7 +59,8 @@ def mission(client=None, tamper=None, with_checker=True):
         scout_parts=lambda i: (store, budget.for_agent(0.25)), analyst_parts=lambda: (store, budget.for_agent()),
         menu_parts=lambda: (store, budget.for_agent(0.25)), pricer_parts=lambda: store,
         forecaster_parts=lambda: store, drafter_parts=lambda: (store, budget.for_agent(0.05)),
-        checker_parts=(lambda: (store, budget.for_agent(0.02), store, MISSION)) if with_checker else None,
+        # the live share (run_scout.CHECKER_LIMIT_USD): an Opus check reserves about $0.045, so $0.02 would fail closed
+        checker_parts=(lambda: (store, budget.for_agent(0.06), store, MISSION)) if with_checker else None,
         tamper_draft=tamper, robots=client.robots, manager_log=lambda t, s, **f: manager.append((t, s, f)),
         source=DemoData(), today=TODAY)
     return graph.invoke({"request": "Charlottesville, demo"}, config={"max_concurrency": 3}), store, manager
@@ -228,3 +229,9 @@ def test_a_real_client_can_never_seed_a_wrong_number():
 def test_without_checker_parts_the_mission_ends_after_the_drafter():
     state, store, _ = mission(with_checker=False)
     assert "check" not in state and state["draft"] is not None
+
+
+def test_the_live_claim_check_is_opus():   # D-043: catches an accidental revert to Haiku
+    from cafe_agents import checker, run_scout
+    assert checker.MODEL == "claude-opus-5-5" and checker.HAIKU_MODEL == "claude-haiku-5-5"
+    assert run_scout.CHECKER_LIMIT_USD >= 0.06 or 'CHECKER_LIMIT_USD' in __import__('os').environ

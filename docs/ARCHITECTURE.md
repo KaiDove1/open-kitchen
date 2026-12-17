@@ -47,7 +47,7 @@ Why each one is a separate agent (if a reason stops being true, merge it into a 
 | Pricer | Proposes a price per drink for the top lead, each with citations | Combines analyst output, menu agent output and private price data | MCP: price_history, drink_costs (plain code in `pricer.py`, D-036) | no model |
 | Forecaster | Cups per drink, prep list, staff, with the "same event last time" baseline beside it | Numeric; scored against history | MCP: sales_for_event, similar_past_events | none: plain code (D-037) |
 | Drafter | Writes the application from a whitelist input (`DraftInput`: event details, menu, proposed prices only) | Template holds every number; the model writes one paragraph with no digits | none (reads findings) | Haiku 5.5, one short call (D-037) |
-| Checker | Recomputes every number in the draft from stored findings and checks sources; sends paragraph problems back (at most 3 drafts), number problems to a person (D-038) | Reads findings from the database by id, never the doer's memory or code; the model can only fail a draft | read findings by id; recompute in code; one claim check, no tools | code + Haiku 5.5 (claim check) |
+| Checker | Recomputes every number in the draft from stored findings and checks sources; sends paragraph problems back (at most 3 drafts), number problems to a person (D-038) | Reads findings from the database by id, never the doer's memory or code; the model can only fail a draft | read findings by id; recompute in code; one claim check, no tools | code + Opus 5.5 (claim check, D-043; was Haiku 5.5) |
 | Human | Approves or rejects | Nothing is sent or spent otherwise | approvals UI | - |
 
 Safety rule that shapes the design: an agent should not have all three of (a) private data, (b) untrusted web
@@ -184,7 +184,7 @@ flowchart TD
     end
     subgraph TOOLS["4. What agents can touch"]
         MCP[["business MCP server (Python)<br/>sales, profit engine, calendar<br/>read-only"]]
-        LLM["Model API<br/>Haiku for scouts and the analyst's write-up<br/>one claim check for the checker"]
+        LLM["Model API<br/>Haiku for scouts and the analyst's write-up<br/>Opus for the checker's one claim check"]
         SEARCH["Web search tool"]
     end
     DATA[("private business data<br/>stays on your side")]

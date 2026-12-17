@@ -152,7 +152,7 @@ Mission ($1.00 cap, from the ops form; demo missions take the same path at $0)
   -> Pricer (code; cited price plan; "Proposal only")
   -> Forecaster (code; cups per drink, staff, prep)
   -> Drafter (code template + one Haiku 5.5 paragraph; nothing sent)
-  -> Checker (code checks + one Haiku 5.5 claim check; can only fail)
+  -> Checker (code checks + one Opus 5.5 claim check; can only fail)
        paragraph problem -> back to Drafter (at most 3 drafts; the 3rd uses the template)
        number, source or private-value problem -> needs a person, no approval
        passed -> one approval waits for Kai ("waiting for approval")
@@ -166,9 +166,9 @@ Public demo (step 13, D-042): /demo replays one recorded demo mission in the sam
 It uses a bundle stored in the code: no database, no model calls, no dollar cost. Local only, not deployed.
 ```
 
-The checker's claim check is measured in `docs/RESULTS.md`: Haiku 5.5 now; Opus 5.5 proposed, waiting on Kai.
+The checker's claim check is measured in `docs/RESULTS.md`: Opus 5.5 is live since 2026-12-17 (D-043, approved by Kai); Haiku 5.5 is the eval's baseline.
 
-Source: `agents/cafe_agents/` (manager, graph, analyst, menu, pricer, forecaster, drafter, checker). Checker model: Haiku 5.5 now; Opus 5.5 proposed in step 10 (D-039), waiting on Kai. Retry rule: `docs/MODELS.md`, Checker section. Decisions: D-035 (budget), D-036 (menu agent and pricer), D-037 (forecaster and drafter), D-038 (checker and approvals), D-039 (step 10 eval and checker model proposal), D-040 (replay and map), D-041 (cafe view of a replay), D-042 (public demo).
+Source: `agents/cafe_agents/` (manager, graph, analyst, menu, pricer, forecaster, drafter, checker). Checker model: Opus 5.5 (D-043; proposed in step 10, D-039; was Haiku 5.5). Retry rule: `docs/MODELS.md`, Checker section. Decisions: D-035 (budget), D-036 (menu agent and pricer), D-037 (forecaster and drafter), D-038 (checker and approvals), D-039 (step 10 eval and checker model proposal), D-040 (replay and map), D-041 (cafe view of a replay), D-042 (public demo), D-043 (checker claim check on Opus).
 
 ## Who depends on whom
 

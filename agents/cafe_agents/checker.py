@@ -8,8 +8,8 @@ Independence is the point. The checker never takes the drafter's word:
 
 Code checks: every price line, the date, every number in the text, numbers_used, sources and citations, no private
 values or words, the template's structure, and plain words in the one model-written paragraph.
-Then one Haiku call asks whether that paragraph claims something the business never said ("award-winning",
-"organic"). The model can only FAIL a draft, never pass it: if the call fails, the draft needs a human.
+Then one model call (Opus 5.5 since D-043; Haiku 5.5 before) asks whether that paragraph claims something the
+business never said ("award-winning", "organic"). The model can only FAIL a draft, never pass it: if the call fails, the draft needs a human.
 
 Verdicts: 'passed' (an approval waits for Kai), 'retry' (only the paragraph was wrong: the drafter may try again),
 'needs_human' (a number, source, private value or structure was wrong: retrying cannot change it).
@@ -28,8 +28,11 @@ from pydantic import BaseModel
 
 from cafe_agents import llm
 
-MODEL = "claude-haiku-5-5"
-MAX_TOKENS = 200
+# The live claim check is Opus 5.5 (D-043, Kai approved after the step 10 eval). Haiku 5.5 was the step 9 setting
+# and stays the eval's baseline: it runs with thinking off and 200 tokens; Opus runs at low effort with 2000 tokens.
+MODEL = "claude-opus-5-5"
+HAIKU_MODEL = "claude-haiku-5-5"
+MAX_TOKENS = 200   # Haiku only
 MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
                "November", "December"]
 # The letter's fixed parts, written out again here on purpose: the checker never imports the drafter.
@@ -295,7 +298,7 @@ class Checker:
 
     def _claim_check(self, paragraph: str) -> list[Problem]:
         # Haiku runs with thinking off. Opus 5.5 cannot turn thinking off: it gets low effort and room to think.
-        if self.model == MODEL:
+        if self.model == HAIKU_MODEL:
             settings = {"max_tokens": MAX_TOKENS, "thinking": {"type": "disabled"}}
         else:
             settings = {"max_tokens": 2000, "output_config": {"effort": "low"}}

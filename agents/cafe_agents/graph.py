@@ -7,7 +7,7 @@ the ops page shows who passed what to whom. No checkpointer: `events` is already
     START -> manager --Send x3--> scout | scout | scout -> merge -> (no leads? END) -> analyst
           -> (no scores? END) -> menu agent (top lead's city) -> pricer (code)               [menu + pricer: step 7]
           -> forecaster (code) -> drafter (template + one Haiku paragraph)                   [step 8]
-          -> checker (code + Haiku claim check) -> passed / needs a human: END              [step 9]
+          -> checker (code + Opus claim check) -> passed / needs a human: END [step 9]
                                                 -> paragraph problem: back to the drafter (at most 3 drafts)
 
 `Send` starts one scout per assignment. LangGraph runs them in the same step, in parallel threads (at most
