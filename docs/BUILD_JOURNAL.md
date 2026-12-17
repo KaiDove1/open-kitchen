@@ -19,7 +19,8 @@ Hours: Kai has not logged any yet.
 | 6 | Manager + parallel scouts | done (D-035 to confirm with Kai) | 2026-12-17 | 2026-12-17 | `e7317ba`, `956cf1a`, `7f0f7ab` | not logged |
 | 7 | Menu agent + pricer | done (D-036 to confirm with Kai) | 2026-12-17 | 2026-12-17 | `168832e`, `2618f87`, `9ba7c9a`, `c21ebf0` | not logged |
 | 8 | Forecaster + drafter | done (D-037 to confirm with Kai) | 2026-12-17 | 2026-12-17 | `373bed4`, `b100063`, `db4a792` | not logged |
-| 9-10 | Phase 2: rest of real multi-agent | not started | - | - | - | - |
+| 9 | Checker, approvals, scoreboard | done (D-038 to confirm with Kai) | 2026-12-17 | 2026-12-17 | `c9a2a4c`, `5a0d626`, `79d0179` | not logged |
+| 10 | Phase 2: eval set and results table | not started | - | - | - | - |
 | 11-13 | Phase 3: replay, cafe view, demo | not started (cafe view planned, see 2026-12-16 entry) | - | - | - | - |
 
 Status words: **done** = "done when" check passed and step ticked in `PLAN.md`; **in progress** = code exists but the
@@ -665,3 +666,89 @@ Code, not the model, lists which number came from which field. Nothing is sent y
 **Pending.** D-037 needs Kai's confirmation: staff count kept out of the text, template plus one paragraph, Haiku,
 quote mode deferred, the 30-drinks-per-staff-hour and 15% prep assumptions, and for step 9 no automated send for
 applications. The Google Doc snapshot was skipped on purpose.
+
+---
+
+## Step 9. The checker, approvals and the scoreboard (2026-12-17 night, commits `c9a2a4c` code, `5a0d626` ops page, `79d0179` docs)
+
+**Goal.** Put an independent check between the drafter and Kai. A draft that fails goes back or to a person. A draft
+that passes waits for Kai's click. Show real counts on a scoreboard.
+**Done when** (`docs/BUILD_STEPS.md`): a seeded wrong number is caught, a rejected approval stops the mission, and the
+scoreboard shows real counts.
+
+**What was built.**
+- Checker (`agents/cafe_agents/checker.py`). `check_text` :132 is plain code. It loads the draft, lead, price plan and
+  forecast from the database by the ids in `draft.inputs`, never from the graph's state, and parses the letter again
+  with its own parser. `Checker` :252 then makes one Haiku call, with no tools, that lists claims in the model-written
+  paragraph that the fixed profile does not support. The model can only fail a draft, never pass one.
+- Graph loop (`agents/cafe_agents/graph.py`): `checker_node` :227 and `after_checker` :259 send paragraph problems
+  back to the drafter (at most 3 drafts; the third uses the template paragraph, so the loop always ends). Anything
+  else goes to a person. A checker that cannot run counts as "needs a person" (`:237`).
+- Approval row: a passed draft gets one `send_application` approval (draft id, check id, lead id, price plan id,
+  sha256 of the text) and the mission waits in `waiting_approval`. Approving sends nothing; Kai copies the text
+  himself. A failed check writes no approval and has no override.
+- Seeded wrong number: `run_scout.tamper_for` :288 raises one price, only with the fake model client, so the catch
+  can be shown for $0.
+- Ops page (`web/lib/server/ops/queries.ts` holds the one-transaction decision, called by
+  `web/app/api/ops/approvals/[id]/route.ts`; `web/components/ApprovalPanel.tsx`, `CheckPanel.tsx`,
+  `web/app/ops/scoreboard/`): the check result, approve and reject buttons, and a scoreboard of real missions only,
+  shown as "3 of 5", never a bare rate. The approve route is one database transaction: a conditional update
+  `WHERE status = 'pending'`, 409 if already decided, mission status, and an `approval_decided` event.
+
+**Decisions.** D-038, marked "to confirm with Kai". Rejected:
+- Opus as the checker: about 40 times the cost per check. It is the upgrade path if the step 10 eval shows Haiku
+  misses seeded claims. The agent-director set Haiku at a $0.02 share of the mission budget.
+- Retry everything: wastes calls on numbers a retry cannot change.
+- Approval inside the graph with a checkpointer: more moving parts for a click that may come days later.
+- `change_price` approvals: nothing can change a price yet, so the button would do nothing.
+
+**Problems hit and how they were fixed.**
+- Design-critic, before coding (four traps):
+  1. A checker that reuses the drafter's code or memory checks nothing. Fix: its own data path and parser.
+  2. Retries cannot fix a wrong number, which comes from fixed data. Fix: retry only paragraph problems.
+  3. The graph ended before anyone approved. Fix: approval after the graph, with `waiting_approval`.
+  4. A `change_price` approval would have no button. Fix: none until something can change a price.
+- Reviewer round 1 (3 must-fix):
+  1. The checker trusted the drafter's `paragraph_from` label to skip the claim check. A label written by the thing
+     being checked is not evidence. Now the text decides: only the exact template sentence counts as the template.
+  2. The structure check was too loose. Now 8 fixed blocks word for word, prices one per plan drink in plan order,
+     links anywhere refused, and leftover numbers counted after the prices and the date are removed (so a wrong
+     number cannot hide by equalling a price).
+  3. The name check could be silently off. The pattern lives only in the git-ignored `.env`. Without it, every
+     real draft now goes to a person instead of skipping the check. The approval hash is of the text read from
+     the database.
+  Should-fixes: private words, offers and number words in the paragraph are retryable; error logs carry the
+  exception type only; a lead called "Sales Expo" is no longer blocked.
+- A real run started by mistake. `--help` was taken as the request and the mission cost $0.239. The process was cut
+  off from outside (exit 255, no Python error) right after the checker's model call, so the mission was closed as
+  failed. The command now refuses anything that starts with `-` (`run_scout.py:353`).
+- Re-running the checker on the stored draft: every code check passed, but Haiku listed 3 "claims" in a plain
+  paragraph (words like "fresh"). Too strict: every letter would fall back to the template. The prompt now asks
+  only for checkable facts (awards, certifications, sourcing, licences, experience, partners, prices, offers). Retried:
+  the plain paragraph passes; a paragraph with invented experience and a partner gave 4 claims. About $0.0001.
+- Reviewer round 2 (2 must-fix):
+  1. A paragraph that looked like the template but had a made-up city skipped the checks. Fixed.
+  2. The web approve route did not verify the check had passed. Now `checkPassed` and a `check_not_passed` refusal.
+  Should-fixes: reject was blocked when the text had changed; copy was offered without matching text; a stale poll
+  could undo a decision (now guarded); a stale retry check could show. All fixed through the web crew.
+- Final reviewer: fit to commit. Privacy-check: clean, twice.
+
+**Measured.** Demo data only.
+- Two $0 fake missions: the clean one passed and waits with one pending approval; the seeded one ended "needs a
+  person" with no approval ("the price of latte is not the price plan's").
+- Rejecting through the ops page cancels the mission (end-to-end test). The scoreboard counts real missions only
+  (end-to-end test with a seeded real mission).
+- Tests: Python 137, web unit 100, end-to-end 109 (from the task notes; not re-run for this entry).
+- Model API spend tonight, from the events table at the end of step 9: about $1.58 of the $10 limit.
+- Not measured: how often Haiku catches invented claims. That is the step 10 eval. Two spot checks (one clean,
+  one seeded) are not a rate. Also not measured: a full real run through to approval; the one real run was cut off.
+
+**Explain it in 30 seconds.** "Before Kai sees a letter, a checker reads it. It does not trust the drafter: it loads
+the price plan and the lead from the database itself and re-reads every number with its own code. A small model then
+reads the one paragraph the drafting model wrote and lists claims the cafe cannot back up. That model can only fail a
+draft, never pass one. If the paragraph is the problem, the drafter tries again, three drafts at most. If a number is
+wrong, a retry cannot help, so it goes straight to a person. A passed letter waits for Kai's approve or reject click.
+Approving sends nothing; Kai pastes it himself."
+
+**Pending.** D-038 needs Kai's confirmation (items a to h in the decision). The Google Doc snapshot was skipped on
+purpose.

@@ -5,25 +5,25 @@ Kept by the `agent-visualizer` subagent. Do not edit by hand; ask it to update t
 - Artifact: "Open Kitchen agent map" (private to the owner)
 - Slug: `b2947aa5-3429-4306-963a-25e10c018c55`
 - Link: https://claude.ai/artifact/P41KZjaL4iAzXdQm3xAusS
-- Last version: `1797502447-c300`
-- Last updated: 2026-12-17, 10:14 UTC (artifact server time); status as of commit `db4a792`
+- Last version: `1797505357-89c7`
+- Last updated: 2026-12-17, 11:02 UTC (artifact server time); status as of commit `bdb8544`
 - Focus: the **build crew** (the main Claude Code assistant and the 17 subagents in `.claude/agents/`).
-  The cafe staff path is on the page at Kai's request for steps 5 to 8. The rest of the cafe staff map is **parked** until Kai asks for it again.
+  The cafe staff path is on the page at Kai's request for steps 5 to 9. The rest of the cafe staff map is **parked** until Kai asks for it again.
 - The artifact shows structure and the last recorded status. The live status page `/crew` (http://127.0.0.1:3000/crew, dev only, refreshes every 2 seconds) shows who is working right now.
 
 ## Diagram 2: how the crew works together (copy of the artifact)
 
 Models: opus = big decisions, sonnet = building and writing, haiku = simple repeated jobs.
-Status as of 2026-12-17, commit `db4a792`, from the main assistant's list for the step 8 batch.
-Working now: documenter (step 8 journal), tech-tutor (step 8 lesson), design-critic (step 9 plan), agent-visualizer (this update; not on the main assistant's list).
-Ran recently in step 8: agent-director, web-architect, web-data, web-ui, web-qa, reviewer, privacy-check, version-keeper.
-Idle (no run recorded in steps 5 to 8): platform-architect, test-runner (no run in step 8), deleter, cafe-3d, cafe-builder.
+Status as of 2026-12-17, commit `bdb8544` (step 9 batch), from the main assistant's list.
+Working now: documenter (step 9 journal), tech-tutor (step 9 lesson), agent-visualizer (this update).
+Ran recently in step 9: design-critic, agent-director, reviewer, web-architect, web-data, web-ui, web-qa, privacy-check, version-keeper.
+Idle (no run recorded in steps 5 to 9): platform-architect, test-runner (no run in steps 7 to 9), deleter, cafe-3d, cafe-builder.
 
 ```mermaid
 flowchart TB
     KAI(["Kai<br/>approves every commit and push"]) <-- "plan, diff: yes or no" --> MAIN["Main assistant<br/>plans, builds, starts the crew"]
     subgraph PLAN["Plan and decide"]
-        CRIT["design-critic (opus) WORKING<br/>in: decision, out: options and a pick"]
+        CRIT["design-critic (opus) RAN<br/>in: decision, out: options and a pick"]
         PLAT["platform-architect (opus) IDLE<br/>in: question, out: hosting plan"]
         DIR["agent-director (opus) RAN<br/>in: agent change, out: MODELS.md"]
     end
@@ -43,7 +43,7 @@ flowchart TB
         WARCH["web-architect (opus) RAN<br/>owns WEB.md, contracts, config"]
         WDATA["web-data (sonnet) RAN<br/>web/lib/server, web/app/api"]
         WUI["web-ui (sonnet) RAN<br/>web/app/ops, crew, components"]
-        C3D["cafe-3d (sonnet) IDLE<br/>web/app/cafe (not room), styles, blender"]
+        C3D["cafe-3d (sonnet) IDLE<br/>cafe view (not room), styles, blender"]
         CB["cafe-builder (sonnet) IDLE<br/>cafe room only"]
         WQA["web-qa (sonnet) RAN<br/>web/tests only"]
         WARCH -- "contracts + plan" --> WDATA
@@ -65,7 +65,7 @@ flowchart TB
     MAIN <-- "cleanup: proposal, Kai approves" --> DEL
     MAIN <-- "diff: commits" --> VK
     MAIN -- "web step out" --> WARCH
-    WQA -. "hand-offs, Request for owner" .-> MAIN
+    WQA -. "Request for owner" .-> MAIN
     classDef human fill:#ffffff,stroke:#111,stroke-width:3px,color:#111;
     classDef main fill:#ffffff,stroke:#111,stroke-width:3px,color:#111;
     classDef work fill:#0f6e6e,stroke:#0f6e6e,color:#fff;
@@ -82,7 +82,7 @@ Plain-text version (for a terminal). `*WORKING*` = running now, `[RAN]` = ran re
   MAIN ASSISTANT  (plans, builds, starts the crew)
    |
    +-- PLAN AND DECIDE
-   |     design-critic (opus)          *WORKING*      decision -> options and a pick
+   |     design-critic (opus)          [RAN]          decision -> options and a pick
    |     platform-architect (opus)     [IDLE]         hosting question -> plan
    |     agent-director (opus)         [RAN]          agent change -> MODELS.md
    |
@@ -119,46 +119,52 @@ Plain-text version (for a terminal). `*WORKING*` = running now, `[RAN]` = ran re
   -> 9a agent-visualizer + 9b documenter (same time)
 ```
 
-Waits and same-time rules: 2 waits for 1; 3 waits for 2; 4 waits for 3; 5a and 5b wait for 3 (and 4 if it runs); 6 waits for 5; 7 waits for 6; 8 waits for 7; 9a and 9b wait for 8. 5a with 5b, and 9a with 9b, run at the same time. web-ui may run with cafe-3d or cafe-builder; cafe-3d and cafe-builder never run at the same time. web-data and web-ui may run together when they own different folders (step 8 follow-up).
+Waits and same-time rules: 2 waits for 1; 3 waits for 2; 4 waits for 3; 5a and 5b wait for 3 (and 4 if it runs); 6 waits for 5; 7 waits for 6; 8 waits for 7; 9a and 9b wait for 8. 5a with 5b, and 9a with 9b, run at the same time. web-ui may run with cafe-3d or cafe-builder; cafe-3d and cafe-builder never run at the same time. web-data and web-ui may run together when they own different folders.
 
 Push guard (`.claude/settings.json`): `git push` asks first; force-push, `--force-with-lease`, rebase, `reset --hard`, filter-branch, `commit --no-verify` / `-n` and `vercel` are denied. Claude is never a co-author (attribution is blank in settings).
 
-Step 8 as run: design-critic (whitelist draft input, no attendance scaling, honest baseline) and agent-director (MODELS.md: forecaster as code, drafter on Haiku 5.5) -> main assistant (Python: forecaster, drafter, graph) -> one real run ($0.164) -> web-architect (contracts) -> web-data -> web-ui (ForecastPanel, DraftPanel) -> reviewer on Python (no must-fix, 6 should-fix, all fixed) -> web-qa (86 unit, 81 e2e) -> reviewer on web (no must-fix, 4 should-fix; fix status not recorded) + privacy-check (CLEAN) -> follow-up: web-architect -> web-data and web-ui in parallel -> web-qa (87 unit, 89 e2e) -> privacy-check (CLEAN) -> version-keeper (0a5356f, 373bed4, b100063, db4a792). No test-runner run is recorded for step 8.
+Step 9 as run: design-critic (step 9 plan), agent-director (checker row in MODELS.md) and agent-visualizer (step 8 map) -> reviewer on Python while web-architect planned contracts -> web-data -> web-ui -> web-qa -> reviewer on web and Python fixes, and privacy-check -> web-architect (follow-up contracts) -> web-data -> web-ui -> web-qa -> reviewer on the final diff, and privacy-check (CLEAN) -> version-keeper (five step 9 commits, never pushed: c9a2a4c, 5a0d626, 79d0179, dd87cd6, bdb8544). No test-runner run is recorded for step 9.
 
-Step 7 as run (earlier): design-critic and agent-director -> main assistant (Python) -> one real run ($0.155) -> web-architect -> web-data -> web-ui -> reviewer on Python (4 must-fix, 8 should-fix, all fixed) -> web-qa -> privacy-check (CLEAN) and reviewer on web -> version-keeper. No test-runner run is recorded for step 7.
+Step 8 as run (earlier): design-critic and agent-director -> main assistant (Python) -> one real run ($0.164) -> web crew -> reviewer and privacy-check -> follow-up -> version-keeper (0a5356f, 373bed4, b100063, db4a792).
 
-## Cafe staff: the step 8 path (on the page at Kai's request; the rest stays parked)
+## Cafe staff: the step 9 path (on the page at Kai's request; the rest stays parked)
 
 ```
-Mission ($1.00 cap, from the ops form)
-  -> Manager (plain code, no model; splits by region, merges duplicates)
+Mission ($1.00 cap, from the ops form; demo missions take the same path at $0)
+  -> Manager (code; splits by region, merges duplicates)
   -> 3 Scouts in parallel (Haiku 5.5; one per region; shared budget)
-  -> Merge (code; duplicate leads left out of the findings)
+  -> Merge (code; duplicate leads left out)
   -> Analyst (Haiku 5.5; words only; score, band, rank in code)
-  -> Menu agent (Haiku 5.5; top lead's city; checked prices)
-  -> Pricer (plain code; cited price plan; "Proposal only")
-  -> Forecaster (plain code; cups per drink, staff, prep; no model)
+  -> Menu agent (Haiku 5.5; checked prices)
+  -> Pricer (code; cited price plan; "Proposal only")
+  -> Forecaster (code; cups per drink, staff, prep)
   -> Drafter (code template + one Haiku 5.5 paragraph; nothing sent)
-  -> ops page (scout strip, merged leads, scores, menu prices, price plan, forecast, draft)
+  -> Checker (code checks + one Haiku 5.5 claim check; can only fail)
+       paragraph problem -> back to Drafter (at most 3 drafts; the 3rd uses the template)
+       number, source or private-value problem -> needs a person, no approval
+       passed -> one approval waits for Kai ("waiting for approval")
+                 approve -> done; reject -> cancelled; approving sends nothing
 ```
 
-One real step 8 run cost $0.164. Source: `agents/cafe_agents/` (manager, graph, analyst, menu, pricer, robots, forecaster, drafter). Cost detail: `docs/MODELS.md`; decisions D-035 (budget), D-036 (menu agent and pricer) and D-037 (forecaster and drafter).
+Source: `agents/cafe_agents/` (manager, graph, analyst, menu, pricer, forecaster, drafter, checker). Checker model: Haiku 5.5 (opus was planned); D-038, still to confirm with Kai. Retry rule: `docs/MODELS.md`, Checker section. Decisions: D-035 (budget), D-036 (menu agent and pricer), D-037 (forecaster and drafter), D-038 (checker and approvals).
 
 ## Who depends on whom
 
-The full dependency table is on the artifact page. Crew tools and folders are unchanged since step 7; see `docs/MODELS.md` for models and tools and `docs/WEB.md` for folder owners.
+The full dependency table is on the artifact page. Crew tools and folders are unchanged since step 8; see `docs/MODELS.md` for models and tools and `docs/WEB.md` for folder owners.
 
 ## What changed
 
-- 2026-12-17, step 8 batch (artifact version `1797502447-c300`, 10:14 UTC; status as of commit `db4a792`):
-  - Step 8 commits recorded: `0a5356f` (step 7 journal and crew map), `373bed4` (forecaster and drafter added to the mission), `b100063` (forecast and draft panels on the ops page), `db4a792` (D-037, model record, architecture, measured run).
-  - Step 8 ran: design-critic, agent-director, the main assistant (Python) and one real run ($0.164), web-architect, web-data, web-ui, reviewer on Python (no must-fix, 6 should-fix, all fixed), web-qa (86 unit, 81 e2e), reviewer on web (no must-fix, 4 should-fix; fix status not recorded), privacy-check (CLEAN), follow-up web-architect then web-data and web-ui in parallel, web-qa (87 unit, 89 e2e), privacy-check (CLEAN), version-keeper.
-  - Working now: documenter (step 8 journal), tech-tutor (step 8 lesson), design-critic (step 9 plan), agent-visualizer (this update).
-  - Diagram 2: version-keeper moved from "Explain and record" to "Check and commit". The web crew shows the folders each owner writes, with web-ui and cafe-3d side by side. The "Request for owner" route is shown as a dashed line back to the main assistant.
-  - Cafe staff path now shows the step 8 flow (forecaster as code, drafter on Haiku 5.5). It replaces the step 7 path.
-  - Crew unchanged at 17 subagents (opus 4, sonnet 11, haiku 2), checked against the frontmatter of each file in `.claude/agents/`. No model or tool changes since `c21ebf0`.
-  - Not recorded: test-runner has no run in step 8. platform-architect, deleter, cafe-3d and cafe-builder have no run in steps 5 to 8; they show as idle, not as passed. Status of the 4 web should-fix items from the step 8 review is unknown.
-- 2026-12-17, step 7 batch (artifact version `1797500842-2b6b`, 09:47 UTC; status as of commit `c21ebf0`): step 7 commits recorded (`168832e`, `2618f87`, `9ba7c9a`, `c21ebf0`, `c0e3e9f`); step 7 path on the cafe staff section; crew at 17 subagents.
+- 2026-12-17, step 9 batch (artifact version `1797505357-89c7`, 11:02 UTC; status as of commit `bdb8544`):
+  - Step 9 commits recorded (`e754080` before them closed step 8): `c9a2a4c` (checker and approval step), `5a0d626` (ops page check, approvals and scoreboard), `79d0179` (D-038, checker and approval docs), `dd87cd6` and `bdb8544` (changelog fixes). None pushed.
+  - Step 9 ran: design-critic, agent-director, agent-visualizer (step 8 map), reviewer three times, web-architect twice, web-data twice, web-ui twice, web-qa twice, privacy-check twice (final CLEAN), version-keeper.
+  - Working now: documenter (step 9 journal), tech-tutor (step 9 lesson), agent-visualizer (this update).
+  - Diagram 2: design-critic moved from working to ran recently; web crew shows each owner's write folders; "Request for owner" route is dashed.
+  - Cafe staff path replaced: now the step 9 path (checker, retry rule, approval). The step 8 path is removed from this file and the page; it stays in git history.
+  - Crew unchanged at 17 subagents (opus 4, sonnet 11, haiku 2), checked against the frontmatter of each file in `.claude/agents/`. No model or tool changes since the step 8 map.
+  - Not recorded: test-runner has no run in steps 7 to 9. Status of the 4 web should-fix items from the step 8 review is unknown.
+  - Wording to fix (not changed here): the web-qa brief says to test on localhost:3000, but `docs/WEB.md` says tests use 127.0.0.1:3000. The web-architect brief says "Five subagents build it", but `docs/WEB.md` lists six web crew members.
+- 2026-12-17, step 8 batch (artifact version `1797502447-c300`, 10:14 UTC; status as of commit `db4a792`): step 8 commits recorded (`0a5356f`, `373bed4`, `b100063`, `db4a792`); step 8 path on the cafe staff section; web crew folders shown on the diagram.
+- 2026-12-17, step 7 batch (artifact version `1797500842-2b6b`, 09:47 UTC; status as of commit `c21ebf0`): step 7 commits recorded; step 7 path on the cafe staff section; crew at 17 subagents.
 - 2026-12-17, step 6 batch (after commit `7f0f7ab`, 09:16 UTC): step 6 commits recorded; step 6 cafe staff path added.
 - 2026-12-17, step 5 batch (after commit `b00b028` at 08:52 UTC): step 5 path added to the cafe staff section; status updated; crew at 17 subagents.
 - 2026-12-17, 08:39 UTC (overnight run, steps 3 and 4): status updated; platform-architect and tech-tutor moved to idle.

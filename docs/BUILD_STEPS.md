@@ -117,7 +117,8 @@ linked by id: the forecast's cups are private and stay out of the letter. The $0
 
 ### Step 9. Checker, approvals, scoreboard
 Checker sees only the draft and findings. It recomputes every number in code and verifies each claim has a source.
-Failures go back to the drafter (max two retries), then to a human. Approvals UI on the ops page. Scoreboard per agent.
+Paragraph problems go back to the drafter (at most 3 drafts, the third uses the template); number, source and
+private problems go straight to a human (D-038). Approvals UI on the ops page. Scoreboard of real missions ("N of M").
 **Done when:** a seeded wrong number is caught, a rejected approval stops the mission, and the scoreboard shows real counts.
 **Passed (2026-12-17 night, D-038):** a $0 demo mission with a seeded wrong price ended "needs a person" with no
 approval ("the price of latte is not the price plan's"); a clean one waited for approval. Rejecting through the
