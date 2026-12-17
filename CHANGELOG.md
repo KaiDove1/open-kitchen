@@ -2,6 +2,17 @@
 
 Newest first.
 
+## 2026-12-17 (night): step 10, the eval set and results
+
+- Step 10 is done. One command, `python -m cafe_agents.evals.run_all`, writes `docs/RESULTS.md` from saved results. By default it spends $0; `--live` runs the one model eval (capped at $0.10).
+- Only measured things are reported, as counts with their totals. Rows that need data we do not have yet say "not run" (scout recall waits on Kai's known-events list; whole-mission quality needs real missions judged by the owners).
+- Checker, code layer: 22 of 22 seeded errors caught, 10 of 10 clean letters passed. This tests the code, not the model.
+- Checker, model layer (Haiku): 21 invented claims and 11 clean paragraphs, 3 runs each. Claims caught in 61 of 63 runs, false alarms in 7 of 33, errors in 5 of 96. The paragraphs were labelled by the build assistant, not yet by Kai, and the interval is wide.
+- Opus run for comparison: 21 of 21 caught, 0 false alarms. It used different settings and ran after seeing Haiku's results, so a fresh set must confirm it. The model proposal is in `docs/MODELS.md`.
+- Forecaster and analyst are pipeline checks on random demo data, not accuracy. Near-chance numbers are the expected result and show no answer leaked. Real sales history would turn them into accuracy.
+- Cost per mission, from the event log: median $0.102 over 15 real missions, 13 reached the end.
+- Recorded as D-039. Updated the plan, decisions, models and results docs.
+
 ## 2026-12-17 (night): step 9, the checker and approvals
 
 - Step 9 is done. The checker is code plus one cheap model claim check that can only fail a draft, never pass it.

@@ -20,7 +20,7 @@ Hours: Kai has not logged any yet.
 | 7 | Menu agent + pricer | done (D-036 to confirm with Kai) | 2026-12-17 | 2026-12-17 | `168832e`, `2618f87`, `9ba7c9a`, `c21ebf0` | not logged |
 | 8 | Forecaster + drafter | done (D-037 to confirm with Kai) | 2026-12-17 | 2026-12-17 | `373bed4`, `b100063`, `db4a792` | not logged |
 | 9 | Checker, approvals, scoreboard | done (D-038 to confirm with Kai) | 2026-12-17 | 2026-12-17 | `c9a2a4c`, `5a0d626`, `79d0179` | not logged |
-| 10 | Phase 2: eval set and results table | not started | - | - | - | - |
+| 10 | Phase 2: eval set and results table | done: live model results on one task set (Haiku, Opus for comparison), other rows are pipeline checks or "not run" (D-039 to confirm with Kai) | 2026-12-17 | 2026-12-17 | `880cc23`, `cd63422` | not logged |
 | 11-13 | Phase 3: replay, cafe view, demo | not started (cafe view planned, see 2026-12-16 entry) | - | - | - | - |
 
 Status words: **done** = "done when" check passed and step ticked in `PLAN.md`; **in progress** = code exists but the
@@ -752,3 +752,95 @@ Approving sends nothing; Kai pastes it himself."
 
 **Pending.** D-038 needs Kai's confirmation (items a to h in the decision). The Google Doc snapshot was skipped on
 purpose.
+
+## Step 10. The eval set and the results table (2026-12-17 night, commits `880cc23` code, `cd63422` docs)
+
+**Goal.** Measure the agents with fixed task sets and publish a results table in `docs/RESULTS.md`.
+**Done when** (`docs/BUILD_STEPS.md`): fixed task sets, three runs each, a results table. This step changed what
+"done" means (D-039): only rows that measure something real are filled. The rest say why they are not.
+
+**Design-critic first: four numbers that would have meant nothing.** The first plan would have filled every row. The
+critic showed that four of them were guaranteed by how the code or the demo data was built:
+1. The checker's seeded claims were worded with the code's own word lists, so regex would catch them before the model
+   was asked. The score would measure the regex.
+2. Demo sales are random. "The forecaster beats the baseline" would be a fact about the random generator.
+3. In a leave-one-out test, the held-out event could be its own best match (a leak).
+4. Every price cites evidence because the code refuses to build one that does not. A "100% cited" row measures a rule.
+Result: D-039. A two-layer checker eval, pipeline checks with a leakage guard, a rule row, and "not run" rows.
+
+**What was built** (`agents/cafe_agents/evals/`).
+- `common.py`: `HeldOut` :35 hides the held-out event and everything after it from the agent, so each event sees only
+  earlier events and never itself. `wilson` :15 gives the 95% interval; `save` and `load` keep results as JSON.
+- `backtest.py`: `forecaster_backtest` :40 and `analyst_backtest` :103, leave-one-out through `HeldOut`.
+- `checker_eval.py`: `code_layer` :141 builds letters with the real renderer, clean and with one seeded error each.
+  `model_layer` :200 runs the Haiku claim check on paragraphs that already pass every code check, three runs each.
+  `task_file_hash` :175 records the sha256 of the frozen task file. `keep_previous` :250 stops a live run from
+  overwriting an earlier one.
+- `build_checker_tasks.py`: wrote the candidate paragraphs. Clean ones come from the real drafter prompt on Haiku;
+  claim ones come from Sonnet (a different model, so it does not share Haiku's habits), plus some written by hand.
+  Hand labels, then the file was frozen.
+- `run_all.py` (`python -m cafe_agents.evals.run_all`): writes `docs/RESULTS.md` from saved JSON. Default spend is $0.
+  `--live` runs the model eval with a $0.10 cap; `--costs` reads per-mission spend from the `events` table. Every live
+  call is logged on its own demo "Eval:" mission, so the $10 counter sees it.
+- `Checker` gained a `model=` setting (Haiku stays the default) so the eval can compare models.
+
+**Decisions.** D-039, marked "to confirm with Kai". Rejected:
+- The first plan: fills every row, but three rows would measure the code or the random data.
+- Checker only: cheapest, but leaves the backtest harness unbuilt for when real sales data arrives.
+- Tuning the Haiku prompt on the test paragraphs: that fits the prompt to the test, so the score stops meaning
+  anything. I ran Opus once on the same frozen set instead.
+- Switching the checker to Opus now: held back (see below).
+
+**Problems hit and how they were fixed.**
+- The builder crashed on its first run. Sonnet 5.5 refuses `thinking: disabled` and takes `between_tools`. 22 drafter
+  paragraphs were lost (under a tenth of a cent). Fixed; the builder now closes its mission when it fails.
+- Haiku live results were mixed. It caught nearly every claim but raised false alarms on clean paragraphs and
+  sometimes returned no usable answer. Reading the raw replies showed two causes: it listed facts about the event
+  (city, month, weather) as "claims", and long replies were cut at 200 tokens, which broke the JSON.
+- The drafter invented a claim itself. One clean-intended paragraph said "cold-pressed", a process the cafe never
+  stated. It is labelled a claim. The drafter can make things up, which is why the checker exists.
+- Reviewer, three wording must-fixes in `RESULTS.md`: the analyst's 117 of 176 is about two in three, not "near half";
+  "caught" only means the model flagged something (its words are not kept, so it may have flagged the wrong phrase);
+  the labels were written by Claude, not by Kai. Plus run-safety fixes: the eval mission closes on a crash, stops at
+  its cap, never overwrites an earlier live result; the task hash covers the tasks only; the eval menu uses odd
+  made-up prices.
+- Privacy-check: clean.
+
+**Measured.** Demo data and made-up paragraphs only. Full table in `docs/RESULTS.md`.
+- Checker code layer: seeded errors caught 22 of 22; clean letters passed 10 of 10. This tests the code, not the model.
+- Checker model layer, 21 claim paragraphs and 11 clean ones, 3 runs each. Haiku (final code): claims flagged in 61 of
+  63 runs (95% interval 89% to 99%); false alarms in 7 of 33 runs; errors in 5 of 96 runs; about $0.007. The first
+  Haiku run gave 62 of 63, 6 of 33, 5 of 96, the same picture. Opus, one run on the same set: claims flagged in 21 of
+  21, false alarms 0 of 11, errors 0 of 32, $0.11, about $0.0034 per check. Opus costs about 48 times more per
+  check, but that is about 1 cent per mission.
+- Forecaster, leave-one-out on 25 demo events: error in cups per drink 12.0 for the forecaster, 14.8 for the nearest
+  past event, 10.6 for a plain average of earlier events. The plain average winning on random data is the expected
+  result and shows there is no leak.
+- Analyst, 25 demo events: 117 of 176 pairs ranked right; shuffled answers did as well 62 of 1000 times. Weak
+  evidence, consistent with chance on random data.
+- Pricer: a rule the code enforces, not a score. Scout and whole-mission quality: not run.
+- Whole-mission cost, 15 real missions: median $0.102, lowest $0.037, highest $0.32; 13 of 15 reached the end.
+
+**Model decision (not made).** The agent-director proposes Opus 5.5 for the claim check (effort low, max_tokens 2000)
+and a checker budget share of $0.06 per mission, up from $0.02 (`docs/MODELS.md`, "Waiting on Kai" item 8). It is
+measured once on a small set, so it also needs two more Opus runs and a fresh held-out set. Not switched. Kai decides.
+
+**Honest limits.**
+- Small numbers: 32 paragraphs. The interval is wide: the result can rule out a weak checker, not prove a perfect one.
+- Labels were made by Claude, not by Kai. Some are judgement calls ("handcrafted", "made fresh on site" counted clean).
+- Opus ran once, and after I had seen Haiku's results. The two set-ups also had different settings (Haiku 200 output
+  tokens, thinking off; Opus 2000, low effort), so this compares set-ups, not models alone.
+- No fresh held-out set yet. Forecaster and analyst accuracy waits on real sales history. Scout recall waits on Kai's
+  known-events list. Whole-mission quality needs real missions judged by the owners.
+
+**Explain it in 30 seconds.** "Before measuring anything I had the design-critic attack my plan, and it found four
+numbers that would have looked good for no reason: a checker tested on claims its own word list catches, a forecaster
+beating a baseline on random data, a test that could see its own answer, and a rule shown as a percentage. So I built
+a two-layer test. The code layer is a plain pass or fail. The model layer uses paragraphs that pass every code check,
+so the model is the only judge. Haiku caught nearly all the invented claims but raised false alarms on about one in
+five clean paragraphs. I did not tune the prompt on the test, which would be cheating. I ran Opus once on the same set
+and it got all of them with no false alarms. It costs about 48 times more per check, but that is still under a cent
+per mission. I proposed the switch but Kai decides, and I say plainly that it is a small test labelled by Claude."
+
+**Pending.** D-039 needs Kai's confirmation: shipping with one measured result; publishing model spend per mission;
+the known-events list; the Haiku-to-Opus switch (MODELS.md item 8). The Google Doc snapshot was skipped on purpose.

@@ -43,7 +43,7 @@ Phase 2: real multi-agent (about weeks 4 to 5)
 - [x] Step 7: menu agent and pricer
 - [x] Step 8: forecaster and drafter (D-037 to confirm with Kai)
 - [x] Step 9: checker, approvals, scoreboard
-- [ ] Step 10: eval set and results table
+- [x] Step 10: eval set and results table
 
 Phase 3: the wow (about weeks 6 to 8)
 - [ ] Step 11: replay with speed control and streaming pins on a map
