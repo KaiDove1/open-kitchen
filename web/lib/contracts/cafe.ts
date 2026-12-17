@@ -14,6 +14,7 @@
 //   between two events are walk progress and the handoff line's end, and the canvas works those out every animation
 //   frame from tRef with walkProgress() and handoffVisible(), without a React render.
 
+import type { ReactNode } from "react";
 import type { CharacterState } from "../cafe/characterState.ts";
 import { STATE_LABEL } from "../cafe/characterState.ts";
 import type { AgentRole } from "../cafe/layout.ts";
@@ -75,6 +76,45 @@ export const CAFE_TIMING = {
 export const CAFE_LIMITS = {
   panelEvents: 20, // the agent panel lists at most this many of the character's newest shown events
 } as const;
+
+// ---- The front door (follow-up of 2026-12-17, Kai: "a door animation for when they open and close the door") -----
+// The glass door in the left wall swings open while a walker passes it and closes behind them.
+// How open it is (0 shut .. 1 fully open) is a pure function of replay time t, like walkProgress: doorOpenness() in
+// web/lib/cafe/cafeTimeline.ts (cafe-3d). It is measured in METRES ALONG THE WALKER'S ROUTE, not in milliseconds:
+// for every character with a walk in the frame, d = |walkProgress x route length - route distance to the door plane|
+// (the door plane is the left wall, x = -FLOOR.width / 2). d <= fullOpenMetres: 1. Then it eases (smoothstep) to 0 at
+// d = fullOpenMetres + easeMetres. The door shows the largest value over all characters.
+// Why metres: the door stays in step with the walker at every speed (1x to 60x) and when scrubbing backwards, with no
+// timer or saved state; a walk of 0 ms (a jump) never moves it; and it is shut whenever nobody is mid-walk, so it is
+// shut at the start and the end of every replay. fullOpenMetres + easeMetres must stay <= 0.8 (the door plane to
+// WP_OUTSIDE), so it is fully shut by the time an outgoing walker is hidden.
+// Reduced motion (prefers-reduced-motion: reduce): any value above 0 shows as 1, so the door snaps open and shut with
+// no swing. It does not stay still, because walkers would then pass through a closed glass door.
+// Produced by: web-architect. Read by: cafe-3d (doorOpenness, CafeReplay), web-qa (unit and browser tests).
+export const CAFE_DOOR = {
+  fullOpenMetres: 0.3,
+  easeMetres: 0.5,
+  // Written by CafeReplay on the canvas wrapper ([data-testid=CAFE_TEST_IDS.canvas]) only when it flips:
+  // "open" while doorOpenness > 0, else "closed". Lets a browser test (and Kai, in dev tools) see the door move.
+  testAttr: "data-door",
+  testOpen: "open",
+  testClosed: "closed",
+} as const;
+
+// The value CafeReplay (cafe-3d) writes every animation frame and CafeRoom (cafe-builder) reads every animation frame
+// to turn the door leaf: 0 shut .. 1 fully open. A ref, so the door moves with no React render.
+// Produced by: cafe-3d (CafeReplay, useFrame). Read by: cafe-builder (CafeRoom's door leaf, useFrame).
+export type CafeDoorOpenRef = { readonly current: number };
+
+// Props of CafeRoom (web/app/cafe/room/CafeRoom.tsx, the one component cafe-builder exports).
+// - floor: replaces the default flat floor (cafe-3d passes its InstancedFloor).
+// - doorOpen: omitted (on /cafe and the concepts page) = the door stays shut. The swing itself (hinge side, angle,
+//   outward) is the room's business: DOOR_SWING in web/lib/cafe/layout.ts.
+// Produced by: cafe-3d (mounts it in CafeReplay and /cafe). Read by: cafe-builder (CafeRoom).
+export type CafeRoomProps = {
+  floor?: ReactNode;
+  doorOpen?: CafeDoorOpenRef;
+};
 
 // A walk between the seat (progress 0) and outside the door (progress 1, the last point of the character's
 // layout route, WP_OUTSIDE), in replay ms. "out" goes 0 -> 1, "in" goes 1 -> 0. endMs >= startMs; equal means
@@ -179,6 +219,8 @@ export type CafeTimeline = {
 //   handoffVisible(line: CafeHandoffLine | null, t: number): boolean  -> startMs <= t <= untilMs
 //   characterEvents(cafe, events: ReplayEvent[], role, shownCount): ReplayEvent[]
 //       -> the character's shown events (eventRoles includes it), newest first, at most CAFE_LIMITS.panelEvents
+//   doorOpenness(characters: readonly Pick<CafeCharacterFrame, "role" | "walk">[], t: number, reducedMotion?: boolean): number
+//       -> 0..1, the CAFE_DOOR rule above; per animation frame; reducedMotion true returns only 0 or 1
 
 // ---- Components (props are the handshake between cafe-3d and web-ui) -------------------------------------------
 

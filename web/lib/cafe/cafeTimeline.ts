@@ -8,6 +8,7 @@
 // animation frame with walkProgress() and handoffVisible().
 
 import {
+  CAFE_DOOR,
   CAFE_LIMITS,
   CAFE_ROLES,
   CAFE_ROLE_LABELS,
@@ -27,6 +28,8 @@ import type {
 import { FINISHED_STATUSES } from "../contracts/ops.ts";
 import type { HandoffAgent, ReplayBundle, ReplayEvent, ReplayTimeline } from "../contracts/replay.ts";
 import type { CharacterState } from "./characterState.ts";
+import { DESKS, FLOOR, MANAGER, WP_DOOR } from "./layout.ts";
+import { pathLength } from "./walk.ts";
 import { placePin } from "../replay/cities.ts";
 import { pinsAt } from "../replay/pins.ts";
 import { visibleCount } from "../replay/timeline.ts";
@@ -104,6 +107,41 @@ export function walkProgress(walk: CafeWalk | null, t: number): number {
 // True once a walk OUT has finished: the character is outside the door and is not drawn.
 export function isOutside(walk: CafeWalk | null, t: number): boolean {
   return walk !== null && walk.direction === "out" && t >= walk.endMs;
+}
+
+// How open the front door is, 0 (shut) .. 1 (open), at replay time t. Measured in metres along each walker's route (see
+// CAFE_DOOR in contracts/cafe.ts), so it needs no timer and is right at any speed and when scrubbing backwards.
+// Per role: L = route length (seat + layout route), doorAt = distance to the door plane (the last leg runs straight
+// along -x from WP_DOOR, so it is the distance to WP_DOOR plus the gap from WP_DOOR to the wall).
+const DOOR_ROUTES: Readonly<Record<string, { L: number; doorAt: number }>> = Object.fromEntries(
+  [
+    { role: "manager", seat: MANAGER.stand, route: MANAGER.route },
+    ...DESKS.map((d) => ({ role: d.role as string, seat: d.seat, route: d.route })),
+  ].map(({ role, seat, route }) => {
+    const path = [seat, ...route].map(([x, , z]) => ({ x, z }));
+    const toDoor = pathLength(path.slice(0, -1)); // the last point is WP_OUTSIDE; the one before it is WP_DOOR
+    return [role, { L: pathLength(path), doorAt: toDoor + (WP_DOOR[0] + FLOOR.width / 2) }];
+  }),
+);
+
+export function doorOpenness(
+  characters: readonly Pick<CafeCharacterFrame, "role" | "walk">[],
+  t: number,
+  reducedMotion = false,
+): number {
+  let best = 0;
+  for (const c of characters) {
+    if (c.walk === null) continue;
+    const p = walkProgress(c.walk, t);
+    if (p <= 0 || p >= 1) continue;
+    const r = DOOR_ROUTES[c.role];
+    if (!r) continue;
+    const d = Math.abs(p * r.L - r.doorAt);
+    const x = Math.min(1, Math.max(0, 1 - (d - CAFE_DOOR.fullOpenMetres) / CAFE_DOOR.easeMetres));
+    const v = x * x * (3 - 2 * x); // smoothstep: 1 within fullOpenMetres, 0 at fullOpenMetres + easeMetres
+    if (v > best) best = v;
+  }
+  return reducedMotion ? (best > 0 ? 1 : 0) : best;
 }
 
 export function handoffVisible(line: Pick<CafeHandoffLine, "startMs" | "untilMs"> | null, t: number): boolean {

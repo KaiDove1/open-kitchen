@@ -64,6 +64,67 @@ Order, one at a time: `web-data` (re-export) --> `web-ui` (page) --> `web-qa` (t
 are skipped: `cafeTimeline.ts` already gives `owner` no character (its `approval_decided` only sets the manager
 idle, and it comes after `mission_finished`), and the feed already shows it as "Owner" through `opsAgentLabel()`.
 
+**Cafe door animation (step 12 follow-up, 2026-12-17, Kai in chat: "a door animation for when they open and close
+the door").** The glass front door in the left wall (`DOOR`, z 1.0, 0.9 wide, 2.0 high) swings open while a walker
+passes it and shuts behind them. Today it is a picture on a solid wall. No new path, no package, no new data: the door
+reads the same `CafeFrame` and `tRef` as the walkers.
+| Path | Owner | What changes |
+| --- | --- | --- |
+| `web/lib/contracts/cafe.ts` | `web-architect` (done) | `CAFE_DOOR` (`fullOpenMetres` 0.3, `easeMetres` 0.5, the `data-door` test attribute), `CafeDoorOpenRef`, `CafeRoomProps`, `doorOpenness` in the function list |
+| `DOOR_SWING` in `web/lib/cafe/layout.ts`; `CafeRoom.tsx`, `shell.ts` and a new `Door.tsx` (or similar) in `web/app/cafe/room/` | `cafe-builder` | a real doorway and a hinged leaf that `CafeRoom` turns from `doorOpen` |
+| `doorOpenness` in `web/lib/cafe/cafeTimeline.ts`; `web/app/cafe/CafeReplay.tsx`; `docs/CAFE_VIEW.md` 9.8 | `cafe-3d` | the pure openness function, driving the ref, reduced motion, the `data-door` attribute |
+| `web/tests/unit/cafe-timeline.test.ts` (or a new `cafe-door.test.ts`), the step 12 cafe browser spec or `web/tests/demo.spec.ts` | `web-qa` | unit tests of `doorOpenness`, a browser check of `data-door`, draw calls |
+
+- **The seam.** `CafeRoom` takes `doorOpen?: CafeDoorOpenRef` (`{ readonly current: number }`, 0 shut .. 1 open),
+  typed by `CafeRoomProps`. `cafe-3d` writes `doorOpen.current` in `useFrame`; `CafeRoom` reads it in its own
+  `useFrame` and sets the leaf's `rotation.y`. No React render per frame, the same pattern as the walkers. `cafe-3d`
+  never learns the hinge or the angle; `cafe-builder` never learns who walks. No `doorOpen` (on `/cafe`, the concepts
+  page) = shut.
+- **How open (pure, `cafe-3d`).** `doorOpenness(characters, t, reducedMotion = false)` in `cafeTimeline.ts`. Per
+  character with a walk and `0 < walkProgress(walk, t) < 1`: `d = |p x L - doorAt|` metres, where `L` is the role's
+  route length (seat plus `layout.ts` route, the same path `CafeReplay` walks) and `doorAt` is the route distance to
+  the door plane `x = -FLOOR.width / 2` (= distance to `WP_DOOR` + 0.5, because every route's last leg `WP_DOOR` to
+  `WP_OUTSIDE` runs straight along -x at `DOOR.z`). Value 1 when `d <= 0.3`, smoothstep down to 0 at `d = 0.8`;
+  the door takes the largest value. Measured in metres along the route rather than in ms, because then it needs no
+  timer and no saved state: it is right at every speed and when scrubbing backwards; a 0 ms walk (a jump, common at
+  60x) never moves it; and with nobody mid-walk it is 0, so it is shut at the start and the end of every replay. On
+  the demo mission the door is open about 1.5 s real per pass at 1x and about 0.15 to 0.6 s at 20x (walks there last
+  190 ms to 1.1 s real), so judge the look at 1x or 5x.
+- **The swing (`cafe-builder`).** `DOOR_SWING` in `layout.ts`: hinge on the BACK edge (`z = DOOR.z - DOOR.width / 2`
+  = 0.55) at the wall's INNER face (`x = -FLOOR.width / 2` = -5.5), opening INWARD (free edge goes to x > -5.5) by
+  85 degrees, so the open leaf stands out into the room along +x beside the doorway's back jamb, clear of the lane
+  (z 1.0), the door table and the doormat. The plan first said outward, but an outward leaf sat behind the wall and
+  could not be seen from the camera (checked on screen 2026-12-17), so it was changed to inward. From the default
+  camera the open leaf is still seen nearly edge-on (a thin dark strip); Kai accepted that look.
+- **The doorway.** The left wall slab becomes three: z -3.5..0.55 and 1.45..3.5 at full height, and a lintel over
+  the door (y `DOOR.height`..2.8) with the transom window drawn on it. The skirting splits the same way. The jambs,
+  head and sill stay in the room's block list.
+- **The leaf.** Its own `<group>` at the hinge holding its own `<Blocks blocks={leafBlocks} shadows={false} />` (frame,
+  glass panel, handle, sign, in coordinates relative to the hinge). It is NOT in the room's big instanced list:
+  turning it there would rewrite instance matrices every frame. Cost: about 2 draw calls (one solid, one glass mesh).
+- **Reduced motion (`prefers-reduced-motion: reduce`).** The door snaps: `doorOpenness(..., true)` returns 1 for any
+  value above 0, else 0. Not "stays still": the walkers still walk (the replay is the content), and a door that never
+  opens would show them passing through closed glass. A snap carries the same fact with no swing. `cafe-3d` reads the
+  media query once on mount (the canvas is client only).
+- **A way to check it.** `CafeReplay` sets `data-door="open"` / `"closed"` (`CAFE_DOOR.testAttr`, `.testOpen`,
+  `.testClosed`) on the canvas wrapper, written only when the value flips (not every frame). `web-qa` and Kai (dev
+  tools) can watch it.
+
+Order, one at a time (`cafe-builder` and `cafe-3d` never together):
+```
+web-architect (done) --> cafe-builder (doorway, DOOR_SWING, hinged leaf, doorOpen prop)
+                     --> cafe-3d (doorOpenness, drive the ref, reduced motion, data-door, CAFE_VIEW.md 9.8)
+                     --> web-qa (unit + browser + draw calls) --> test-runner, reviewer, privacy-check
+```
+`cafe-builder` goes first so `cafe-3d` can pass `doorOpen` to a `CafeRoom` that already takes it. Until `cafe-3d` runs
+the door is simply shut, so nothing is broken in between. `web-data` and `web-ui` are skipped: no data or page change.
+
+Done when: `npm run typecheck`, `npm run lint` and `npm run test:unit` pass; on `/demo?view=cafe` at 5x scout 1's
+door opens as it reaches the door, shuts behind it, and the same happens on the way back; at 20x and 60x it never
+stays open; scrubbing to the start and to the end shows it shut; with reduced motion it snaps with no swing;
+`data-door` goes `open` then `closed` while a scout walks; draw calls stay under 150 at `busiestMs` (88 before, about
+90 expected) and on `/cafe`; `/cafe` and `/cafe/room/concepts` show the door shut and nothing else moved.
+
 **Why the bundle is a `.ts` file and not a `.json` file (step 13):** D-042 says the JSON is "imported so the type
 checker checks it". A `.json` import widens every value to `string`, so `status: "done"` no longer matches
 `MissionStatus` and the only way to use it is a cast, which checks nothing. A `.ts` module whose body is the same JSON,
@@ -83,7 +144,9 @@ same owner in all three places (`web/app/cafe/room/`, `blender/room/`, `web/publ
 
 **The seam between `cafe-3d` and `cafe-builder`:**
 - `cafe-builder` exports one component, `CafeRoom`, from `web/app/cafe/room/CafeRoom.tsx`. `cafe-3d` mounts it once
-  in the cafe canvas. After that, room changes stay inside `room/` and need no edit from `cafe-3d`.
+  in the cafe canvas. After that, room changes stay inside `room/` and need no edit from `cafe-3d`. Its props are
+  `CafeRoomProps` in `web/lib/contracts/cafe.ts`: `floor`, and (door follow-up) `doorOpen`, a 0..1 ref that `cafe-3d`
+  writes per frame and the room reads per frame to turn the door leaf.
 - Room components build every mesh from the shared `Part` in `web/app/styles/CornerScene.tsx` (owned by `cafe-3d`), so
   the art style and blueprint effect apply to them. `cafe-builder` reads it and never edits it.
 - Agents and their desks: `layout.ts` holds the positions; `cafe-3d`'s character code reads them to seat each agent.
@@ -241,7 +304,8 @@ main assistant (records one "Demo:" mission with the fake worker, $0)
   `cafeStaffTestId()`. Three rules: the agent panel is built from replay data up to t only, never from
   `MissionDetailResponse`; the HTML staff list is the canvas's text equivalent and what tests click; a `CafeFrame`
   changes only when the number of shown events changes (walk progress and the handoff line are read from `tRef` per
-  animation frame, with no React render).
+  animation frame, with no React render). Door follow-up (2026-12-17): `CAFE_DOOR`, `CafeDoorOpenRef`,
+  `CafeRoomProps` and the `doorOpenness()` rule (metres along the walker's route; snaps under reduced motion).
   From step 13 (public demo; D-042): `replay.ts` gains `ReplayPlayerProps` (`bundle`, `initialView`, `showStats`,
   `showCost`, `statusNote`) and `ReplayStatusNote`. New `web/lib/contracts/demo.ts`: `DEMO_PATH`, `demoPagePath()`,
   `DEMO_TITLE_PREFIX` ("Demo:"), `DEMO_ENDED_STATUSES` (done, waiting_approval), `isDemoModeOn()` (mirror of

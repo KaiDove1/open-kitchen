@@ -376,7 +376,7 @@ Findings from building it:
 - Blueprint opacity is 45%, not the 25% the old `/styles` card used: over cream walls 25% looked grey, not blue.
 
 Limits and next steps (not built):
-- The door effect only exists in the prototype. `/cafe` does not draw agents walking out yet.
+- The scan-line and door-light effects only exist in the prototype. The real door swing is in the replay (9.8, front door); `/cafe` does not draw agents walking out.
 - Replay at 60x: states can change faster than the 0.8 s switch. Then the line restarts often; check it on a recorded mission at 12.7.
 - The sweep direction is fixed for the fixed three-quarter camera (screen left to right is (1, 0, -1) on the floor plan).
 - Assets: none downloaded. Everything in the prototype is boxes and cylinders in code (own work).
@@ -483,6 +483,21 @@ replay time. Files: `web/lib/cafe/cafeTimeline.ts` (the function), `web/lib/cafe
 - Text equivalent: the canvas wrapper has `role="img"` and `CAFE_TEXT.canvasLabel`; the page's HTML staff list says the same in words.
 - Draw-call budget: under 150 at `busiestMs` (about 90 on `/cafe`; 88 measured at the busiest moment of the seeded mission). Busy bodies are blueprint-only (two draw calls per part: faces and
   edges), cast no shadow, and an outside character is hidden. Measured 2026-12-17 (headless Chrome, software GL, same counter as /cafe?stats, shadow pass included) on a made-up 16-event mission at its busiest moment (manager working, 3 scouts and the menu agent walking): about 89 draw calls (web-qa later measured 88 on the seeded mission), 67 geometries; the plain room with no replay shows 56.
+- Front door (follow-up of 2026-12-17, Kai: a door animation for when they open and close the door). The glass door in the
+  left wall now has a hinged leaf. `doorOpenness(characters, t, reducedMotion = false)` in `cafeTimeline.ts` gives 0 (shut)
+  to 1 (open), a pure function of replay time like `walkProgress`. It is measured in metres along each walker's route, not in
+  ms: `d = |progress x routeLength - doorAt|`, where `doorAt` is the route distance to the door plane (distance to `WP_DOOR`
+  + 0.5 m). Value 1 within 0.3 m (`CAFE_DOOR.fullOpenMetres`), smoothstep down to 0 at 0.8 m (`easeMetres` 0.5), and the
+  door shows the largest value over all characters. So it is right at every speed and when scrubbing back, needs no timer,
+  ignores a 0 ms walk (a jump) and a walk at progress 0 or 1, and is shut at the start and end of the replay. `CafeReplay`
+  runs it in `useFrame`, writes the number to a ref that `CafeRoom` (`doorOpen` prop) turns into the leaf's rotation, and
+  rewrites `data-door` ("open" or "closed") on the canvas wrapper only when it flips. No React render per frame.
+  The leaf swings INWARD (`DOOR_SWING` in `layout.ts`: hinge at x -5.5, z 0.55, 85 degrees, `outward: false`). The first plan
+  swung it outward, but the camera looks from the room side and the outward leaf hid behind the wall. Opened, the leaf lies
+  out into the room along +x beside the doorway's back jamb (z about 0.5), clear of the walking lane (z 1.0), the door table and the doormat.
+  Reduced motion (read once from `matchMedia`): the value is only 0 or 1, so the door snaps with no swing. Judge the look at
+  1x or 5x; at 20x the door is open only 0.15 to 0.6 s real per pass. Measured on `/demo?view=cafe&stats`: `data-door` went
+  open then closed, and the busiest draw count was 90 (budget 150).
 - Not in tonight's scope: counter light, scoreboard, a realistic blueprint overlay, glTF characters, clips.
 
 

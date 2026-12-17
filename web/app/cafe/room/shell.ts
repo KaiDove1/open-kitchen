@@ -1,5 +1,5 @@
 import { BACK_WALL, DOOR, DOORMAT, FLOOR, LEFT_WALL, WALL, WALL_MAP } from "@/lib/cafe/layout";
-import { Pen } from "./block";
+import { Pen, type Block } from "./block";
 
 const X0 = -FLOOR.width / 2; // -5.5, inner face of the left wall
 const X1 = FLOOR.width / 2;
@@ -61,9 +61,23 @@ export function walls(p: Pen) {
   for (let y = 0.25; y < H - 0.1; y += 0.25) p.slab(X0, X1, y, y + 0.025, Z0, Z0 + 0.012, "mortar");
   p.slab(X0, X1, 2.58, 2.72, Z0, Z0 + 0.14, "woodDark"); // rail along the wall
 
-  p.slab(X0 - T, X0, 0, H, Z0, Z1, "sage");
+  // The left wall has a real doorway (z 0.55..1.45, up to DOOR.height); the leaf is drawn by buildDoorLeaf below.
+  const dz0 = DOOR.z - DOOR.width / 2;
+  const dz1 = DOOR.z + DOOR.width / 2;
+  p.slab(X0 - T, X0, 0, H, Z0, dz0, "sage");
+  p.slab(X0 - T, X0, 0, H, dz1, Z1, "sage");
+  p.slab(X0 - T, X0, DOOR.height, H, dz0, dz1, "sage"); // lintel above the door
   p.slab(X0 - T - 0.02, X0 + 0.02, H, H + WALL.capHeight, Z0 + 0.02, Z1, "cap");
-  p.slab(X0, X0 + 0.02, 0, 0.12, Z0, Z1, "sageDark"); // skirting
+  p.slab(X0, X0 + 0.02, 0, 0.12, Z0, dz0, "sageDark"); // skirting, split at the doorway
+  p.slab(X0, X0 + 0.02, 0, 0.12, dz1, Z1, "sageDark");
+  // door frame: two jambs and a head, just outside the opening
+  p.slab(X0 - T - 0.02, X0 + 0.02, 0, DOOR.height + 0.05, dz0 - 0.05, dz0, "cap");
+  p.slab(X0 - T - 0.02, X0 + 0.02, 0, DOOR.height + 0.05, dz1, dz1 + 0.05, "cap");
+  p.slab(X0 - T - 0.02, X0 + 0.02, DOOR.height, DOOR.height + 0.05, dz0, dz1, "cap");
+  // dark lining on the sides and top of the doorway, so the wall's pale cut faces do not show as a grey sliver
+  p.slab(X0 - T, X0, 0, DOOR.height, dz0, dz0 + 0.02, "cap");
+  p.slab(X0 - T, X0, 0, DOOR.height, dz1 - 0.02, dz1, "cap");
+  p.slab(X0 - T, X0, DOOR.height - 0.02, DOOR.height, dz0, dz1, "cap");
   p.slab(X0, X0 + 0.14, 2.58, 2.72, Z0, Z1, "woodDark");
 
   const back = p.at(0, 0, Z0, 0);
@@ -79,15 +93,38 @@ export function walls(p: Pen) {
   chalkboard(left, -LEFT_WALL.chalkboard.z, LEFT_WALL.chalkboard.y, LEFT_WALL.chalkboard.w, LEFT_WALL.chalkboard.h);
   for (const z of LEFT_WALL.beams) p.slab(X0, X0 + 0.9, 2.5, 2.7, z - 0.1, z + 0.1, "woodDark");
 
-  // Glass front door in the left wall, with a glass panel above it, and a handle and a sign.
-  windowFrame(left, -DOOR.z, DOOR.width + 0.1, 0.05, DOOR.height);
+  // Glass panel above the door (on the lintel). The door itself is the leaf (buildDoorLeaf), a separate hinged group.
   windowFrame(left, -DOOR.z, DOOR.width + 0.1, DOOR.height + 0.1, 2.55);
-  left.box([-DOOR.z + 0.3, 1.0, 0.09], [0.04, 0.5, 0.04], "steelLight");
-  left.box([-DOOR.z, 1.45, 0.07], [0.2, 0.14, 0.02], "paper");
   p.slab(X0 + 0.02, X0 + 0.04, 0.05, 0.1, DOOR.z - 0.45, DOOR.z + 0.45, "dark"); // door sill
 
   // doormat
   p.slab(DOORMAT.x - DOORMAT.depth / 2, DOORMAT.x + DOORMAT.depth / 2, 0, 0.015, DOORMAT.z - DOORMAT.width / 2, DOORMAT.z + DOORMAT.width / 2, "mat");
+}
+
+// The glass door leaf, in coordinates relative to the hinge (x 0 = the wall's inner face, z 0 = the back edge).
+// The leaf runs from z 0 to DOOR.width. Door.tsx puts these blocks in a group and turns the group.
+export function buildDoorLeaf(): Block[] {
+  const pen = new Pen();
+  const leaf = pen.at(0, 0, 0, Math.PI / 2); // local x runs towards -z, local +z points into the room
+  const W = DOOR.width;
+  const H = DOOR.height;
+  const stile = 0.08; // dark frame bars, the same colour as the window frames
+  const depth = 0.06;
+  // Local x is -z, so a bar covering z a..b is centred at -(a+b)/2.
+  const bar = (a: number, b: number, y0: number, y1: number) =>
+    leaf.box([-(a + b) / 2, (y0 + y1) / 2, depth / 2], [b - a, y1 - y0, depth], "cap");
+  bar(0, stile, 0, H); // hinge stile
+  bar(W - stile, W, 0, H); // free-edge stile
+  bar(stile, W - stile, H - 0.08, H); // top rail
+  bar(stile, W - stile, 0, 0.3); // bottom rail (kick plate)
+  bar(stile, W - stile, 1.0, 1.06); // middle rail
+  // Panes between the bars: sky above the middle rail, the street below it.
+  const pw = W - 2 * stile;
+  leaf.box([-W / 2, 1.5, 0.02], [pw, H - 0.08 - 1.06, 0.03], "sky");
+  leaf.box([-W / 2, 0.65, 0.02], [pw, 0.7, 0.03], "glass");
+  leaf.box([-W / 2, 1.45, 0.07], [0.2, 0.14, 0.02], "paper"); // sign
+  leaf.box([-(W - stile / 2), 1.0, 0.09], [0.04, 0.5, 0.04], "orange"); // handle on the free-edge stile
+  return pen.list;
 }
 
 // The floor slab (when cafe-3d does not pass its own tiled floor), the brown base edge and the pavement outside.

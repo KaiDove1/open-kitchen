@@ -5,7 +5,7 @@
 // events (walks, the handoff line, the bubble position, the selection ring) is set in useFrame from tRef, with no
 // React render. Loaded by CafeReplayView.tsx with next/dynamic (ssr: false).
 
-import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
@@ -13,10 +13,10 @@ import { getArtStyle } from "@/app/styles/artStyles";
 import { BlueprintProvider, disposeArea, Figure, Lights, makeArea, StyleProvider } from "@/app/styles/CornerScene";
 import type { BlueprintArea } from "@/app/styles/CornerScene";
 import { cafeReplayColor, replayMapColor } from "@/lib/theme";
-import { CAFE_ROLES, CAFE_TEST_IDS, CAFE_TEXT } from "@/lib/contracts/cafe";
+import { CAFE_DOOR, CAFE_ROLES, CAFE_TEST_IDS, CAFE_TEXT } from "@/lib/contracts/cafe";
 import type { CafeFrame, CafeReplayProps, CafeRole } from "@/lib/contracts/cafe";
 import { isAgentBlueprint } from "@/lib/cafe/blueprint";
-import { handoffVisible, isOutside, walkProgress } from "@/lib/cafe/cafeTimeline";
+import { doorOpenness, handoffVisible, isOutside, walkProgress } from "@/lib/cafe/cafeTimeline";
 import { DESKS, MANAGER, WP_DOOR } from "@/lib/cafe/layout";
 import type { Vec3 } from "@/lib/cafe/layout";
 import { pathLength, pointAlongPath } from "@/lib/cafe/walk";
@@ -318,6 +318,30 @@ function WallMap({ pins }: { pins: CafeFrame["pins"] }) {
   );
 }
 
+// ---- Front door --------------------------------------------------------------------------------------------------
+
+// Every animation frame: works out how open the door is, hands it to CafeRoom through the ref, and rewrites the
+// wrapper's data-door attribute only when it flips between shut and open. No React render.
+function DoorDriver({ latest, tRef, doorOpenRef, wrapper, reduced }: {
+  latest: RefObject<Latest>;
+  tRef: Readonly<{ current: number }>;
+  doorOpenRef: { current: number };
+  wrapper: RefObject<HTMLDivElement | null>;
+  reduced: boolean;
+}) {
+  const shown = useRef<string>(CAFE_DOOR.testClosed);
+  useFrame(() => {
+    const v = doorOpenness(latest.current.frame.characters, tRef.current, reduced);
+    doorOpenRef.current = v;
+    const attr = v > 0 ? CAFE_DOOR.testOpen : CAFE_DOOR.testClosed;
+    if (attr !== shown.current) {
+      shown.current = attr;
+      wrapper.current?.setAttribute(CAFE_DOOR.testAttr, attr);
+    }
+  });
+  return null;
+}
+
 // ---- Stats (same text as /cafe?stats) ----------------------------------------------------------------------------
 
 function Stats() {
@@ -344,9 +368,14 @@ export default function CafeReplay({ frame, tRef, selected, onSelect, showStats 
   }, [frame, selected]);
   const groups = useRef<Record<string, THREE.Group | null>>({});
   const bubbleRef = useRef<HTMLDivElement>(null);
+  const wrapper = useRef<HTMLDivElement>(null);
+  const doorOpen = useRef(0); // 0 shut .. 1 open: written by DoorDriver, read by CafeRoom (both in useFrame)
+  const [reduced] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches); // read once
 
   return (
     <div
+      ref={wrapper}
+      {...{ [CAFE_DOOR.testAttr]: CAFE_DOOR.testClosed }}
       role="img"
       aria-label={CAFE_TEXT.canvasLabel}
       data-testid={CAFE_TEST_IDS.canvas}
@@ -363,7 +392,8 @@ export default function CafeReplay({ frame, tRef, selected, onSelect, showStats 
         <color attach="background" args={[PIXEL.background]} />
         <StyleProvider style={PIXEL}>
           <Lights />
-          <CafeRoom floor={<InstancedFloor style={PIXEL} />} />
+          <CafeRoom floor={<InstancedFloor style={PIXEL} />} doorOpen={doorOpen} />
+          <DoorDriver latest={latest} tRef={tRef} doorOpenRef={doorOpen} wrapper={wrapper} reduced={reduced} />
           <WallMap pins={frame.pins} />
           <Characters latest={latest} tRef={tRef} groups={groups} bubbleRef={bubbleRef} onSelect={onSelect} frame={frame} />
           <HandoffLines latest={latest} tRef={tRef} groups={groups} frame={frame} />

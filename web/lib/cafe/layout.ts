@@ -20,6 +20,16 @@ export const WALL = { height: 2.8, thickness: 0.15, capHeight: 0.06 } as const;
 
 export const DOOR = { z: 1.0, width: 0.9, height: 2.0 } as const; // glass door in the left wall (x = -5.5)
 
+// How the front door swings (step 12 follow-up). The leaf is hinged on its back edge (z = 0.55) at the wall's outer
+// face and opens INWARD (its free edge moves to x > -5.5) by openAngle, standing out into the room along +x beside the back jamb.
+// Used by room/Door.tsx.
+export const DOOR_SWING = {
+  hingeZ: DOOR.z - DOOR.width / 2,
+  hingeX: -FLOOR.width / 2,
+  openAngle: (85 * Math.PI) / 180,
+  outward: false,
+} as const;
+
 // ---- Desks and agents ----------------------------------------------------------------------------------------
 
 export type AgentRole =
