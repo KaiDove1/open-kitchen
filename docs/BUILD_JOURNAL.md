@@ -18,7 +18,8 @@ Hours: Kai has not logged any yet.
 | 5 | Analyst + LangGraph | done (D-034 to confirm with Kai) | 2026-12-17 | 2026-12-17 | `4f62e39`, `3d41109`, `adb191e` | not logged |
 | 6 | Manager + parallel scouts | done (D-035 to confirm with Kai) | 2026-12-17 | 2026-12-17 | `e7317ba`, `956cf1a`, `7f0f7ab` | not logged |
 | 7 | Menu agent + pricer | done (D-036 to confirm with Kai) | 2026-12-17 | 2026-12-17 | `168832e`, `2618f87`, `9ba7c9a`, `c21ebf0` | not logged |
-| 8-10 | Phase 2: rest of real multi-agent | not started | - | - | - | - |
+| 8 | Forecaster + drafter | done (D-037 to confirm with Kai) | 2026-12-17 | 2026-12-17 | `373bed4`, `b100063`, `db4a792` | not logged |
+| 9-10 | Phase 2: rest of real multi-agent | not started | - | - | - | - |
 | 11-13 | Phase 3: replay, cafe view, demo | not started (cafe view planned, see 2026-12-16 entry) | - | - | - | - |
 
 Status words: **done** = "done when" check passed and step ticked in `PLAN.md`; **in progress** = code exists but the
@@ -575,3 +576,92 @@ evidence and said so, which is the right answer. Review caught things like '12 o
 demo margin. Open web items (CHANGELOG.md): show "no price plan was made" for finished missions without one, tell an
 unreadable plan from an empty one, make the price-plan test seed atomic. The Google Doc snapshot was skipped on
 purpose.
+
+---
+
+## Step 8. The forecaster and the drafter (2026-12-17 night, commits `373bed4` code, `b100063` ops page, `db4a792` docs)
+
+**Goal.** For the top-scored lead, forecast what the cart will sell, then write a vendor application whose every
+number can be traced to where it came from.
+**Done when** (`docs/BUILD_STEPS.md`): a forecast and a draft application, where each number in the draft maps to a
+field it came from. Nothing is sent; the checker and approvals come in step 9.
+
+**What was built.**
+- Forecaster (`agents/cafe_agents/forecaster.py`): plain code, no model. `gather_sales` :64 calls the MCP tool
+  `sales_for_event` for the analyst's (up to 3) most similar past events. `make_forecast` :94 takes the median cups
+  per drink, the median of each event's busiest hour, staff = peak / 30 (at least 2), prep = cups + 15%. All three
+  numbers are demo assumptions and are listed in the finding.
+- Baseline (`forecaster.py:73-82`, `:114-117`): "same event last time" only if a past event has the same city and the
+  same cleaned name. Otherwise a baseline labelled "nearest past event".
+- Drafter (`agents/cafe_agents/drafter.py`): `DraftInput` :51 is a whitelist (lead name, event type, city, venue,
+  date, and per drink only the proposed price). `render` :144 writes the whole letter from a template and records
+  `numbers_used`. `Drafter` :187 asks Haiku for one "why we fit" paragraph. `paragraph_problem` :114 decides whether
+  to keep it.
+- Graph (`agents/cafe_agents/graph.py:154` `forecaster_node`, `:174` `drafter_node`): after the pricer, forecaster
+  then drafter. Errors are logged and the earlier results are kept. `fake_model.py` has a script for the drafter's
+  call, so the whole mission still runs at $0 in tests.
+- Web (`b100063`): `web/components/ForecastPanel.tsx` and `DraftPanel.tsx`, shown on `/ops/[id]`.
+- Tests: `agents/tests/test_forecast_draft.py` (15 test functions), plus web unit and Playwright tests
+  (`web/tests/unit/ops-forecast.test.ts`, `web/tests/ops-forecast.spec.ts`).
+
+**How it works, in plain words.** The forecaster looks at the three past events most like the lead and takes the
+middle value for each drink. It does not scale by the lead's crowd size. The drafter is given a short list of facts
+it may use. Code writes the letter from a template, so every number (date, prices) comes from a named slot and is
+listed in `numbers_used`. The model writes only one short paragraph about why the cart suits this kind of event, and
+it sees only the event type, the city and the month. Code throws that paragraph away if it has a digit, a number
+word, an offer, a link or an email, and uses a template paragraph instead.
+
+**Decisions.** D-037, marked "to confirm with Kai". Rejected:
+- The model writes the whole letter and code checks it afterwards: more natural, but dates are hard to map to fields
+  and the model would see more web text.
+- Template only: costs $0 but is stiff and leaves one fewer real agent.
+- Sonnet for the drafter (`docs/MODELS.md` first said so, with a Haiku forecaster): about 20 times the price for one
+  paragraph. The agent-director changed it to a plain-code forecaster and a Haiku drafter.
+- Scaling the forecast by attendance: on demo data it multiplies noise by up to 20 times.
+- Quote mode and a fake inbox of inquiries: deferred, because a real inquiry inbox is customer email, which agents
+  never read.
+
+**Problems hit and how they were fixed.**
+- Design-critic, before coding:
+  1. The price plan's reason text ("raised to meet the target margin") reveals the cost floor, so passing the plan
+     to the drafter could leak cost. Fix: a whitelist `DraftInput` with no field for reasons, flags, today's
+     prices, cups, floors or costs. Private values cannot reach the text by construction, not by a filter (D-008).
+  2. Attendance scaling would multiply noise. Fix: no scaling; the finding says attendance was not used.
+  3. "Same event last time" would be a false label when demo names do not match real leads. Fix: only a same-name,
+     same-city match gets that label; otherwise the baseline says "nearest past event".
+  4. A model listing its own `numbers_used` is self-report. Fix: code builds `numbers_used` from the template slots.
+     `numbers_accounted_for` :170 fails loudly if the text has a number no slot explains.
+  5. Model choice (see Decisions above).
+- Review fixes (reviewer on the Python, same night; items S1 to S6):
+  - Web text with links or emails in the lead's name or venue reached the letter. Now `_slot` :81 lets only plain
+    words through; a slot that fails is left out ("your event", no venue, no city).
+  - Number words and offers ("ten percent", "free", "guaranteed") could slip in as words. Now dropped.
+  - A city with no letters fell back to a default city. Now the letter leaves the city out.
+  - No tests for the failure paths. Added for a forecaster error and a pricer error.
+  - An incomplete draft (no prices or no forecast) looked complete. Now `missing` is set and the finding says
+    "Incomplete".
+  - A lead name that cleans to nothing ("The 2027 Annual") matched any past event. Now it never matches.
+- Review fixes (web reviewer): the missing-field list was not shown; a badge had only 3:1 colour contrast; finished
+  missions with no forecast or draft showed no message; the test that cups never reach the draft was weak. All fixed.
+- First real run: the model's paragraph was dropped. The log said only "failed the plain-words check", which did not
+  help. We added the reason to the log (`drafter.py:233`). Most likely cause: quote marks around the paragraph;
+  `_tidy` now strips them. Three drafter-only calls afterwards all kept the paragraph.
+
+**Measured.** One real mission (city: Charlottesville), whole mission $0.164. The drafter's call cost under $0.0001.
+- Forecast from 3 past events. No same-name event, so the baseline was the nearest past event.
+- Draft had 8 numbers, each mapped to a field in `numbers_used`.
+- Tests: 123 pytest, 87 web unit, 89 end-to-end (from the task notes; not re-run for this entry).
+- Spend tonight: $1.34 of the $10 limit.
+- Not measured: forecast accuracy. On demo data the cups are noise, so the forecast must not be called accurate.
+  Also not measured: how often the model's paragraph is kept (3 of 3 later calls, plus 1 dropped; too few to say).
+
+**Explain it in 30 seconds.** "After pricing, a forecaster takes the middle of the three most similar past events. It
+is plain code, no model, so it gives the same answer every time. Then a drafter writes the vendor application. The
+important part is what it is allowed to see: a short whitelist with no cost, no cups, no price reasons, so private
+numbers cannot leak because there is nowhere for them to go. A template writes every number. A small model writes one
+paragraph from just the event type, city and month, and code drops it if it contains a digit, an offer or a link.
+Code, not the model, lists which number came from which field. Nothing is sent yet; the checker is step 9."
+
+**Pending.** D-037 needs Kai's confirmation: staff count kept out of the text, template plus one paragraph, Haiku,
+quote mode deferred, the 30-drinks-per-staff-hour and 15% prep assumptions, and for step 9 no automated send for
+applications. The Google Doc snapshot was skipped on purpose.
