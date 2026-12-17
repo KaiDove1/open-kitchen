@@ -1,0 +1,152 @@
+import { test, expect, type Page } from "@playwright/test";
+import { DEMO_BUNDLE } from "../lib/demo/demoBundle";
+import { DEMO_TEST_IDS, DEMO_TEXT, demoPagePath } from "../lib/contracts/demo";
+import { CAFE_ROLES, CAFE_TEST_IDS, CAFE_TEXT, cafeStaffTestId } from "../lib/contracts/cafe";
+import { REPLAY_TEXT } from "../lib/contracts/replay";
+
+// Step 13 (D-042): the public /demo page. Made-up demo data only. Needs the dev server on 3000 (the page itself needs
+// no database). The production check is tests/demo-production.spec.ts.
+test.setTimeout(90_000);
+
+const IGNORED = [/GL Driver Message/, /THREE\.Clock/, /PCFSoftShadowMap/, /React DevTools/];
+const TOTAL = DEMO_BUNDLE.events.length;
+
+function watch(page: Page) {
+  const problems: string[] = [];
+  const requests: string[] = [];
+  page.on("pageerror", (e) => problems.push(e.message));
+  page.on("console", (m) => {
+    if (m.type() === "error" && !IGNORED.some((r) => r.test(m.text()))) problems.push(m.text());
+  });
+  page.on("request", (r) => requests.push(new URL(r.url()).pathname));
+  return { problems, requests };
+}
+const position = (page: Page) => page.getByTestId("replay-position");
+
+test("loads with no console errors; heading, banner and status line", async ({ page }) => {
+  const { problems } = watch(page);
+  await page.goto(demoPagePath());
+  await expect(page.getByTestId(DEMO_TEST_IDS.page)).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(2); // page heading and the player's title
+  await expect(page.getByTestId("replay-title")).toHaveText(`${REPLAY_TEXT.title}: ${DEMO_BUNDLE.mission.title}`);
+  const banner = page.getByTestId(DEMO_TEST_IDS.banner);
+  await expect(banner).toHaveText(DEMO_TEXT.banner);
+  await expect(banner).toHaveAttribute("role", "note");
+  await expect(page.getByRole("note", { name: DEMO_TEXT.bannerLabel })).toBeVisible();
+  await expect(page.getByTestId("replay-no-model")).toHaveText(REPLAY_TEXT.noModelCalls);
+  expect(problems).toEqual([]);
+});
+
+test("the mission ends waiting for the owner: that line shows, the not-finished line does not", async ({ page }) => {
+  await page.goto(demoPagePath());
+  await expect(page.getByTestId(DEMO_TEST_IDS.waitingForOwner)).toHaveText(DEMO_TEXT.waitingForOwner);
+  await expect(page.getByTestId("replay-not-finished")).toHaveCount(0);
+  await expect(page.getByTestId("replay-truncated")).toHaveCount(0);
+});
+
+test("no dollar cost is shown", async ({ page }) => {
+  await page.goto(demoPagePath());
+  await expect(page.getByTestId(DEMO_TEST_IDS.page)).toBeVisible();
+  const text = (await page.getByTestId(DEMO_TEST_IDS.page).innerText()) + (await page.locator("body").innerText());
+  expect(text).not.toMatch(/\bCost\b/);
+  expect(text).not.toMatch(/\$\d+\.\d/); // no "$0.0000"-style figure (the banner itself says "$0")
+  await page.goto(demoPagePath("cafe"));
+  await expect(page.getByTestId(CAFE_TEST_IDS.staffList)).toBeVisible();
+  expect(await page.locator("body").innerText()).not.toMatch(/\bCost\b/);
+});
+
+test("no request to /api over load and playback, in either view", async ({ page }) => {
+  const { requests } = watch(page);
+  await page.goto(demoPagePath());
+  await expect(position(page)).toContainText(`of ${TOTAL} events shown`);
+  await expect(position(page)).toHaveText(`${TOTAL} of ${TOTAL} events shown`, { timeout: 60_000 });
+  await page.goto(demoPagePath("cafe"));
+  await expect(page.getByTestId(CAFE_TEST_IDS.canvas)).toBeVisible();
+  await expect(position(page)).toHaveText(`${TOTAL} of ${TOTAL} events shown`, { timeout: 60_000 });
+  expect(requests.filter((p) => p.startsWith("/api"))).toEqual([]);
+  expect(requests.length).toBeGreaterThan(0); // the listener saw the page's own requests
+});
+
+test("no link to /ops anywhere, in either view", async ({ page }) => {
+  await page.goto(demoPagePath());
+  await expect(page.getByTestId("replay-title")).toBeVisible();
+  await expect(page.locator('a[href^="/ops"]')).toHaveCount(0);
+  await page.getByRole("button", { name: CAFE_TEXT.cafeView }).click();
+  await expect(page.getByTestId(CAFE_TEST_IDS.staffList)).toBeVisible();
+  await expect(page.locator('a[href^="/ops"]')).toHaveCount(0);
+  await expect(page.locator('a[href*="/ops/"]')).toHaveCount(0);
+});
+
+test("the toggle switches between ops and cafe views; ?view=cafe opens the cafe", async ({ page }) => {
+  await page.goto(demoPagePath());
+  const toggle = page.getByTestId(CAFE_TEST_IDS.viewToggle);
+  const opsBtn = toggle.getByRole("button", { name: CAFE_TEXT.opsView });
+  const cafeBtn = toggle.getByRole("button", { name: CAFE_TEXT.cafeView });
+  await expect(opsBtn).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("replay-map")).toBeVisible();
+  await expect(page.getByTestId(CAFE_TEST_IDS.canvas)).toHaveCount(0);
+  await cafeBtn.click();
+  await expect(cafeBtn).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId(CAFE_TEST_IDS.canvas)).toBeVisible();
+  await expect(page.getByTestId(CAFE_TEST_IDS.staffList)).toBeVisible();
+  await opsBtn.click();
+  await expect(page.getByTestId(CAFE_TEST_IDS.canvas)).toHaveCount(0);
+  await expect(page.getByTestId("replay-map")).toBeVisible();
+
+  await page.goto("/demo?view=cafe");
+  await expect(page.getByTestId(CAFE_TEST_IDS.canvas)).toBeVisible();
+  await expect(page.locator(`[data-testid="${CAFE_TEST_IDS.canvas}"] canvas`)).toBeVisible();
+  const list = page.getByTestId(CAFE_TEST_IDS.staffList);
+  await expect(list).toBeVisible();
+  for (const role of CAFE_ROLES) await expect(page.getByTestId(cafeStaffTestId(role))).toBeVisible();
+});
+
+test("plays to the end in the ops view and the pause button reads Play again", async ({ page }) => {
+  await page.goto(demoPagePath());
+  await expect(position(page)).toHaveText(`${TOTAL} of ${TOTAL} events shown`, { timeout: 60_000 });
+  await expect(page.getByTestId("replay-play")).toHaveText(REPLAY_TEXT.play);
+  await expect(page.getByTestId("replay-pin")).not.toHaveCount(0);
+  // restart plays again from the start
+  await page.getByTestId("replay-restart").click();
+  await expect(page.getByTestId("replay-play")).toHaveText(REPLAY_TEXT.pause);
+});
+
+test("one <main>; headings in order; buttons have names", async ({ page }) => {
+  await page.goto(demoPagePath("cafe"));
+  await expect(page.getByTestId(CAFE_TEST_IDS.staffList)).toBeVisible();
+  await expect(page.locator("main")).toHaveCount(1);
+  const levels = await page.locator("h1,h2,h3,h4,h5,h6").evaluateAll((els) => els.map((e) => Number(e.tagName[1])));
+  expect(levels[0]).toBe(1);
+  for (let i = 1; i < levels.length; i++) expect(levels[i] - levels[i - 1]).toBeLessThanOrEqual(1);
+  const unnamed = await page.locator("button, a, input").evaluateAll((els) =>
+    els
+      .filter((e) => !((e.getAttribute("aria-label") ?? "").trim() || (e.textContent ?? "").trim() || (e as HTMLInputElement).labels?.length))
+      .map((e) => e.outerHTML.slice(0, 80)),
+  );
+  expect(unnamed).toEqual([]);
+});
+
+test("narrow viewport (375px): nothing overflows sideways, in both views", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  for (const view of ["ops", "cafe"] as const) {
+    await page.goto(demoPagePath(view));
+    await expect(page.getByTestId("replay-title")).toBeVisible();
+    if (view === "cafe") await expect(page.getByTestId(CAFE_TEST_IDS.staffList)).toBeVisible();
+    await page.waitForTimeout(500);
+    const wide = await page.evaluate(() => ({
+      doc: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      body: document.body.scrollWidth - document.documentElement.clientWidth,
+    }));
+    expect(wide.doc, `${view}: page scrolls sideways`).toBeLessThanOrEqual(0);
+    expect(wide.body, `${view}: body wider than the window`).toBeLessThanOrEqual(0);
+    const main = await page.locator("main").boundingBox();
+    expect(main!.width).toBeLessThanOrEqual(375);
+  }
+});
+
+test("the home page links to the demo and the link works", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Watch the demo replay" }).click();
+  await expect(page).toHaveURL(/\/demo$/);
+  await expect(page.getByTestId(DEMO_TEST_IDS.banner)).toBeVisible();
+});
