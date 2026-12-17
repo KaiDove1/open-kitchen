@@ -4,7 +4,8 @@ LangGraph holds the shared state (what each step found) and decides which step r
 ordinary agent from this package; every node logs its own steps to `events`, and each handoff is logged too, so
 the ops page shows who passed what to whom. No checkpointer: `events` is already the record.
 
-    START -> manager --Send x3--> scout | scout | scout -> merge -> (no leads? END) -> analyst -> END
+    START -> manager --Send x3--> scout | scout | scout -> merge -> (no leads? END) -> analyst
+          -> (no scores? END) -> menu agent (top lead's city) -> pricer (code) -> END        [menu + pricer: step 7]
 
 `Send` starts one scout per assignment. LangGraph runs them in the same step, in parallel threads (at most
 `max_concurrency` at once, set when the graph is invoked). Parallel branches all write `found`, so it needs a
@@ -19,9 +20,10 @@ from typing import Annotated, Callable, TypedDict
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Send
 
-from cafe_agents import manager
+from cafe_agents import manager, pricer
 from cafe_agents.analyst import Analyst, EventScore
 from cafe_agents.business_data import BusinessData
+from cafe_agents.menu import MenuAgent
 from cafe_agents.scout import EventLead, Scout
 
 SCOUT_SEARCHES, SCOUT_TARGET = 6, 3   # each scout covers less ground than the single scout of step 3
@@ -36,6 +38,9 @@ class MissionState(TypedDict, total=False):
     lead_ids: list[str]
     duplicates: list[dict]
     scores: list[EventScore]
+    menu_items: list                       # (finding id, MenuItem) the menu agent saved (step 7)
+    menu_failed: bool
+    price_plan: pricer.PricePlan
 
 
 class ScoutInput(TypedDict):
@@ -44,9 +49,12 @@ class ScoutInput(TypedDict):
 
 
 def build_graph(*, client_for: Callable, on_plan: Callable, scout_parts: Callable, analyst_parts: Callable,
-                manager_log: Callable, source: BusinessData, today: date | None = None):
-    """client_for(assignment or None) -> model client; on_plan(assignments) creates the task rows;
-    scout_parts(i) and analyst_parts() -> (recorder, budget)."""
+                manager_log: Callable, source: BusinessData, today: date | None = None,
+                menu_parts: Callable | None = None, pricer_parts: Callable | None = None,
+                robots: Callable[[str], bool] | None = None):
+    """client_for(assignment, None for the analyst, or "menu") -> model client; on_plan(assignments) creates the
+    task rows; scout_parts(i), analyst_parts() and menu_parts() -> (recorder, budget); pricer_parts() -> recorder.
+    Without menu_parts the mission ends after the analyst (as in step 6)."""
 
     def manager_node(state: MissionState) -> MissionState:
         assignments = manager.plan_scouts(state["request"])
@@ -88,14 +96,67 @@ def build_graph(*, client_for: Callable, on_plan: Callable, scout_parts: Callabl
     def after_merge(state: MissionState) -> str:
         return "analyst" if state.get("leads") else END
 
+    def top_lead(state: MissionState) -> tuple[EventLead, str] | None:
+        """The highest score among scored leads; on a tie, the lead that comes first in the merged list."""
+        ids = state.get("lead_ids", [])
+        by_id = dict(zip(ids, state.get("leads", [])))
+        scored = [s for s in state.get("scores", []) if s.lead_id in by_id]
+        if not scored:
+            return None
+        best = min(scored, key=lambda s: (-s.score, ids.index(s.lead_id)))
+        return by_id[best.lead_id], best.lead_id
+
+    def menu_node(state: MissionState) -> MissionState:
+        lead, lead_id = top_lead(state)
+        manager_log("handoff", f"Manager sends the menu agent to {lead.city} for the top lead, {lead.name}.",
+                    payload={"from": "manager", "to": "menu", "lead_ids": [lead_id], "city": lead.city})
+        recorder, budget = menu_parts()
+        try:   # the agent logs its own errors; this catches a failure before its loop starts
+            agent = MenuAgent(client_for("menu"), recorder, budget, city=lead.city, robots=robots, today=today)
+        except Exception as exc:
+            recorder.log("error", f"Menu agent could not start: {type(exc).__name__}: {exc}"[:500])
+            return {"menu_items": [], "menu_failed": True}
+        agent.run("")
+        return {"menu_items": list(zip(agent.saved_ids, agent.saved_items)), "menu_failed": agent.failed}
+
+    def pricer_node(state: MissionState) -> MissionState:
+        lead, lead_id = top_lead(state)
+        items = state.get("menu_items", [])
+        manager_log("handoff", f"Manager hands {len(items)} menu prices to the pricer.",
+                    payload={"from": "manager", "to": "pricer", "lead_ids": [lead_id],
+                             "menu_item_ids": [i for i, _ in items]})
+        recorder = pricer_parts()
+        recorder.log("task_started", f"Pricer is pricing the menu for {lead.name}.")
+        try:   # a pricing error must not throw away the leads and scores already found
+            plan = pricer.make_plan(lead_id, lead.name, lead.city, source, items)
+        except Exception as exc:
+            recorder.log("error", f"Pricer stopped: {type(exc).__name__}: {exc}"[:500],
+                         payload={"reason": str(exc)[:2000], "kind": type(exc).__name__})
+            return {}
+        plan_id = recorder.save_price_plan(plan)
+        changed = sum(1 for i in plan.items if i.change)
+        recorder.log("finding", f"Price plan: {len(plan.items)} drinks priced, {changed} changed, "
+                                f"{len(plan.skipped)} skipped.",
+                     payload={"price_plan_id": plan_id, "plan": plan.model_dump(mode="json")})
+        recorder.log("task_finished", f"Pricer is done: {len(plan.items)} prices, each with a citation.",
+                     payload={"items": len(plan.items), "cost_usd": 0})
+        return {"price_plan": plan}
+
+    def after_analyst(state: MissionState) -> str:
+        return "menu" if menu_parts and top_lead(state) else END
+
     graph = StateGraph(MissionState)
     graph.add_node("manager", manager_node)
     graph.add_node("scout", scout_node)
     graph.add_node("merge", merge_node)
     graph.add_node("analyst", analyst_node)
+    graph.add_node("menu", menu_node)
+    graph.add_node("pricer", pricer_node)
     graph.add_edge(START, "manager")
     graph.add_conditional_edges("manager", send_scouts, ["scout"])
     graph.add_edge("scout", "merge")
     graph.add_conditional_edges("merge", after_merge, ["analyst", END])
-    graph.add_edge("analyst", END)
+    graph.add_conditional_edges("analyst", after_analyst, ["menu", END])
+    graph.add_edge("menu", "pricer")
+    graph.add_edge("pricer", END)
     return graph.compile()

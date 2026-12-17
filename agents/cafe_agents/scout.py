@@ -158,23 +158,38 @@ class Scout:
     # searches and page reads are enforced in run() instead (a note to the model, then a hard stop).
     SEARCHES_PER_CALL, FETCHES_PER_CALL = 3, 3
 
+    # What a subclass changes (the menu agent, step 7): its name, its save tool, its prompt and its wording.
+    NAME, ITEMS = "Scout", "leads"
+    SAVE_TOOL = SAVE_LEAD_TOOL
+    BLOCKED_DOMAINS: list[str] = []   # fixed for the whole task, like the rest of the tool list
+
+    def system_prompt(self) -> str:
+        return system_prompt(self.today, self.target_leads)
+
+    def first_message(self, request: str) -> str:
+        return f"Find events: {request}"
+
+    def save(self, raw: dict) -> tuple[bool, str]:
+        return self.save_lead(raw)
+
     def tools(self) -> list[dict]:
-        return [SAVE_LEAD_TOOL,
+        blocked = {"blocked_domains": self.BLOCKED_DOMAINS} if self.BLOCKED_DOMAINS else {}
+        return [self.SAVE_TOOL,
                 {"type": SEARCH_TOOL, "name": "web_search", "max_uses": self.SEARCHES_PER_CALL,
                  "user_location": {"type": "approximate", "region": "Virginia", "country": "US",
-                                   "timezone": "America/New_York"}},
+                                   "timezone": "America/New_York"}, **blocked},
                 {"type": FETCH_TOOL, "name": "web_fetch", "max_uses": self.FETCHES_PER_CALL,
-                 "max_content_tokens": 3000}]
+                 "max_content_tokens": 3000, **blocked}]
 
     def _over_caps(self) -> bool:
         return self.searches_left <= 0 or self.fetches_left <= 0
 
     # ---- the loop ----------------------------------------------------------------------------
     def run(self, request: str) -> list[EventLead]:
-        messages: list = [{"role": "user", "content": f"Find events: {request}"}]
+        messages: list = [{"role": "user", "content": self.first_message(request)}]
         started, context, warned, calls_after_note, nudges = time.monotonic(), 2000, False, 0, 0
-        tools = self.tools()
-        self.rec.log("task_started", f"Scout is leaving the cafe to look for: {request}")
+        tools, name = self.tools(), self.NAME
+        self.rec.log("task_started", f"{name} is leaving the cafe to look for: {request}")
         try:
             for step in range(1, self.max_steps + 1):
                 if time.monotonic() - started > self.timeout_s:
@@ -186,7 +201,7 @@ class Scout:
 
                 response = llm.create_with_retry(
                     self.client, model=MODEL, max_tokens=MAX_TOKENS,
-                    system=system_prompt(self.today, self.target_leads),
+                    system=self.system_prompt(),
                     tools=tools, messages=messages,
                     # Prompt caching: everything already sent is re-read at a tenth of the price next turn.
                     # Search results are large and are re-sent every turn, so this is most of the saving.
@@ -197,7 +212,7 @@ class Scout:
                 context = llm.total_input(response.usage)
                 if warned:
                     calls_after_note += 1
-                self.rec.log("thought", f"Scout thinks (step {step}).", model=MODEL,
+                self.rec.log("thought", f"{name} thinks (step {step}).", model=MODEL,
                              tokens_in=context, tokens_out=llm._get(response.usage, "output_tokens"),
                              cost_usd=cost, payload={"stop_reason": response.stop_reason, "step": step,
                                                      "text": " ".join(_as_dict(b).get("text", "")
@@ -211,9 +226,10 @@ class Scout:
                     if len(self.saved) < self.target_leads and nudges < 2 and not warned and not self._over_caps():
                         nudges += 1
                         messages.append({"role": "user", "content":
-                            f"You have saved {len(self.saved)} events. Keep searching with new queries and save "
-                            f"more until you have {self.target_leads}, or say there are no more to find."})
-                        self.rec.log("thought", f"Scout has {len(self.saved)} leads; sent back to find more.")
+                            f"You have saved {len(self.saved)} {'events' if self.ITEMS == 'leads' else self.ITEMS}. Keep "
+                            f"searching with new queries and save more until you have {self.target_leads}, or say "
+                            f"there are no more to find."})
+                        self.rec.log("thought", f"{name} has {len(self.saved)} {self.ITEMS}; sent back to find more.")
                         continue
                     break
                 if response.stop_reason == "pause_turn":   # a long server-side search: send it back to resume
@@ -223,8 +239,8 @@ class Scout:
                     if not results:
                         raise RuntimeError("model asked for tools but none it can call here")
                     if self._over_caps() and not warned:   # the note rides after the tool results
-                        results.append({"type": "text", "text": "Search and page-read limit reached. Save the "
-                                        "leads you already have with save_lead, then stop."})
+                        results.append({"type": "text", "text": "Search and page-read limit reached. Save what "
+                                        f"you already have with {self.SAVE_TOOL['name']}, then stop."})
                         warned = True
                     messages.append({"role": "user", "content": results})
                     continue
@@ -232,16 +248,16 @@ class Scout:
                 raise RuntimeError(f"model stopped with '{response.stop_reason}'")
             else:
                 self.failed = True
-                self.rec.log("error", f"Scout stopped after the {self.max_steps}-step limit.")
+                self.rec.log("error", f"{name} stopped after the {self.max_steps}-step limit.")
         except Exception as exc:   # anything at all: the trail must say how the run ended
             self.failed = True
-            self.rec.log("error", f"Scout stopped early: {type(exc).__name__}: {exc}"[:500],
+            self.rec.log("error", f"{name} stopped early: {type(exc).__name__}: {exc}"[:500],
                          payload={"reason": str(exc)[:2000], "kind": type(exc).__name__})
         finally:
             self.budget.release()   # a call that failed after its check must not keep money held
-        self.rec.log("task_finished", f"Scout is back with {len(self.saved)} leads "
+        self.rec.log("task_finished", f"{name} is back with {len(self.saved)} {self.ITEMS} "
                                       f"(${self.budget.spent_in_task:.4f}).",
-                     payload={"leads": len(self.saved), "cost_usd": self.budget.spent_in_task})
+                     payload={self.ITEMS: len(self.saved), "cost_usd": self.budget.spent_in_task})
         return self.saved
 
     # ---- server-side tools: log them and remember what came back ------------------------------
@@ -255,7 +271,7 @@ class Scout:
                     self.searches_left -= 1
                 elif name == "web_fetch":
                     self.fetches_left -= 1
-                self.rec.log("tool_call", f"Scout uses {name}: {args.get('query') or args.get('url')}",
+                self.rec.log("tool_call", f"{self.NAME} uses {name}: {args.get('query') or args.get('url')}",
                              payload={"tool": name, "input": args})
             elif kind == "web_search_tool_result":
                 results = block.get("content")
@@ -285,10 +301,10 @@ class Scout:
             block = _as_dict(raw)
             if block.get("type") != "tool_use":
                 continue
-            self.rec.log("tool_call", f"Scout calls {block['name']}.", payload={"tool": block["name"],
-                                                                                "input": block.get("input")})
-            if block["name"] == "save_lead":
-                ok, message = self.save_lead(block.get("input") or {})
+            self.rec.log("tool_call", f"{self.NAME} calls {block['name']}.", payload={"tool": block["name"],
+                                                                                      "input": block.get("input")})
+            if block["name"] == self.SAVE_TOOL["name"]:
+                ok, message = self.save(block.get("input") or {})
             else:
                 ok, message = False, f"Unknown tool {block['name']}."
             self.rec.log("tool_result", message, payload={"tool": block["name"], "ok": ok})

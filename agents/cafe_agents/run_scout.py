@@ -17,6 +17,9 @@ from cafe_agents import db, llm
 from cafe_agents.analyst import EventScore
 from cafe_agents.business_data import load_source
 from cafe_agents.graph import build_graph
+from cafe_agents.menu import MenuItem
+from cafe_agents.pricer import PricePlan
+from cafe_agents.robots import RobotsCheck
 from cafe_agents.scout import EventLead
 
 SPEND_SINCE = os.environ.get("SPEND_SINCE", "2026-12-17")
@@ -65,14 +68,45 @@ class AnalystDbRecorder:
                                score.lead_name, data=data, sources=[], score=score.score)
 
 
+class MenuDbRecorder:
+    def __init__(self, conn, mission_id: str, task_id: str):
+        self.conn, self.mission_id, self.task_id = conn, mission_id, task_id
+
+    def log(self, type: str, summary: str, **fields) -> None:
+        db.log_event(self.conn, self.mission_id, "menu", type, summary, task_id=self.task_id, **fields)
+
+    def save_menu_item(self, item: MenuItem) -> str:
+        data = item.model_dump(mode="json", exclude={"source"}) | {"quotes_checked_on_page": True}
+        return db.save_finding(self.conn, self.mission_id, self.task_id, "menu", "menu_item",
+                               f"{item.cafe_name}: {item.menu_name}", data=data,
+                               sources=[item.source.model_dump()], score=None)
+
+
+class PricerDbRecorder:
+    def __init__(self, conn, mission_id: str, task_id: str):
+        self.conn, self.mission_id, self.task_id = conn, mission_id, task_id
+
+    def log(self, type: str, summary: str, **fields) -> None:
+        db.log_event(self.conn, self.mission_id, "pricer", type, summary, task_id=self.task_id, **fields)
+
+    def save_price_plan(self, plan: PricePlan) -> str:
+        return db.save_finding(self.conn, self.mission_id, self.task_id, "pricer", "price_plan",
+                               f"Price plan for {plan.lead_name}", data=plan.model_dump(mode="json"),
+                               sources=[], score=None)
+
+
 @dataclass
 class MissionResult:
     leads: list[EventLead]
     scores: list[EventScore]
     spent_usd: float
+    price_plan: PricePlan | None = None
 
 
 SCOUT_LIMIT_USD = float(os.environ.get("SCOUT_LIMIT_USD", "0.25"))   # each scout's share of the mission
+# The menu agent's share (step 7). $0.15 was too tight: read pages push the context past 100K tokens, where the
+# worst-case check prices the next call at 5x, so the first real run stopped after spending only $0.04.
+MENU_LIMIT_USD = float(os.environ.get("MENU_LIMIT_USD", "0.25"))
 MISSION_TARGET = 5
 
 
@@ -108,18 +142,38 @@ def run_mission(conn, mission_id: str, request: str, client) -> MissionResult:
                                   lambda: set_task(analyst_task, "running"))
         return recorder, budget.for_agent()   # whatever the scouts left of the mission budget
 
-    def client_for(assignment):
-        return client.for_scout(assignment.region) if assignment and hasattr(client, "for_scout") else client
+    # The menu agent and the pricer get a task row only when the mission reaches them.
+    later_tasks: dict[str, str] = {}
+
+    def later_task(agent: str, kind: str) -> str:
+        if agent not in later_tasks:
+            later_tasks[agent] = db.create_task(conn, mission_id, agent, kind, {}, parent_task_id=manager_task)
+        return later_tasks[agent]
+
+    def menu_parts():
+        task = later_task("menu", "collect_menu_prices")
+        return (StatusRecorder(MenuDbRecorder(conn, mission_id, task), lambda: set_task(task, "running")),
+                budget.for_agent(MENU_LIMIT_USD))
+
+    def pricer_parts():
+        task = later_task("pricer", "price_plan")
+        return StatusRecorder(PricerDbRecorder(conn, mission_id, task), lambda: set_task(task, "running"))
+
+    def client_for(who):
+        if who == "menu":
+            return client.for_menu() if hasattr(client, "for_menu") else client
+        return client.for_scout(who.region) if who and hasattr(client, "for_scout") else client
 
     graph = build_graph(
         client_for=client_for, on_plan=on_plan, scout_parts=scout_parts, analyst_parts=analyst_parts,
         manager_log=lambda type, summary, **f: db.log_event(conn, mission_id, "manager", type, summary,
                                                             task_id=manager_task, **f),
-        source=load_source())
+        source=load_source(), menu_parts=menu_parts, pricer_parts=pricer_parts,
+        robots=getattr(client, "robots", None) or RobotsCheck())
     try:
         state = graph.invoke({"request": request}, config={"max_concurrency": 3})
     except Exception as exc:   # the agents log their own errors; this catches failures in logging itself
-        for task_id in (manager_task, *scout_tasks, analyst_task):
+        for task_id in (manager_task, *scout_tasks, analyst_task, *later_tasks.values()):
             set_task(task_id, "failed")
         db.set_status(conn, "missions", mission_id, "failed")
         db.log_event(conn, mission_id, "manager", "error", f"Mission failed: {type(exc).__name__}",
@@ -134,19 +188,26 @@ def run_mission(conn, mission_id: str, request: str, client) -> MissionResult:
     # The analyst's task is done only if it scored every lead. The mission stays done if there are leads:
     # they are useful even unscored, and the error event says what went wrong.
     set_task(analyst_task, "cancelled" if not leads else "done" if len(scores) == len(leads) else "failed")
+    plan = state.get("price_plan")
+    if "menu" in later_tasks:   # the menu agent "failing" only means fewer prices; the pricer still ran
+        set_task(later_tasks["menu"], "failed" if state.get("menu_failed") else "done")
+    if "pricer" in later_tasks:
+        set_task(later_tasks["pricer"], "done" if plan else "failed")
     set_task(manager_task, "done")
     db.set_status(conn, "missions", mission_id, "done" if leads else "failed")
     dups = len(state.get("duplicates", []))
     short = "" if len(leads) >= MISSION_TARGET else f" (partial: target was {MISSION_TARGET})"
     if leads and len(scores) < len(leads):
         short += f" (only {len(scores)} of {len(leads)} scored)"
+    priced = f", {len(plan.items)} drinks priced" if plan else ""
     db.log_event(conn, mission_id, "manager", "mission_finished",
                  f"Mission finished with {len(leads)} leads from {len(scout_tasks)} scouts{short}, "
-                 f"{dups} duplicates merged, {len(scores)} scored.",
+                 f"{dups} duplicates merged, {len(scores)} scored{priced}.",
                  task_id=manager_task,
                  payload={"leads": len(leads), "scouts": len(scout_tasks), "duplicates": dups,
-                          "scores": len(scores), "cost_usd": budget.spent})
-    return MissionResult(leads, scores, budget.spent)
+                          "scores": len(scores), "menu_items": len(state.get("menu_items", [])),
+                          "priced": len(plan.items) if plan else 0, "cost_usd": budget.spent})
+    return MissionResult(leads, scores, budget.spent, plan)
 
 
 class StatusRecorder:
@@ -184,6 +245,11 @@ def main(request: str) -> None:
             print(f"        {r}")
         for src in lead.sources:
             print(f"    [{'OK  ' if link_works(src.url) else 'FAIL'}] {src.url}")
+    if result.price_plan:
+        print(f"\nPrice plan for {result.price_plan.lead_name} (proposal only; nothing changes a price):")
+        for i in result.price_plan.items:
+            flags = f" [{', '.join(i.flags)}]" if i.flags else ""
+            print(f"- {i.drink}: ${i.current_price:.2f} -> ${i.proposed_price:.2f}{flags} | {i.reason}")
     print(f"\nCost of this run: ${result.spent_usd:.4f} (overall since {SPEND_SINCE}: ${overall:.4f} "
           f"of ${float(os.environ.get('SPEND_LIMIT_USD', '10')):.2f})")
 

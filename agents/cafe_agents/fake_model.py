@@ -57,6 +57,51 @@ def scripted_responses(today: date | None = None, region: str = "cville") -> lis
             reply("end_turn", [{"type": "text", "text": f"Demo run: saved {len(events)} made-up events."}])]
 
 
+# Made-up cafe menus for the fake menu agent (step 7). The third site's robots.txt "disallows" us (see robots()).
+FAKE_MENUS = {
+    "https://demo-cafe-a.example.org/menu": ("Demo Cafe A", "Latte 12 oz $4.25. Cold Brew 12 oz $5.25. "
+                                             "Iced Tea $3.25. Lemonade $4.00."),
+    "https://demo-cafe-b.example.org/menu": ("Demo Cafe B", "Latte $4.75 | Latte (large) $5.50 | Cold Brew $5.50 | "
+                                             "Matcha Latte $5.75 | Chai Latte $5.00"),
+    "https://demo-cafe-c.example.org/menu": ("Demo Cafe C", "Latte $5.00. Cold Brew $5.75. Hot Chocolate $4.25."),
+    "https://demo-cafe-d.example.org/menu": ("Demo Cafe D", "Latte $3.00"),
+}
+BLOCKED_DEMO_SITE = "https://demo-cafe-d.example.org/"
+
+
+def _item(url: str, drink: str, menu_name: str, price: float, quote: str, size_label=None) -> dict:
+    return {"cafe_name": FAKE_MENUS[url][0], "city": "Charlottesville", "drink": drink, "menu_name": menu_name,
+            "size_oz": None, "size_label": size_label, "price_usd": price, "source": {"url": url, "quote": quote}}
+
+
+def menu_responses() -> list:
+    a, b, c, d = FAKE_MENUS
+    fetches = []
+    for n, url in enumerate(FAKE_MENUS):
+        fetches += [{"type": "server_tool_use", "id": f"f{n}", "name": "web_fetch", "input": {"url": url}},
+                    {"type": "web_fetch_tool_result", "tool_use_id": f"f{n}", "content": {
+                        "type": "web_fetch_result", "url": url,
+                        "content": {"type": "document", "source": {"type": "text", "data": FAKE_MENUS[url][1]}}}}]
+    saves = [
+        _item(a, "latte", "Latte", 4.25, "Latte 12 oz $4.25"),
+        _item(a, "cold brew", "Cold Brew", 5.25, "Cold Brew 12 oz $5.25"),
+        _item(b, "latte", "Latte", 4.75, "Latte $4.75"),
+        _item(b, "latte", "Latte (large)", 5.50, "Latte (large) $5.50", size_label="large"),   # not regular size
+        _item(b, "cold brew", "Cold Brew", 5.50, "Cold Brew $5.50"),
+        _item(b, "latte", "Chai Latte", 5.00, "Chai Latte $5.00"),          # code re-files it as 'other'
+        _item(b, "matcha latte", "Matcha Latte", 5.75, "Matcha Latte $5.75"),
+        _item(a, "iced tea", "Iced Tea", 3.50, "Iced Tea $3.25"),           # rejected: price not in the quote
+        _item(c, "latte", "Latte", 5.00, "Latte $5.00"),
+        _item(c, "cold brew", "Cold Brew", 5.75, "Cold Brew $5.75"),
+        _item(c, "hot chocolate", "Hot Chocolate", 4.25, "Hot Chocolate $4.25"),
+        _item(d, "latte", "Latte", 3.00, "Latte $3.00"),                    # rejected: robots.txt says no
+    ]
+    uses = [{"type": "tool_use", "id": f"m{i}", "name": "save_menu_item", "input": s} for i, s in enumerate(saves)]
+    reply = lambda stop, content: SimpleNamespace(stop_reason=stop, content=content, usage=_usage())
+    return [reply("tool_use", fetches + uses),
+            reply("end_turn", [{"type": "text", "text": "Demo run: saved made-up menu prices."}])]
+
+
 class FakeClient:
     """Same shape as anthropic.Anthropic() for the one call the scout makes: client.messages.create().
 
@@ -69,6 +114,15 @@ class FakeClient:
 
     def for_scout(self, region: str) -> "FakeClient":
         return FakeClient(self.delay_s, self.today, region)
+
+    def for_menu(self) -> "FakeClient":
+        fake = FakeClient(self.delay_s, self.today)
+        fake.responses = menu_responses()
+        return fake
+
+    @staticmethod
+    def robots(url: str) -> bool:   # the fake run never reads a real robots.txt; one made-up site says no
+        return not url.startswith(BLOCKED_DEMO_SITE)
 
     def _create(self, **kwargs):
         time.sleep(self.delay_s)   # slow enough to watch the live feed fill in
