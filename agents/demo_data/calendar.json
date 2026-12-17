@@ -1,0 +1,83 @@
+{
+ "_note": "FABRICATED demo data from make_demo.py (seed 2026). Not real business data.",
+ "rows": [
+  {
+   "date": "2027-01-02",
+   "city": "Richmond",
+   "event_name": "Tinbox Street Fair",
+   "event_type": "city_event"
+  },
+  {
+   "date": "2027-01-14",
+   "city": "Richmond",
+   "event_name": "Fernbrook Market",
+   "event_type": "farmers_market"
+  },
+  {
+   "date": "2027-01-20",
+   "city": "Washington DC",
+   "event_name": "Copperleaf Market",
+   "event_type": "farmers_market"
+  },
+  {
+   "date": "2027-01-27",
+   "city": "Richmond",
+   "event_name": "Fernbrook Gathering",
+   "event_type": "other"
+  },
+  {
+   "date": "2027-02-06",
+   "city": "Washington DC",
+   "event_name": "Lantern Pop-up",
+   "event_type": "brand_popup"
+  },
+  {
+   "date": "2027-02-14",
+   "city": "Arlington",
+   "event_name": "Willow Gathering",
+   "event_type": "other"
+  },
+  {
+   "date": "2027-02-18",
+   "city": "Washington DC",
+   "event_name": "Tinbox Street Fair",
+   "event_type": "city_event"
+  },
+  {
+   "date": "2027-02-23",
+   "city": "Harrisonburg",
+   "event_name": "Marigold Pop-up",
+   "event_type": "brand_popup"
+  },
+  {
+   "date": "2027-03-04",
+   "city": "Charlottesville",
+   "event_name": "Willow Pop-up",
+   "event_type": "brand_popup"
+  },
+  {
+   "date": "2027-03-12",
+   "city": "Charlottesville",
+   "event_name": "Copperleaf Market",
+   "event_type": "farmers_market"
+  },
+  {
+   "date": "2027-03-19",
+   "city": "Harrisonburg",
+   "event_name": "Tinbox Street Fair",
+   "event_type": "city_event"
+  },
+  {
+   "date": "2027-03-26",
+   "city": "Harrisonburg",
+   "event_name": "Fernbrook Street Fair",
+   "event_type": "city_event"
+  },
+  {
+   "date": "2027-03-30",
+   "city": "Arlington",
+   "event_name": "Copperleaf Gathering",
+   "event_type": "other"
+  }
+ ]
+}

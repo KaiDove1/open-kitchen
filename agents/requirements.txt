@@ -1,2 +1,4 @@
 psycopg[binary]>=3.2
 python-dotenv>=1.0
+mcp>=2.3,<3
+pydantic>=2.7,<3
