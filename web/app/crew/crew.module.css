@@ -1,0 +1,21 @@
+.page { max-width: 1280px; margin: 0 auto; padding: var(--sp-lg) var(--sp-md); }
+.h1 { font-size: 1.6rem; margin-bottom: var(--sp-sm); }
+.h2 { font-size: 1.15rem; margin: var(--sp-lg) 0 var(--sp-sm); }
+.note { color: var(--muted); margin-bottom: var(--sp-sm); font-size: 0.9rem; }
+.warn { border: 1px solid var(--line); border-left: 4px solid #ea580c; padding: var(--sp-sm) var(--sp-md); margin-bottom: var(--sp-sm); border-radius: var(--r-md); }
+.graphCard { background: #ffffff; color: #171717; border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-md); overflow-x: auto; }
+.graph { width: 100%; min-width: 900px; height: auto; display: block; }
+.legend { font-size: 0.8rem; color: #6b7280; margin-top: var(--sp-sm); }
+.tableWrap { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.table th, .table td { text-align: left; padding: var(--sp-sm); border-bottom: 1px solid var(--line); vertical-align: top; }
+.table thead th { font-size: 0.8rem; color: var(--muted); }
+.table tbody th { font-weight: 700; }
+.sub { color: var(--muted); font-weight: 400; font-size: 0.8rem; }
+.status { white-space: nowrap; }
+.runs { list-style: none; display: grid; gap: var(--sp-xs); font-size: 0.9rem; }
+.runs li { padding: var(--sp-xs) var(--sp-sm); border-left: 3px solid var(--line); }
+.stale { border-left-style: dashed !important; font-style: italic; }
+.pulse { animation: pulse 1.8s ease-in-out infinite; }
+@keyframes pulse { 0%, 100% { stroke-opacity: 1; } 50% { stroke-opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }

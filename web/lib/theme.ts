@@ -1,0 +1,34 @@
+// Shared palette and spacing for the ops view, the /crew page and (where it fits) the cafe view.
+// Owned by web-architect. Read by web-ui and cafe-3d. Change a colour here, not in a page.
+
+export const palette = {
+  paper: "#ffffff", // page background (light)
+  paperDark: "#0a0a0a", // page background (dark), matches globals.css
+  ink: "#171717", // main text (light)
+  inkDark: "#ededed", // main text (dark)
+  muted: "#6b7280", // secondary text, borders
+  line: "#d1d5db", // thin lines and card borders
+  accent: "#2563eb", // links and focus rings
+} as const;
+
+// Status colours. Blue and orange stay apart for most colour-blind viewers; always show the word too.
+export const statusColor = {
+  working: "#ea580c", // orange, with a slow pulse
+  recent: "#2563eb", // blue
+  idle: "#9ca3af", // grey
+} as const;
+
+// Light tints for the lanes of the crew map.
+export const groupTint = {
+  main: "#f3f4f6",
+  plan: "#fef3c7",
+  web: "#e0f2fe",
+  check: "#dcfce7",
+  record: "#ede9fe",
+  other: "#f5f5f4",
+} as const;
+
+// Spacing scale in pixels. Use these steps instead of one-off numbers.
+export const space = { xs: 4, sm: 8, md: 16, lg: 24, xl: 40 } as const;
+
+export const radius = { sm: 4, md: 8 } as const;
