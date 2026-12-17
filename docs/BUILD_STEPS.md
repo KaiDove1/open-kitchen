@@ -74,8 +74,8 @@ including a $0 run through the page with `worker --fake`.
 Passed 2026-12-17 (D-034): a real mission "Charlottesville, March to May" started from `/ops` ran scout then
 analyst (`agents/cafe_agents/graph.py`); the feed showed "Scout hands 7 leads to the analyst.", the analyst
 scored all 7 through the MCP tools on demo business data, and the leads table ranked them 75 to 35 with
-reasons and risks. Cost $0.04 for the scout and $0.0008 for the analyst's 7 write-ups. Tests: 9 analyst and
-graph tests (Python, $0), 6 new web unit tests, 4 new Playwright tests, and the $0 fake run now covers the
+reasons and risks. Cost $0.04 for the scout and $0.0008 for the analyst's 7 write-ups. Tests: 13 analyst and
+graph tests (Python, $0; 60 in all), 6 new web unit tests, 4 new Playwright tests, and the $0 fake run now covers the
 handoff and the scores.
 This completes the walking skeleton.
 

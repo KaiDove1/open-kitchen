@@ -15,7 +15,7 @@ Hours: Kai has not logged any yet.
 | 2 | MCP server, three read-only tools | in progress: 2a (demo data) done and tested; 2b (real data) open | 2026-12-17 | - | night branch | not logged |
 | 3 | One scout, raw tool calling | done, with the check changed (D-032) | 2026-12-17 | 2026-12-17 | `88f91f4`, `e865044` | not logged |
 | 4 | Ops page | done | 2026-12-17 | 2026-12-17 | `745a554`, `ef64c54`, `5c271e7` (web scaffold earlier: `a3a0d00`) | not logged |
-| 5 | Analyst + LangGraph | not started | - | - | - | - |
+| 5 | Analyst + LangGraph | done (D-034 to confirm with Kai) | 2026-12-17 | 2026-12-17 | `4f62e39`, `3d41109`, `adb191e` | not logged |
 | 6-10 | Phase 2: real multi-agent | not started | - | - | - | - |
 | 11-13 | Phase 3: replay, cafe view, demo | not started (cafe view planned, see 2026-12-16 entry) | - | - | - | - |
 
@@ -339,3 +339,73 @@ for free. A review caught that a crashed run would stay 'running' and block the 
 
 **Pending.** The Google Doc snapshot is not published tonight; it was skipped on purpose and is still to do at the
 phase 1 milestone.
+
+---
+
+## Step 5. The analyst and LangGraph (2026-12-17 night, commits `4f62e39` code, `3d41109` ops page, `adb191e` docs)
+
+**Goal.** A second cafe agent that scores each lead against the business's past events, and a graph that runs
+scout then analyst as one mission.
+**Done when** (`docs/BUILD_STEPS.md`): one mission runs scout then analyst end to end, the ops page shows the
+handoff, and leads are ranked by score.
+
+**What was built.**
+- `agents/cafe_agents/analyst.py`: the analyst in three parts.
+  - `gather_facts` (analyst.py:65) asks the business data MCP server two questions per lead: `similar_past_events`
+    and `calendar`. These are real MCP tool calls through an in-process client, logged as `tool_call` and `tool_result`.
+  - `score_lead` (analyst.py:104) is plain Python. It starts at 40 and adds or removes points, each with one reason:
+    up to +30 from the profit bands of the 3 most similar past events, +10 if the business has sold in that city,
+    +15 for a student crowd, -25 if the day is booked, -20 if the application deadline passed, -10 if the date is
+    unknown, -5 each for an unknown fee or attendance. The result is clamped to 0-100.
+  - `Analyst._add_words` (analyst.py:206) calls Haiku 5.5 with no tools and thinking off. It may add up to 2 reasons
+    and 2 risks per lead. `_clean` (analyst.py:163) drops any line with a link, a domain, or a number that was not
+    in the input. It cannot change the score.
+- `agents/cafe_agents/graph.py`: a LangGraph graph, `START -> scout -> (no leads? END) -> analyst -> END`. The state
+  carries the leads and their ids. A `handoff` event is logged between the two nodes. There is no checkpointer,
+  because `events` is already the record.
+- `agents/cafe_agents/run_scout.py`: `run_mission` now builds the graph. Each agent gets its own task row and its own
+  per-task budget.
+- Web (`3d41109`): the leads table shows the score, reasons and risks, ranked by score
+  (`web/components/FindingsTable.tsx`, `web/lib/server/ops/rows.ts`, `web/lib/contracts/ops.ts`).
+- Tests: `agents/tests/test_analyst.py` and the changed web tests. Totals in the changelog: 60 Python, 43 web unit,
+  42 end-to-end. The $0 fake run now covers the handoff and the scores.
+
+**How it works, in plain words.** The scout finds events. LangGraph passes them to the analyst. For each event the
+analyst looks up similar past events and whether that day is booked, then Python adds up a score and writes down one
+reason for every point. After that, a cheap model writes at most two extra sentences, and my code throws away any
+sentence that has a link or a made-up number. If the model fails or the budget says no, the score still stands.
+
+**Decisions.** D-034, marked "to confirm with Kai": the score is computed in code and the model only writes reasons;
+LangGraph runs the mission. Rejected: letting the model pick tools and the score (more "agent-like" but a different
+answer each run, and it can invent numbers); code only with no model (stiff wording). The spend rule changed too:
+each agent has its own $0.50 per-task limit, so scout plus analyst can spend up to $1.00, still inside the $10 limit.
+
+**Problems hit and how they were fixed.** The reviewer found two must-fixes before the commit:
+- *False city matches.* "Sold in this city" compared by substring, so "Charlotte" matched "Charlottesville" and gave a
+  false +10. Now whole city names are compared (`same_city`, analyst.py:98), with "Washington" equal to "Washington DC".
+- *One odd reply stopped the run.* If the model answered with valid JSON that was not an object (a list, say), the
+  code raised an error and the whole analyst run stopped. Now it keeps the code's reasons for that lead.
+Other fixes the same night: `<` and `>` in lead text are escaped so web text cannot close the `<event_data>` tag and
+pose as instructions; the line filter is stricter (words and plain punctuation only); and if the analyst scores fewer
+leads than it was given, its task is marked failed and `mission_finished` says how many were scored. The mission
+itself stays done, because the leads are still useful. Also fixed: `llm.PRICES` now lists Sonnet and Opus, because an
+unknown model was priced at Haiku's rate (20 to 40 times too low).
+
+**Measured.**
+- One real run from `/ops`, "Charlottesville, March to May": the feed showed "Scout hands 7 leads to the analyst."
+  The analyst scored all 7 on demo business data, and the table ranked them from 75 down to 35.
+- Cost: scout $0.0393, analyst $0.0008 (7 write-ups).
+- Overall spend tonight: about $0.81 of the $10 limit, all API cost.
+- Tests: 60 pytest, 43 web unit, 42 end-to-end (from the changelog; I did not re-run them for this entry).
+- Not measured: whether the scores are good. The weights are a first guess on about 30 made-up past events. The evals
+  (step 10) should test them against real history. This completes the walking skeleton (one mission, end to end).
+
+**Explain it in 30 seconds.** "The analyst gives each event lead a score out of 100. The score is plain Python, not
+the model: it looks up similar past events through the MCP tools and adds or removes points, with one written reason
+per point, so the same lead always gets the same score and I can test it for free. A cheap model only adds two
+sentences of wording, and my code deletes any sentence with a link or a number it was not given. LangGraph runs
+scout then analyst and I log a handoff between them. Review caught that 'Charlotte' matched 'Charlottesville' and
+that one odd model reply could stop the run; both are fixed."
+
+**Pending.** D-034 was decided while Kai slept and needs his confirmation. The Google Doc snapshot was skipped on
+purpose and is still to do at the phase 1 milestone.
