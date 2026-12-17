@@ -5,7 +5,8 @@ ordinary agent from this package; every node logs its own steps to `events`, and
 the ops page shows who passed what to whom. No checkpointer: `events` is already the record.
 
     START -> manager --Send x3--> scout | scout | scout -> merge -> (no leads? END) -> analyst
-          -> (no scores? END) -> menu agent (top lead's city) -> pricer (code) -> END        [menu + pricer: step 7]
+          -> (no scores? END) -> menu agent (top lead's city) -> pricer (code)               [menu + pricer: step 7]
+          -> forecaster (code) -> drafter (template + one Haiku paragraph) -> END             [step 8]
 
 `Send` starts one scout per assignment. LangGraph runs them in the same step, in parallel threads (at most
 `max_concurrency` at once, set when the graph is invoked). Parallel branches all write `found`, so it needs a
@@ -20,7 +21,7 @@ from typing import Annotated, Callable, TypedDict
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Send
 
-from cafe_agents import manager, pricer
+from cafe_agents import drafter, forecaster, manager, pricer
 from cafe_agents.analyst import Analyst, EventScore
 from cafe_agents.business_data import BusinessData
 from cafe_agents.menu import MenuAgent
@@ -41,6 +42,11 @@ class MissionState(TypedDict, total=False):
     menu_items: list                       # (finding id, MenuItem) the menu agent saved (step 7)
     menu_failed: bool
     price_plan: pricer.PricePlan
+    price_plan_id: str
+    forecast: forecaster.Forecast          # step 8
+    forecast_id: str
+    draft: drafter.Draft
+    draft_id: str
 
 
 class ScoutInput(TypedDict):
@@ -51,10 +57,13 @@ class ScoutInput(TypedDict):
 def build_graph(*, client_for: Callable, on_plan: Callable, scout_parts: Callable, analyst_parts: Callable,
                 manager_log: Callable, source: BusinessData, today: date | None = None,
                 menu_parts: Callable | None = None, pricer_parts: Callable | None = None,
-                robots: Callable[[str], bool] | None = None):
+                robots: Callable[[str], bool] | None = None,
+                forecaster_parts: Callable | None = None, drafter_parts: Callable | None = None):
     """client_for(assignment, None for the analyst, or "menu") -> model client; on_plan(assignments) creates the
     task rows; scout_parts(i), analyst_parts() and menu_parts() -> (recorder, budget); pricer_parts() -> recorder.
-    Without menu_parts the mission ends after the analyst (as in step 6)."""
+    Without menu_parts the mission ends after the analyst (as in step 6); without forecaster_parts, after the
+    pricer (step 7). forecaster_parts() -> recorder; drafter_parts() -> (recorder, budget). Their recorders
+    have save(kind, title, data) -> finding id."""
 
     def manager_node(state: MissionState) -> MissionState:
         assignments = manager.plan_scouts(state["request"])
@@ -140,10 +149,55 @@ def build_graph(*, client_for: Callable, on_plan: Callable, scout_parts: Callabl
                      payload={"price_plan_id": plan_id, "plan": plan.model_dump(mode="json")})
         recorder.log("task_finished", f"Pricer is done: {len(plan.items)} prices, each with a citation.",
                      payload={"items": len(plan.items), "cost_usd": 0})
-        return {"price_plan": plan}
+        return {"price_plan": plan, "price_plan_id": plan_id}
+
+    def forecaster_node(state: MissionState) -> MissionState:
+        lead, lead_id = top_lead(state)
+        score = next(s for s in state["scores"] if s.lead_id == lead_id)
+        manager_log("handoff", f"Manager asks the forecaster how much {lead.name} will sell.",
+                    payload={"from": "manager", "to": "forecaster", "lead_ids": [lead_id],
+                             "past_event_ids": score.similar_past_events[:3]})
+        recorder = forecaster_parts()
+        recorder.log("task_started", f"Forecaster is looking at {len(score.similar_past_events[:3])} past events.")
+        try:
+            month = (lead.start_date or today or date.today()).month
+            fc = forecaster.run_forecaster(source, lead, lead_id, score.similar_past_events, recorder, month)
+        except Exception as exc:   # a forecast error must not throw away what the mission already has
+            recorder.log("error", f"Forecaster stopped: {type(exc).__name__}: {exc}"[:500])
+            return {}
+        fc_id = recorder.save("forecast", f"Forecast for {lead.name}", fc.model_dump(mode="json"))
+        recorder.log("finding", f"Forecast: {fc.total_cups} cups, peak {fc.peak_hour_cups} an hour, "
+                                f"{fc.staff_needed} staff.", payload={"forecast_id": fc_id})
+        recorder.log("task_finished", "Forecaster is done.", payload={"cost_usd": 0})
+        return {"forecast": fc, "forecast_id": fc_id}
+
+    def drafter_node(state: MissionState) -> MissionState:
+        lead, lead_id = top_lead(state)
+        plan = state.get("price_plan")
+        inputs = {"lead_id": lead_id, "price_plan_id": state.get("price_plan_id"),
+                  "forecast_id": state.get("forecast_id")}
+        manager_log("handoff", f"Manager asks the drafter to write the application for {lead.name}.",
+                    payload={"from": "manager", "to": "drafter", "lead_ids": [lead_id]} | inputs)
+        recorder, budget = drafter_parts()
+        try:
+            draft = drafter.Drafter(client_for(None), recorder, budget).run(lead, lead_id, plan, inputs)
+        except Exception as exc:
+            recorder.log("error", f"Drafter stopped: {type(exc).__name__}: {exc}"[:500])
+            return {}
+        draft_id = recorder.save("draft", f"Application for {lead.name}", draft.model_dump(mode="json"))
+        gaps = f" Incomplete: no {' and no '.join(draft.missing)}." if draft.missing else ""
+        recorder.log("finding", f"Draft application ready ({len(draft.numbers_used)} numbers, each from a "
+                                f"listed field). Nothing is sent.{gaps}",
+                     payload={"draft_id": draft_id, "missing": draft.missing})
+        recorder.log("task_finished", f"Drafter is done (${budget.spent_in_task:.4f}).",
+                     payload={"cost_usd": budget.spent_in_task})
+        return {"draft": draft, "draft_id": draft_id}
 
     def after_analyst(state: MissionState) -> str:
         return "menu" if menu_parts and top_lead(state) else END
+
+    def after_pricer(state: MissionState) -> str:
+        return "forecaster" if forecaster_parts and drafter_parts else END
 
     graph = StateGraph(MissionState)
     graph.add_node("manager", manager_node)
@@ -157,6 +211,10 @@ def build_graph(*, client_for: Callable, on_plan: Callable, scout_parts: Callabl
     graph.add_edge("scout", "merge")
     graph.add_conditional_edges("merge", after_merge, ["analyst", END])
     graph.add_conditional_edges("analyst", after_analyst, ["menu", END])
+    graph.add_node("forecaster", forecaster_node)
+    graph.add_node("drafter", drafter_node)
     graph.add_edge("menu", "pricer")
-    graph.add_edge("pricer", END)
+    graph.add_conditional_edges("pricer", after_pricer, ["forecaster", END])
+    graph.add_edge("forecaster", "drafter")
+    graph.add_edge("drafter", END)
     return graph.compile()

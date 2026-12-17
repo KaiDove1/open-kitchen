@@ -126,6 +126,10 @@ class FakeClient:
 
     def _create(self, **kwargs):
         time.sleep(self.delay_s)   # slow enough to watch the live feed fill in
+        if "tools" not in kwargs and "one short paragraph" in kwargs.get("system", ""):   # the drafter (step 8)
+            text = "Our quick, friendly drinks service suits a busy crowd that wants something good to sip."
+            return SimpleNamespace(stop_reason="end_turn", usage=_usage(),
+                                   content=[SimpleNamespace(type="text", text=text)])
         if "tools" not in kwargs:   # the analyst's write-up call (it has no tools)
             text = '{"reasons": ["Demo: a made-up reason from the fake model."], "risks": []}'
             return SimpleNamespace(stop_reason="end_turn", usage=_usage(),

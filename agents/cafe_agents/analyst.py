@@ -52,8 +52,8 @@ class Recorder(Protocol):
 
 # ---- 1. the facts, through MCP ------------------------------------------------------------------
 
-async def _ask(client: Client, rec: Recorder, tool: str, args: dict):
-    rec.log("tool_call", f"Analyst asks {tool}.", payload={"tool": tool, "input": args})
+async def _ask(client: Client, rec: Recorder, tool: str, args: dict, who: str = "Analyst"):
+    rec.log("tool_call", f"{who} asks {tool}.", payload={"tool": tool, "input": args})
     result = await client.call_tool(tool, args)
     if result.is_error:
         rec.log("tool_result", f"{tool} answered with an error.", payload={"tool": tool})
