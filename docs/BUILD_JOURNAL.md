@@ -22,7 +22,8 @@ Hours: Kai has not logged any yet.
 | 9 | Checker, approvals, scoreboard | done (D-038 to confirm with Kai) | 2026-12-17 | 2026-12-17 | `c9a2a4c`, `5a0d626`, `79d0179` | not logged |
 | 10 | Phase 2: eval set and results table | done: live model results on one task set (Haiku, Opus for comparison), other rows are pipeline checks or "not run" (D-039 to confirm with Kai) | 2026-12-17 | 2026-12-17 | `880cc23`, `cd63422` | not logged |
 | 11 | Replay and map | done (D-040 to confirm with Kai); commits landed in the order tests, docs, app code | 2026-12-17 | 2026-12-17 | `ccc6cdb`, `c1dd549`, `50b948f` | not logged |
-| 12-13 | Phase 3: cafe view, demo | not started (cafe view planned, see 2026-12-16 entry) | - | - | - | - |
+| 12 | Cafe view | done (D-041 to confirm with Kai); room kept in code, no Blender | 2026-12-17 | 2026-12-17 | `e8313e4`, `05714d9`, `512e635` | not logged |
+| 13 | Phase 3: demo | not started | - | - | - | - |
 
 Status words: **done** = "done when" check passed and step ticked in `PLAN.md`; **in progress** = code exists but the
 check has not passed, so the step is not ticked; **not started** = no code.
@@ -907,7 +908,8 @@ Then web-architect (contracts), web-data, web-ui, web-qa, fixes, reviewer, fixes
 **Honest limits.**
 - The map outline is approximate and hand-made. Pins are city level, and the map says so.
 - Tested on seeded demo missions, not on a long real one.
-- The step 12 and 13 reuse of `web/lib/replay` is planned, not built.
+- The step 12 and 13 reuse of `web/lib/replay` is planned, not built. (Later: step 12 built its part, see below;
+  step 13 is still to come.)
 
 **Explain it in 30 seconds.** "A finished mission is just rows in the events table, so replay costs nothing: no model
 is called. The browser gets a list of events with no payloads, and a pin for each lead with only its city and region.
@@ -918,3 +920,88 @@ the 3D cafe view and the public demo can use it too."
 
 **Pending.** D-040 needs Kai's confirmation. A public-domain outline can replace the hand-made one later. The Google
 Doc snapshot was skipped on purpose (Drive account not usable tonight).
+
+## Step 12. The cafe view (2026-12-17 night, commits `e8313e4` app, `05714d9` tests, `512e635` docs)
+
+**Goal.** Show a finished mission inside the 3D coffee-shop room: scouts walk out, pins appear on the wall map, scouts
+walk back with results, and the handoff to the next agent is visible.
+**Done when** (`docs/BUILD_STEPS.md`, text changed in `512e635` to match what was built): a mission replays in the cafe
+room with walking scouts, wall-map pins and handoffs. Checked by a node:test walk-through of the timeline and a browser
+run (see Measured).
+
+**Design-critic first.** Points it raised, all taken:
+- Blender is not installed and nothing can be downloaded tonight, so the room stays in code.
+- The clock was not really shared with `/cafe`, so the cafe view is a toggle inside the replay page.
+- Handoff events had no sender or receiver, so the replay data gets a narrow widening.
+- A reducer needs time t, so character state is a pure function of replay time.
+- No existing detail panel could be reused (they show end results early), so a new shared panel.
+- The wall map is unreadable at pixel ratio 0.3, so there are two maps: the 3D one is a framed outline with pins, and
+  the readable one stays the HTML `ReplayMap`.
+- Draw calls must be measured at the busiest moment.
+- An HTML staff list is the text equivalent of the canvas.
+Then D-041, then web-architect (contracts, file ownership, order, three readings), web-data and cafe-builder in
+parallel, cafe-3d (checked in a browser), web-ui, web-qa, reviewer, fixes, web-qa again, a follow-up reviewer and
+privacy-check.
+
+**What was built.**
+- `web/lib/contracts/cafe.ts` and `web/lib/contracts/replay.ts`: `handoffFrom` and `handoffTo` on handoff events,
+  limited to known agent names.
+- `web/lib/server/ops/queries.ts` and `rows.ts`: read those two names from the payload only when they are known agents.
+  Nothing else new leaves the server.
+- `web/lib/cafe/cafeTimeline.ts` (pure TypeScript): builds a list of segments per character once, then answers "what is
+  each character doing at replay time t": state, walk progress, pins, latest bubble, handoff line. Seeking backwards
+  works.
+- `web/lib/cafe/wallMap.ts` and `WALL_MAP` in `web/lib/cafe/layout.ts`: pin positions on the wall frame.
+- `web/app/cafe/CafeReplay.tsx` and `CafeReplayView.tsx`: the 3D replay. `web/app/cafe/room/shell.ts` holds the wall-map
+  frame. Characters are code shapes that slide along the existing routes. Pins are one instanced mesh. Handoff lines
+  are plain three.js lines.
+- `web/components/CafeStaffList.tsx` (HTML staff list) and `web/components/AgentReplayPanel.tsx` (detail panel built
+  from replay data up to time t), opened from a 3D character or from the list.
+- `web/app/ops/[id]/replay/ReplayView.tsx`: the "Cafe view / Ops view" toggle (dev only), using the step 11 clock,
+  controls and feed.
+
+**Rules in the timeline.**
+- Scout and menu agent go outside (the menu agent is a scout subclass). Scouts are numbered 1, 2, 3 by first event; a
+  missing task id is scout 1. `owner` events have no character.
+- Walk time in replay time is the smaller of 2.5 s times speed and the time until that agent's next change.
+- An error while away keeps the character away (red mark). Everyone still away returns at the mission's end.
+
+**Decisions.** D-041, marked "to confirm with Kai". Rejected:
+- `/cafe?mission=` with a shared clock hook: changes file ownership, and `/cafe` is public while the data route is
+  dev-only.
+- A hand-written glTF room: a second copy of a room that already exists in code.
+- Guessing handoff receivers from the next task: wrong for scouts to manager.
+- Reusing the end-state ops panels: they show results early and include private cup counts.
+
+**Problems hit and how they were fixed.**
+- Reviewer found no blocking bug. Should-fix: on real missions a scout's walk back could last milliseconds, because the
+  scouts-to-manager handoff came right after. Fix: a sender that is back with results keeps its walk through the
+  handoff.
+- Other should-fix items: a stale cafe-3d brief, some docs, memoising the staff list and panel, and focus handling.
+  All fixed.
+- Privacy-check: clean, twice.
+
+**Measured.** Demo data only.
+- Unit tests: 172 of 172 pass (170 before the fixes).
+- Functional end-to-end: 151 of 151 pass (150 before the fixes).
+- Draw calls at the busiest moment the test found in the seeded demo mission: 88, against a budget of 150. The
+  `/cafe` page: about 90. The first web-qa pass found no app bugs; the reviewer's should-fix items came after it.
+- Model API spend for step 12: $0. Total since 2026-12-17: about $1.72 of the $10 cap.
+
+**Honest limits.**
+- Characters are code shapes that slide. There is no skeleton and no animation clips.
+- The wall-map outline is hand-made and approximate.
+- A return at the mission's very end is instant, because replay time never passes the last event.
+- Checked only on seeded demo missions, not on a real recorded mission.
+- D-041 is proposed and waits on Kai. Nothing is pushed. The Google Doc snapshot was skipped on purpose.
+
+**Explain it in 30 seconds.** "The cafe view is a switch on the replay page. It uses the same clock as step 11, so it
+costs no model calls. One pure function takes the stored events and a replay time and says what each character is
+doing: at the counter, walking out, away, walking back with results. The 3D room only draws that answer, so most of the
+logic is tested without a browser. The room is still built in code, because Blender was not available. The wall map
+has pins, and a text staff list does the same job for anyone who cannot use the canvas. I measured 88 draw calls at
+the busiest moment against a budget of 150."
+
+**Pending.** D-041 needs Kai's confirmation: the toggle, the room in code, handoff names in the replay data, the
+reduced scope and the three readings. Later: a real skeleton and animation, a public-domain outline, and a real
+recorded mission for testing. Step 13 (static demo) can reuse the timeline.

@@ -2,6 +2,21 @@
 
 Newest first.
 
+## 2026-12-17 (night): step 12, the cafe view
+
+- Step 12 is done. The mission replay page has a Cafe view / Ops view toggle. Ops view is the step 11 page, unchanged.
+- The cafe is a 3D coffee-shop room built in code (no Blender, no model files). Scouts walk out of the door and back, pins drop on a wall map as leads are found, lines link characters at handoffs, and a red mark shows on errors.
+- Where each character is, is a pure function of the replay time. It reuses the step 11 clock, so play, pause, speed and the scrubber all work, and seeking back puts everyone in the right place.
+- Handoff events now carry the from and to agent names. Only known names are passed; nothing else from event payloads reaches the browser.
+- The text equivalent: an HTML staff list and a shared agent panel, so the page is useful with the 3D switched off.
+- Tests: 172 web unit and 151 end-to-end (functional) pass.
+- Measured: 88 draw calls at the busiest moment the test found in the seeded demo mission (budget 150).
+- Checked on seeded demo missions only, not a real recorded mission. The room is built in code, not Blender/glTF as
+  first planned; the step 12 text was changed to match (D-041, which waits on Kai).
+- Model spend: $0.
+- Recorded as D-041, still to confirm with Kai. Updated the plan (step ticked) and the web docs.
+- Commits: e8313e4 (app), 05714d9 (tests), 512e635 (D-041, docs, plan tick). Not pushed.
+
 ## 2026-12-17 (night): step 11, replay and map
 
 - Step 11 is done. Any mission can be replayed in the browser from its stored events, at 1x, 5x, 20x or 60x. No model is called and nothing costs money.
