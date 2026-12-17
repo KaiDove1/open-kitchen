@@ -6,11 +6,11 @@ export const DEMO_BUNDLE: ReplayBundle = {
   "mission": {
     "id": "414393f0-1bbe-40dd-adea-a91d4a8f3775",
     "title": "Demo: spring events in Virginia",
-    "status": "waiting_approval",
+    "status": "done",
     "isDemo": true,
     "createdAt": "2026-12-17T13:09:02.986Z",
     "startedAt": "2026-12-17T13:09:10.976Z",
-    "finishedAt": null,
+    "finishedAt": "2026-12-17T16:25:36.340Z",
     "costUsd": 0
   },
   "events": [
@@ -1743,6 +1743,16 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "taskId": "7bc41fbb-25bb-49e0-8c14-7158132cfcb7",
       "handoffFrom": null,
       "handoffTo": null
+    },
+    {
+      "id": "14872",
+      "agent": "owner",
+      "type": "approval_decided",
+      "summary": "The owner approved the application. Nothing was sent; the owner pastes it into the organiser's form.",
+      "createdAt": "2026-12-17T16:25:36.340Z",
+      "taskId": null,
+      "handoffFrom": null,
+      "handoffTo": null
     }
   ],
   "pins": [
@@ -1804,5 +1814,5 @@ export const DEMO_BUNDLE: ReplayBundle = {
     }
   ],
   "truncated": false,
-  "totalEvents": 173
+  "totalEvents": 174
 };

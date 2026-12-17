@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { DEMO_BUNDLE } from "../lib/demo/demoBundle";
-import { DEMO_TEST_IDS, DEMO_TEXT, demoPagePath } from "../lib/contracts/demo";
+import { DEMO_TEST_IDS, DEMO_TEXT, demoCostText, demoPagePath } from "../lib/contracts/demo";
 import { CAFE_ROLES, CAFE_TEST_IDS, CAFE_TEXT, cafeStaffTestId } from "../lib/contracts/cafe";
 import { REPLAY_TEXT } from "../lib/contracts/replay";
 
@@ -37,22 +37,35 @@ test("loads with no console errors; heading, banner and status line", async ({ p
   expect(problems).toEqual([]);
 });
 
-test("the mission ends waiting for the owner: that line shows, the not-finished line does not", async ({ page }) => {
+test("the mission was approved by the owner: that line shows, the waiting and not-finished lines do not", async ({ page }) => {
   await page.goto(demoPagePath());
-  await expect(page.getByTestId(DEMO_TEST_IDS.waitingForOwner)).toHaveText(DEMO_TEXT.waitingForOwner);
+  await expect(page.getByTestId(DEMO_TEST_IDS.ownerApproved)).toHaveText(DEMO_TEXT.ownerApproved);
+  await expect(page.getByTestId(DEMO_TEST_IDS.waitingForOwner)).toHaveCount(0);
+  await expect(page.getByText(DEMO_TEXT.waitingForOwner)).toHaveCount(0);
   await expect(page.getByTestId("replay-not-finished")).toHaveCount(0);
   await expect(page.getByTestId("replay-truncated")).toHaveCount(0);
 });
 
-test("no dollar cost is shown", async ({ page }) => {
+test("the cost line shows this mission's cost ($0.00) and the real figures; the player's Cost fact is off in both views", async ({ page }) => {
   await page.goto(demoPagePath());
-  await expect(page.getByTestId(DEMO_TEST_IDS.page)).toBeVisible();
-  const text = (await page.getByTestId(DEMO_TEST_IDS.page).innerText()) + (await page.locator("body").innerText());
-  expect(text).not.toMatch(/\bCost\b/);
-  expect(text).not.toMatch(/\$\d+\.\d/); // no "$0.0000"-style figure (the banner itself says "$0")
+  const cost = page.getByTestId(DEMO_TEST_IDS.cost);
+  await expect(cost).toHaveText(demoCostText(DEMO_BUNDLE.mission.costUsd));
+  await expect(cost).toContainText("$0.00");
+  await expect(page.getByTestId("replay-title")).toBeVisible();
+  // the player's own "Cost $x.xxxx" fact is off (the feed's task summaries may say "($0.0000)", so no "no $ anywhere")
+  expect(await page.locator("body").innerText()).not.toMatch(/Cost \$/);
   await page.goto(demoPagePath("cafe"));
   await expect(page.getByTestId(CAFE_TEST_IDS.staffList)).toBeVisible();
-  expect(await page.locator("body").innerText()).not.toMatch(/\bCost\b/);
+  await expect(page.getByTestId(DEMO_TEST_IDS.cost)).toHaveText(demoCostText(DEMO_BUNDLE.mission.costUsd));
+  expect(await page.locator("body").innerText()).not.toMatch(/Cost \$/);
+});
+
+test("played to the end, the feed's last event is the owner's", async ({ page }) => {
+  await page.goto(demoPagePath());
+  await expect(position(page)).toHaveText(`${TOTAL} of ${TOTAL} events shown`, { timeout: 60_000 });
+  const events = page.getByTestId("replay-event");
+  await expect(events).toHaveCount(TOTAL);
+  await expect(events.last()).toContainText("Owner");
 });
 
 test("no request to /api over load and playback, in either view", async ({ page }) => {

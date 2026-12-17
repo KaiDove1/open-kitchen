@@ -2,6 +2,14 @@
 
 Newest first.
 
+## 2026-12-17 (morning): Kai's answers
+
+- The checker's claim check now uses Opus 5.5 instead of Haiku 5.5, and its budget share rose from $0.02 to $0.06 (D-043). Haiku stays the eval's baseline.
+- `/demo` now shows what the mission cost ($0.00, scripted model) next to the measured cost of real missions, and ends with the owner's approval. Kai approved the demo mission and the bundle was re-exported (174 events).
+- README: a livelier line about the business, and the demo paragraph matches the approved ending. The video shot list was updated to match.
+- A private page lets Kai label the 32 checker eval paragraphs himself, without seeing Claude's labels first.
+- Model spend: $0.
+
 ## 2026-12-17 (night): step 13, demo mode and write-up (not ticked)
 
 - Step 13 is built but NOT ticked in the plan. It waits on two things only people can do: someone reading the README cold, and Kai recording the video.

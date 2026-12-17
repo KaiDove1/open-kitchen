@@ -14,7 +14,7 @@ export default function DemoView() {
       initialView={parseReplayView(searchParams.get(REPLAY_VIEW_PARAM))}
       showStats={searchParams.has("stats")}
       showCost={false}
-      statusNote={demoStatusNote(DEMO_BUNDLE.mission.status)}
+      statusNote={demoStatusNote(DEMO_BUNDLE)}
     />
   );
 }

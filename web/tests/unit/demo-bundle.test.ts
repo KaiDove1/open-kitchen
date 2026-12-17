@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { dirname, join } from "node:path";
 import { DEMO_BUNDLE } from "../../lib/demo/demoBundle.ts";
-import { DEMO_BUNDLE_KEYS, DEMO_ENDED_STATUSES, DEMO_TITLE_PREFIX } from "../../lib/contracts/demo.ts";
+import { DEMO_BUNDLE_KEYS, DEMO_ENDED_STATUSES, DEMO_TEST_IDS, DEMO_TEXT, DEMO_TITLE_PREFIX, demoOwnerDecided, demoStatusNote } from "../../lib/contracts/demo.ts";
 import { rebuildDemoBundle } from "../../lib/demo/exportDemo.ts";
 
 // Step 13 (D-042): the committed demo bundle is public, so it is checked against the same allow-list the export uses.
@@ -29,11 +29,34 @@ test("bundle: the mission is a free, ended demo mission", () => {
   assert.ok(DEMO_ENDED_STATUSES.includes(m.status));
 });
 
-test("bundle: 173 events, 7 pins, not truncated", () => {
-  assert.equal(DEMO_BUNDLE.events.length, 173);
+test("bundle: 174 events, 7 pins, not truncated, done, owner decided", () => {
+  assert.equal(DEMO_BUNDLE.events.length, 174);
   assert.equal(DEMO_BUNDLE.pins.length, 7);
-  assert.equal(DEMO_BUNDLE.totalEvents, 173);
+  assert.equal(DEMO_BUNDLE.totalEvents, 174);
   assert.equal(DEMO_BUNDLE.truncated, false);
+  assert.equal(DEMO_BUNDLE.mission.status, "done");
+  assert.equal(demoOwnerDecided(DEMO_BUNDLE.events), true);
+});
+
+test("demoStatusNote: waiting, done with the owner event, done without it", () => {
+  const owner = { agent: "owner", type: "approval_decided" } as const;
+  const other = { agent: "checker", type: "task_finished" } as const;
+  assert.deepEqual(demoStatusNote({ mission: { status: "waiting_approval" as const }, events: [other] }), {
+    text: DEMO_TEXT.waitingForOwner,
+    testId: DEMO_TEST_IDS.waitingForOwner,
+  });
+  assert.deepEqual(demoStatusNote({ mission: { status: "done" as const }, events: [other, owner] }), {
+    text: DEMO_TEXT.ownerApproved,
+    testId: DEMO_TEST_IDS.ownerApproved,
+  });
+  assert.equal(demoStatusNote({ mission: { status: "done" as const }, events: [other] }), null);
+  assert.deepEqual(demoStatusNote(DEMO_BUNDLE)?.testId, DEMO_TEST_IDS.ownerApproved);
+});
+
+test("DEMO_TEXT.realMissionCost: its figures appear in docs/RESULTS.md", () => {
+  const results = readFileSync(join(process.cwd(), "..", "docs", "RESULTS.md"), "utf8");
+  for (const figure of ["$0.102", "$0.037", "$0.32", "n = 15"]) assert.ok(results.includes(figure), `RESULTS.md lacks ${figure}`);
+  for (const figure of ["$0.102", "$0.037", "$0.32", "15 missions"]) assert.ok(DEMO_TEXT.realMissionCost.includes(figure), `DEMO_TEXT lacks ${figure}`);
 });
 
 test("bundle: rebuilding it with the export's rebuild gives the same bundle", () => {

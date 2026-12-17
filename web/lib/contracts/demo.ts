@@ -132,18 +132,42 @@ export const DEMO_CAPTURE_DIR = "demo-capture";
 
 // ---- What /demo shows ---------------------------------------------------------------------------------------------
 
-// The status line under the view toggle on /demo (ReplayPlayerProps.statusNote).
-// - "waiting_approval": DEMO_TEXT.waitingForOwner. The replay is complete (the run logged mission_finished); only
-//   the owner's decision is missing, and the demo shows that honestly instead of having anyone approve it.
-// - anything else ("done"): no line. The step 11 "not finished" line is never shown on /demo, because the export
-//   only accepts DEMO_ENDED_STATUSES.
-export function demoStatusNote(status: MissionStatus): ReplayStatusNote | null {
-  return status === "waiting_approval"
-    ? { text: DEMO_TEXT.waitingForOwner, testId: DEMO_TEST_IDS.waitingForOwner }
-    : null;
+// True when the bundle holds the owner's decision: an event with agent "owner" and type "approval_decided" (written
+// by POST /api/ops/approvals/[id], see decideApproval in web/lib/server/ops/queries.ts). Only "approve" can leave a
+// mission "done" (a reject sets it "cancelled", which the export refuses), so in a "done" bundle this event means
+// approved. The bundle carries no payload, so the event itself is the evidence.
+export function demoOwnerDecided(events: readonly Pick<ReplayEvent, "agent" | "type">[]): boolean {
+  return events.some((e) => e.agent === "owner" && e.type === "approval_decided");
 }
 
-// Fixed texts (web-qa checks for them). No dollar cost per mission anywhere on /demo until Kai decides (D-042).
+// The status line under the view toggle on /demo (ReplayPlayerProps.statusNote). Reads the bundle, not a fixed value.
+// - "waiting_approval": DEMO_TEXT.waitingForOwner. The run logged mission_finished; only the owner's decision is
+//   missing, and the demo says so instead of pretending it was approved.
+// - "done" with the owner's approval_decided event: DEMO_TEXT.ownerApproved. Kai approved the demo mission
+//   (2026-12-17); the line says that approving sent nothing, and that the real length includes the wait for it.
+// - anything else (a "done" mission with no owner event): no line. The step 11 "not finished" line is never shown on
+//   /demo, because the export only accepts DEMO_ENDED_STATUSES.
+// Produced by: web-architect. Read by: web-ui (web/app/demo/DemoView.tsx passes DEMO_BUNDLE), web-qa.
+export function demoStatusNote(bundle: { mission: Pick<ReplayMission, "status">; events: readonly Pick<ReplayEvent, "agent" | "type">[] }): ReplayStatusNote | null {
+  const status: MissionStatus = bundle.mission.status;
+  if (status === "waiting_approval") return { text: DEMO_TEXT.waitingForOwner, testId: DEMO_TEST_IDS.waitingForOwner };
+  if (status === "done" && demoOwnerDecided(bundle.events)) return { text: DEMO_TEXT.ownerApproved, testId: DEMO_TEST_IDS.ownerApproved };
+  return null;
+}
+
+// The cost line on /demo (Kai, 2026-12-17: "I can show the dollar cost per mission"). Two parts, one <p>:
+// 1. THIS mission's own cost, from the bundle (mission.costUsd, the stored SUM(events.cost_usd)); never hard-coded.
+//    It is $0.00 because a scripted stand-in model ran it (the export refuses any other value).
+// 2. DEMO_TEXT.realMissionCost: the measured spend of real missions, copied from docs/RESULTS.md ("Whole mission
+//    (cost)"), with the D-043 caveat. Model API spend only, no business figures. When RESULTS.md changes, change it here.
+// Two decimals for the own cost ($0.00); the measured figures keep RESULTS.md's own rounding.
+// Produced by: web-architect. Read by: web-ui (web/app/demo/page.tsx, under the banner), web-qa.
+export function demoCostText(costUsd: number): string {
+  return `This mission cost $${costUsd.toFixed(2)} in model API spend, because a scripted stand-in model ran it. ${DEMO_TEXT.realMissionCost}`;
+}
+
+// Fixed texts (web-qa checks for them). The only dollar figures /demo adds are in demoCostText(); the player's own
+// "Cost $x" fact stays off (ReplayPlayerProps.showCost false), so the cost is said once, in plain words.
 export const DEMO_TEXT = {
   heading: "Open Kitchen demo",
   intro:
@@ -155,6 +179,14 @@ export const DEMO_TEXT = {
   waitingForOwner:
     "This mission ends waiting for the owner's approval. Nobody approved it and nothing was sent: in Open Kitchen " +
     "only the owner can approve, and approving sends nothing by itself.",
+  ownerApproved:
+    "The owner approved this application. Approving sends nothing by itself: nothing was sent from Open Kitchen, " +
+    "and the owner pastes the text into the organiser's form by hand. The real mission length below includes the " +
+    "time the mission waited for that decision.",
+  realMissionCost:
+    "For comparison, real missions cost a median of $0.102 each in model API spend (lowest $0.037, highest $0.32, " +
+    "15 missions measured from the event log). That was measured before the checker's claim check moved from Haiku " +
+    "to Opus, which adds about $0.003 to $0.007 per mission.",
   bannerLabel: "About this demo", // aria-label of the banner region
 } as const;
 
@@ -162,4 +194,6 @@ export const DEMO_TEST_IDS = {
   page: "demo-page", // the <main> of /demo
   banner: "demo-banner", // the made-up-data banner (role="note")
   waitingForOwner: "demo-waiting-owner", // the statusNote line for a waiting_approval mission
+  ownerApproved: "demo-owner-approved", // the statusNote line for a done mission the owner approved
+  cost: "demo-cost", // the <p> holding demoCostText(DEMO_BUNDLE.mission.costUsd)
 } as const;

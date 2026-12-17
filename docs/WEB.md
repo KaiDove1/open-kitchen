@@ -49,6 +49,21 @@ and the pin rules (server) and the pin placement (clock) stay with one owner. No
 | `web/tests/unit/demo-*.test.ts`, `web/tests/demo.spec.ts` | `web-qa` | the bundle test, the refusal test, the page test |
 | `web/demo-capture/` | `web-qa` | optional capture, git-ignored |
 
+**Step 13 follow-up (2026-12-17, Kai in chat): cost on /demo, and the approved demo mission.** Kai decided that
+/demo shows the cost per mission, that the title "Demo: spring events in Virginia" stays, and he approved the demo
+mission (`414393f0-1bbe-40dd-adea-a91d4a8f3775`, now `done`, with one new event by `owner`, type `approval_decided`,
+about 3 h after `mission_finished`). No new path; every file below already has its owner:
+| Path | Owner | What changes |
+| --- | --- | --- |
+| `web/lib/contracts/demo.ts`, the `showCost` comment in `replay.ts` | `web-architect` (done) | `demoCostText(costUsd)`, `DEMO_TEXT.realMissionCost`, `DEMO_TEXT.ownerApproved`, `demoOwnerDecided(events)`, `demoStatusNote(bundle)` (now takes the bundle, not the status), `DEMO_TEST_IDS.cost` and `.ownerApproved` |
+| `web/lib/demo/demoBundle.ts` | `web-data` | re-export only: `npm run demo:export -- 414393f0-1bbe-40dd-adea-a91d4a8f3775` (dev server on 127.0.0.1:3000). No code change: `done` is in `DEMO_ENDED_STATUSES`, `approval_decided` is in the event-type list, any agent string is accepted, cost is still 0 |
+| `web/app/demo/DemoView.tsx`, `web/app/demo/page.tsx` | `web-ui` | `demoStatusNote(DEMO_BUNDLE)`; one `<p data-testid={DEMO_TEST_IDS.cost}>{demoCostText(DEMO_BUNDLE.mission.costUsd)}</p>` under the banner; `showCost` stays `false` |
+| `web/tests/demo.spec.ts`, `web/tests/unit/demo-bundle.test.ts` (and `demo-production.spec.ts` if it checks the status line) | `web-qa` | the cost line, the approved line, 174 events, the replaced "no dollar cost" test |
+
+Order, one at a time: `web-data` (re-export) --> `web-ui` (page) --> `web-qa` (tests). `cafe-3d` and `cafe-builder`
+are skipped: `cafeTimeline.ts` already gives `owner` no character (its `approval_decided` only sets the manager
+idle, and it comes after `mission_finished`), and the feed already shows it as "Owner" through `opsAgentLabel()`.
+
 **Why the bundle is a `.ts` file and not a `.json` file (step 13):** D-042 says the JSON is "imported so the type
 checker checks it". A `.json` import widens every value to `string`, so `status: "done"` no longer matches
 `MissionStatus` and the only way to use it is a cast, which checks nothing. A `.ts` module whose body is the same JSON,
@@ -156,7 +171,8 @@ main assistant (records one "Demo:" mission with the fake worker, $0)
   The ops view shows real (`is_demo = false`) missions, so it is never public.
   From step 13 (D-042) `/demo` is PUBLIC: one recorded demo mission in the same replay player (`web/components/ReplayPlayer.tsx`,
   shared with `/ops/[id]/replay`), with the Cafe view / Ops view toggle (`?view=cafe`), a "made-up demo data"
-  banner, no dollar cost, no `/api` call, no link to any `/ops` page. Its data is `DEMO_BUNDLE` from
+  banner, one cost line (this mission's own $0.00 from the bundle, then the measured spend of real missions from
+  `docs/RESULTS.md`; Kai's decision of 2026-12-17), no `/api` call, no link to any `/ops` page. Its data is `DEMO_BUNDLE` from
   `web/lib/demo/demoBundle.ts`, built into the page; it must work in a production build with no `DATABASE_URL`,
   while `/ops/...` and `/api/ops/...` still answer 404 there (section 5). It may be linked from `/`.
 - Every page shown publicly uses demo data. Never the business's real name or real numbers.
@@ -234,8 +250,12 @@ main assistant (records one "Demo:" mission with the fake worker, $0)
   (dev server address, output file, env file), `DEMO_CAPTURE_DIR`, `demoStatusNote()`, `DEMO_TEXT`, `DEMO_TEST_IDS`.
   Three rules: the bundle is rebuilt key by key from the allow-list, never spread from the response; the export
   writes nothing unless `isDemo`, the `Demo:` prefix, cost exactly 0, `DEMO_MODE` not "false" and an ended status
-  all hold; `/demo` shows no dollar cost and never has anyone approve the mission (a `waiting_approval` mission shows
-  `DEMO_TEXT.waitingForOwner` instead of the step 11 "not finished" line).
+  all hold; the status line never claims more than the bundle shows (a `waiting_approval` mission shows
+  `DEMO_TEXT.waitingForOwner`; a `done` mission with the owner's `approval_decided` event shows
+  `DEMO_TEXT.ownerApproved`, never the step 11 "not finished" line). Follow-up of 2026-12-17: `demoStatusNote()`
+  takes the bundle; `demoOwnerDecided()`, `demoCostText()` (own cost from `mission.costUsd`, never hard-coded, plus
+  the fixed `DEMO_TEXT.realMissionCost` from `docs/RESULTS.md` with the D-043 caveat), `DEMO_TEST_IDS.cost` and
+  `.ownerApproved`. The player's own "Cost $x" fact stays off on /demo (`showCost: false`), so the cost is said once.
   Shared colours and spacing: `web/lib/theme.ts` (`missionStatusColor` for mission states; it also covers every
   `TaskStatus`, so scout cards reuse it and `StatusBadge`; from step 7 `priceChangeColor` for the plan's change
   column and flag chips; from step 8 `findingBadgeColor` for the draft's "template paragraph" badge and the

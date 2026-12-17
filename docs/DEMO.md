@@ -8,7 +8,7 @@ An optional silent browser capture of `/demo` may exist in `web/demo-capture/`. 
 
 - Everything is filmed at `/demo` only (http://127.0.0.1:3000/demo with `npm run dev` in `web/`; `/demo?view=cafe` opens the cafe view). Never film `/ops`: it lists real missions.
 - The page already carries a "Made-up demo data" banner. Leave it in frame. The mission was recorded with a scripted stand-in model, so no model is called while filming and nothing costs money.
-- Do not show a dollar figure. The demo page shows none, and no cost per mission is published until Kai decides.
+- Dollar figures: only the cost line the page itself shows (this mission $0, and the measured cost of real missions). Kai decided to show it (2026-12-17).
 - Nothing here is deployed. Do not say "live" or show a public URL.
 
 ## 90-second video
@@ -24,25 +24,25 @@ Every beat shows something that is built. Speed is the replay speed control (1x,
 7. **(0:50) The analyst, then the pricer, forecaster and drafter take their turns** (handoff lines between them). Say: "The analyst scores each lead against past events. The pricer, forecaster and drafter prepare a price plan, a prep list and an application. Prices and numbers are plain code; the model writes words only."
 8. **(1:02) The checker.** Say: "A separate checker reads the draft with its own parser. It can only fail a draft. If a number is wrong, it goes to a person, not back to the drafter, because retrying cannot fix a number."
 9. **(1:10) Ops view toggle.** Click "Ops view". Say: "Same mission, same log, as a plain list. The cafe is a view of the log, not a separate system."
-10. **(1:18) The mission ends waiting for the owner's approval.** Show the "waiting for the owner" line on the page. Say: "It stops here. Nobody approves it in this demo, and approving would send nothing. A person always decides."
-11. **(1:25) End card.** The checker numbers from `docs/RESULTS.md`, exactly as written there, and the repo link: code layer 22 of 22 seeded errors caught, 10 of 10 clean letters passed (tests the code's own word lists); model layer (Haiku) claims caught in 61 of 63 runs, false alarms in 7 of 33 (labels written by Claude, not Kai). Do not add any other number.
+10. **(1:18) The owner approves.** Show the approval line and the cost line on the page. Say: "Nothing goes out until the owner approves, and approving sends nothing by itself. This recording cost nothing; a real mission costs about ten cents."
+11. **(1:25) End card.** The checker numbers from `docs/RESULTS.md`, exactly as written there, and the repo link: code layer 22 of 22 seeded errors caught, 10 of 10 clean letters passed (tests the code's own word lists); model layer (Haiku, the baseline; the live checker is now Opus, run once on the eval) claims caught in 61 of 63 runs, false alarms in 7 of 33 (labels written by Claude, not Kai). Do not add any other number.
 
 ## 20-second cut
 
-Press play at 20x in the cafe view -> scouts walk out -> pins drop on the wall map -> scouts return and a handoff line is drawn -> click "Ops view" -> the mission ends waiting for the owner's approval (nobody approves it) -> end card with the repo link.
+Press play at 20x in the cafe view -> scouts walk out -> pins drop on the wall map -> scouts return and a handoff line is drawn -> click "Ops view" -> the owner approves (approving sends nothing) -> end card with the repo link.
 
 ## Do not show or say
 
-- No `/ops` page, no real mission, no ops scoreboard, no dollar figure, no real business name or number.
+- No `/ops` page, no real mission, no ops scoreboard, no dollar figure other than the page's cost line, no real business name or number.
 - No claim of forecaster or analyst accuracy (they are pipeline checks on random demo data), scout recall, "used weekly", a booked pop-up, Blender models, a counter light for approvals, a scoreboard on the wall, or any live URL.
-- Do not say the Opus checker is in use. Opus was run once; Haiku is still the default.
+- The checker's claim check moved to Opus on 2026-12-17 (D-043), after this demo was recorded with the scripted model. Opus has been run once on the eval; do not claim more than that.
 - Do not say the drafter fixes a wrong number. Per D-038, number problems go to a person, not back to the drafter. Only paragraph problems go back to the drafter, and the third draft uses the template.
 - The demo mission has no wrong-number moment on screen. Do not describe one.
 
 ## Safe public demo
 
 - Replays only. No live model calls from a public page; the demo holds no API key.
-- No real customer names, emails or dollar figures. Demo dataset only.
+- No real customer names, emails or business figures. Demo dataset only; the only dollar figures are model API cost.
 - The demo file is written only by the export script, which refuses anything that is not a `Demo:` mission with cost 0 and `DEMO_MODE` on (D-042).
 - If a live demo is ever added: spend cap at the provider or gateway, rate limit, and a bot check.
 

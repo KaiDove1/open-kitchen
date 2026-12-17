@@ -746,3 +746,20 @@ Status is **made** unless marked **proposed** (waiting for Kai).
 - **Limit (after reviewer):** the guards and the key allow-list check the mission and the keys, not the words inside
   `summary` or `title`. The only check on those words is the committed test against the business-name pattern; the
   demo text itself comes from the scripted model and the made-up demo files.
+- **Kai's answers (2026-12-17, in chat):** `/demo` shows the cost (this mission's $0.00 from the bundle, next to the
+  measured median of real missions from `docs/RESULTS.md`); the Virginia region and title stay; the demo mission is
+  approved. Kai approved it in chat and Claude pressed approve for him (the approval's note says so). The bundle was
+  re-exported: 174 events, ending with the owner's `approval_decided` event, status done, cost $0. Because the
+  approval came about 3 hours after the run, the page's "real mission length" includes that wait; the approved line
+  says so. Still open: the README cold read and the video, so step 13 stays unticked.
+
+## D-043: the checker's claim check moves from Haiku 5.5 to Opus 5.5 (2026-12-17, approved by Kai)
+
+- **Decision:** the live claim check is `claude-opus-5-5` (effort low, no thinking setting, max_tokens 2000) and the
+  checker's budget share is $0.06 (was $0.02). Replaces D-038 (a) for the model. Haiku 5.5 stays the checker eval's
+  baseline (`checker.HAIKU_MODEL`).
+- **Why:** the step 10 eval (D-039): both models caught the invented claims; Haiku flagged 7 of 33 clean paragraphs
+  and errored on 5 of 96, Opus 0 of 11 and 0 of 32 (one run). A false alarm throws away a good paragraph.
+- **Cost:** about $0.0034 per check, $0.35 to $0.70 per 100 missions (measured once). The $1.00 mission cap is unchanged.
+- **Process:** Kai decided directly on agent-director's measured proposal; design-critic was not run.
+- **Still to measure:** two more Opus runs, a fresh held-out set, and per-mission counts (docs/MODELS.md "Measure next").

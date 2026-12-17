@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { DEMO_BUNDLE } from "../lib/demo/demoBundle";
-import { DEMO_TEST_IDS, demoPagePath } from "../lib/contracts/demo";
+import { DEMO_TEST_IDS, DEMO_TEXT, demoCostText, demoPagePath } from "../lib/contracts/demo";
 import { CAFE_TEST_IDS } from "../lib/contracts/cafe";
 import { replayApiPath, replayPagePath } from "../lib/contracts/replay";
 
@@ -29,6 +29,8 @@ for (const view of ["ops", "cafe"] as const) {
     const res = await page.goto(demoPagePath(view));
     expect(res!.status()).toBe(200);
     await expect(page.getByTestId(DEMO_TEST_IDS.banner)).toBeVisible();
+    await expect(page.getByTestId(DEMO_TEST_IDS.cost)).toHaveText(demoCostText(DEMO_BUNDLE.mission.costUsd));
+    await expect(page.getByTestId(DEMO_TEST_IDS.ownerApproved)).toHaveText(DEMO_TEXT.ownerApproved);
     if (view === "cafe") await expect(page.getByTestId(CAFE_TEST_IDS.canvas)).toBeVisible();
     await expect(page.getByTestId("replay-position")).toHaveText(`${TOTAL} of ${TOTAL} events shown`, { timeout: 60_000 });
     expect(requests.filter((p) => p.startsWith("/api"))).toEqual([]);

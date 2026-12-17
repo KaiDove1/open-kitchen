@@ -158,8 +158,8 @@ export type ReplayPlayerProps = {
   bundle: ReplayBundle;
   initialView: ReplayView; // the page reads ?view= once with parseReplayView(); the toggle owns it after that
   showStats: boolean; // ?stats: the cafe canvas writes draw calls into [data-testid="cafe-stats"]
-  // The "Cost $x" fact beside the status badge. /ops: true. /demo: false; no dollar cost per mission is shown in
-  // public until Kai decides (D-042).
+  // The "Cost $x" fact beside the status badge. /ops: true. /demo: false, because /demo says its cost once, in plain
+  // words, in its own line (demoCostText() and DEMO_TEST_IDS.cost in ./demo.ts, Kai's decision of 2026-12-17).
   showCost: boolean;
   statusNote: ReplayStatusNote | null;
 };
