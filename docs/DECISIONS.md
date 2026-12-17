@@ -627,3 +627,43 @@ Status is **made** unless marked **proposed** (waiting for Kai).
   two more Opus runs and a fresh held-out set. **Not switched: waits on Kai** (MODELS.md "Waiting on Kai" item 8).
 - **To confirm with Kai:** shipping step 10 with one measured result and "pipeline verified" rows; publishing model
   spend per mission; the known-events list for the scout eval; the Haiku-to-Opus switch above.
+
+## D-040 Step 11: replay in the browser from stored rows, an outline map, no payloads (2026-12-17)
+- **Context:** step 11 replays a finished mission from `events` at up to 20x with no model calls, and drops a pin
+  on a map as each lead is found. Step 12 (cafe view) and step 13 (public demo from static JSON, D-013) reuse the
+  same replay. design-critic reviewed the draft.
+- **Decision:**
+  - One read-only route `GET /api/ops/missions/[id]/replay` returns a `ReplayBundle`: mission info, events WITHOUT
+    payloads (id, agent, type, summary, created_at, task_id), and pins `{findingId, title, city, region, atEventId,
+    mergedAwayAtEventId}`. The payload rule of docs/WEB.md holds: finding payloads carry past-sales comparisons and
+    prices, so the server reads only `city` and `region` from a lead and, under the same merge exception WEB.md
+    already allows, only the duplicate ids from the merge event's payload.
+  - The replay clock, the city table and `ReplayBundle` live in a shared `web/lib/replay/` (pure TypeScript, no React,
+    no fetching), so step 12 and the static public demo use the same code. Page: `/ops/[id]/replay` (dev only, like
+    all of `/ops`).
+  - Timeline in `id` order with a running maximum of `created_at` (timestamps from separate connections can go
+    backwards). Quiet stretches longer than 10 s of mission time are compressed to 10 s, and the screen says how
+    much waiting was skipped; speed (1x, 5x, 20x, 60x) is a plain multiplier on that timeline, and the real mission
+    length is shown too.
+  - A pin appears at the first event (in `id` order) at or after its finding's `created_at`.
+  - Map: a committed, hand-simplified outline of Virginia and DC, labelled approximate on screen (a Natural Earth
+    public-domain outline can replace it later), with a fixed city table; a city not in the
+    table goes to its region's centre as a hollow "approximate" pin; only a lead with no region goes to a "not on the
+    map" list. Pins are city level and the map says so. No tile server, no geocoder, no new package.
+  - Duplicates: every lead pin drops when found; pins merged away as duplicates fade at the merge event.
+- **Why:** $0 by construction (replay reads only stored rows), nothing about a lead's location leaves the app, the
+  map is no more precise than the data (scouts never record coordinates), and the clock is built once for steps
+  11-13.
+- **Alternatives:** Leaflet with OpenStreetMap tiles (looks real, but needs the network, OSM can block "heavy use",
+  and street zoom suggests precision the data lacks); pre-rendered tiles (too much pipeline); a list with no map
+  (misses the demo's pins).
+- **Crew plan (web-architect):** `web/lib/replay/` belongs to web-data (pure TS like `rows.ts`; it runs before both
+  readers, web-ui in step 11 and cafe-3d in step 12). The running maximum of timestamps is applied in the clock, so
+  the static demo JSON goes through the same tested rule; a pin's `atEventId` is computed in SQL, because Postgres
+  keeps microseconds and a JS comparison could pick an event from just before the lead was saved. `taskId` is sent
+  (a column, not payload) so step 12 can tell the scouts apart. Unit tests stay in `web/tests/` (web-qa).
+  The outline is not downloaded tonight (downloading a file needs Kai's yes): web-data writes a simplified
+  Virginia + DC outline from known border points, labelled approximate; a Natural Earth or Census outline can
+  replace it later.
+- **To confirm with Kai:** option A as above; web-data owning `web/lib/replay/`; the hand-made outline (or a
+  Natural Earth download); fading duplicates rather than showing kept leads only; leaving `finding_id` out of the scout's event payload for now.

@@ -9,13 +9,20 @@ Only the owner writes to a path. Everyone may read everything.
 | Subagent | Job | Owns (may write) |
 | --- | --- | --- |
 | `web-architect` | Plans pages and routes, defines the shared contracts (data shapes, theme), manages packages and config | `docs/WEB.md`, `web/lib/contracts/`, `web/lib/theme.ts`, `web/package.json`, `web/package-lock.json`, `web/next.config.ts`, `web/tsconfig.json`, `web/eslint.config.mjs` |
-| `web-data` | Server side: reads Postgres, API routes, the live event feed, the crew activity reader | `web/lib/server/` (includes `web/lib/server/crew/` and `web/lib/server/ops/`), `web/app/api/` (includes `web/app/api/crew/` and `web/app/api/ops/`) |
+| `web-data` | Server side: reads Postgres, API routes, the live event feed, the crew activity reader; from step 11 the shared replay logic (clock, city table, map projection and outline) | `web/lib/server/` (includes `web/lib/server/crew/` and `web/lib/server/ops/`), `web/app/api/` (includes `web/app/api/crew/` and `web/app/api/ops/`), `web/lib/replay/` |
 | `web-ui` | The ops view, the /crew page and shared UI: pages, components, layout, global CSS | `web/app/page.tsx`, `web/app/layout.tsx`, `web/app/globals.css`, `web/app/ops/`, `web/app/crew/`, `web/components/` |
 | `cafe-3d` | The look of the cafe view: art style, materials, blueprint effect, camera, lights, characters, the events-to-character-state module | `web/app/cafe/` (except `room/`), `web/app/styles/`, `web/lib/cafe/` (except `layout.ts`), `web/public/cafe/` (except `room/`), `blender/` (except `room/`), `docs/CAFE_VIEW.md` |
 | `cafe-builder` | The cafe room itself: floor plan, desk and prop positions, walls, bar, desks, booths, plants, lamps, door | `web/lib/cafe/layout.ts`, `web/app/cafe/room/`, `blender/room/`, `web/public/cafe/room/` |
 | `web-qa` | Browser tests, accessibility and performance checks of the finished pages | `web/tests/`, `web/playwright.config.ts` |
 
 A new path belongs to nobody until `web-architect` adds it to this table.
+
+**Why `web/lib/replay/` belongs to `web-data` (step 11, D-040):** it is pure TypeScript with node:test unit tests,
+like `web/lib/server/ops/rows.ts`, and it has two readers: `web-ui` (the replay page, step 11) and `cafe-3d` (the
+cafe replay, step 12). Those two run side by side, so neither may own it, or one would edit a file the other is
+reading mid-run. `web-data` runs before both in every web step, so the clock is finished before either reads it,
+and the pin rules (server) and the pin placement (clock) stay with one owner. No React, no fetching, no
+`server-only` or `pg` in this folder: the browser and the static public demo (step 13) import it.
 
 **Why `blender/` and `web/public/cafe/` are split by subfolder:** an asset file has the same owner as the code that
 places it. Room props (walls, bar, desks, plants) live in `blender/room/` and their exported `.glb` files in
@@ -85,6 +92,10 @@ Skip a crew member when the step does not touch its area.
   sit inside folders that already have an owner: `web/app/ops/scoreboard/` (web-ui), `web/app/api/ops/approvals/`
   and `web/app/api/ops/scoreboard/` (web-data), `web/lib/server/ops/` (web-data), `web/lib/contracts/scoreboard.ts`
   (web-architect).
+  From step 11 (D-040) also `/ops/[id]/replay` (replay with play, pause, speed and scrubber, and an outline map of
+  Virginia and DC with city-level pins; linked from `/ops/[id]`) with `GET /api/ops/missions/[id]/replay`. These sit
+  in folders that already have an owner: `web/app/ops/[id]/replay/` (web-ui), `web/app/api/ops/missions/[id]/replay/`
+  (web-data), plus the new `web/lib/replay/` (web-data, see section 1).
   The ops view shows real (`is_demo = false`) missions, so it is never public.
 - Every page shown publicly uses demo data. Never the business's real name or real numbers.
 - Contracts today: `web/lib/contracts/crew.ts` (build-crew map), `web/lib/contracts/ops.ts` (missions, events,
@@ -133,16 +144,30 @@ Skip a crew member when the step does not touch its area.
   `SCOREBOARD_EMPTY`. Three rules: approving sends nothing (the owner pastes the text into the organiser's form);
   a failed check has no approval row and no override button; the scoreboard counts `is_demo = false` missions only
   and shows every count as "N of M", never a bare rate.
+  From step 11 (replay and map; D-040): `web/lib/contracts/replay.ts`: `ReplayBundle` (the route's answer:
+  `ReplayMission`, `ReplayEvent[]`, `ReplayPin[]`, `truncated`, `totalEvents`), `replayApiPath()`,
+  `replayPagePath()`, `REPLAY_LIMITS` (`maxEvents` 5000, `gapCapMs` 10 000), `REPLAY_SPEEDS` (1, 5, 20, 60) and
+  `REPLAY_DEFAULT_SPEED` (20), the shapes `web/lib/replay/` produces (`ReplayTimeline`, `PlacedPin`,
+  `PinPlacement`, `PinState`, `MapProjection`), and the fixed texts `REPLAY_TEXT`, `replaySkippedText()`,
+  `replayRealLengthText()`, `replayTruncatedText()`. Four rules: no payload and no findings data in the bundle
+  (city and region only, as pin fields); the server sends stored `createdAt` and the clock applies the running
+  maximum; a pin's `atEventId` is computed in SQL; pins are city level, an unknown city is a hollow "approximate"
+  pin at its region's centre, and only a lead with neither is listed "Not on the map".
   Shared colours and spacing: `web/lib/theme.ts` (`missionStatusColor` for mission states; it also covers every
   `TaskStatus`, so scout cards reuse it and `StatusBadge`; from step 7 `priceChangeColor` for the plan's change
   column and flag chips; from step 8 `findingBadgeColor` for the draft's "template paragraph" badge and the
-  forecast's "private" tag; from step 9 `checkVerdictColor` and `approvalStatusColor`).
+  forecast's "private" tag; from step 9 `checkVerdictColor` and `approvalStatusColor`; from step 11
+  `replayMapColor` for the replay map and, in step 12, the cafe wall map).
 - The one write from the website besides starting a mission (step 9): `POST /api/ops/approvals/[id]`, through
   `guard(req, true)` (host, origin, JSON). It updates `approvals` (pending only) and `missions` (waiting_approval
   only) and appends one `approval_decided` event by `owner`, all in one transaction. `events` stays append-only.
 - Event payloads: the server never sends `events.payload` to the browser. One narrow exception from step 6: the
   server reads the payload of the manager's merge event (`handoff`, `scout` to `manager`) to build `MergeView`,
   and sends only ids, counts and the rule text. Duplicate names come from `findings.title`, not from the payload.
+  Step 11 reuses that same exception and nothing more: the replay route reads the merge event's
+  `payload.duplicates[].id` to set `ReplayPin.mergedAwayAtEventId` (the merge event's id). From findings it reads
+  only `title`, `data->>'city'` and `data->>'region'` (and the scout task's `input->>'region'` as a fallback), never
+  `data` or `sources` as a whole.
 - Database: `pg` 8.23.1 (`@types/pg` 8.23.1), used only in `web/lib/server/ops/`, behind `import "server-only"`
   (`server-only` 0.0.1). Connection string: `DATABASE_URL` in `web/.env.local` (git-ignored by `web/.gitignore`'s
   `.env*`; same value as the repo-root `.env`). The website never holds the model API key and never starts Python:
@@ -156,7 +181,8 @@ Skip a crew member when the step does not touch its area.
 Some pages read local files from this PC (for example `/crew` reads `.claude/agents/` and `.claude/crew-activity.jsonl`),
 or are only for design work (`/cafe/room/concepts`), or show real missions from Postgres (`/ops`). Today: `/crew`,
 `/api/crew`, `/cafe/room/concepts`, `/ops`, `/ops/[id]`, `/ops/scoreboard`, `/api/ops/missions`,
-`/api/ops/missions/[id]`, `/api/ops/scoreboard`, `/api/ops/approvals/[id]`.
+`/api/ops/missions/[id]`, `/api/ops/scoreboard`, `/api/ops/approvals/[id]`, `/ops/[id]/replay`,
+`/api/ops/missions/[id]/replay`.
 - The page and its API route both answer 404 when `process.env.NODE_ENV === "production"`, checked first, before any file is read.
 - File paths are fixed in the server code and resolved from the repo root (`web/` is the working directory, so the
   repo root is one level up). No part of a path ever comes from the request.
