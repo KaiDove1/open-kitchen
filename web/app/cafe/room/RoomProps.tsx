@@ -1,7 +1,9 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
+import { CAFE_CLOCK, cafeClockHands } from "@/lib/contracts/cafe";
 import { BACK_WALL, CLICKABLE_PROPS, FLOOR, WALL_CLOCK } from "@/lib/cafe/layout";
 import { Clickable, useReaction } from "./Clickable";
 import { box, bitsGeometry, cyl, propMaterial } from "./propBits";
@@ -130,30 +132,62 @@ export function RobotVacuum() {
   );
 }
 
+const CLOCK_SCALE = WALL_CLOCK.size / 0.5;
 const CLOCK_FACE = [
+  box([0, 0, 0.08], [WALL_CLOCK.size + 0.1, WALL_CLOCK.size + 0.1, 0.014], "dark"),
   box([0, 0, 0.088], [WALL_CLOCK.size, WALL_CLOCK.size, 0.01], "paper"),
-  ...[[0, 1], [1, 0], [0, -1], [-1, 0]].map(([dx, dy]) => box([dx * WALL_CLOCK.size * 0.4, dy * WALL_CLOCK.size * 0.4, 0.096], [0.025, 0.025, 0.01], "dark")),
+  ...[[0, 1], [1, 0], [0, -1], [-1, 0]].map(([dx, dy]) => box([dx * WALL_CLOCK.size * 0.4, dy * WALL_CLOCK.size * 0.4, 0.096], [0.04, 0.04, 0.01], "dark")),
+  box([0, 0, 0.098], [0.06, 0.06, 0.01], "dark"),
 ];
 const CLOCK_FACE_GEOMETRY = bitsGeometry(CLOCK_FACE);
-const HOUR_HAND = bitsGeometry([box([0, 0.06, 0], [0.02, 0.12, 0.006], "dark")]);
-const MINUTE_HAND = bitsGeometry([box([0, 0.075, 0], [0.014, 0.15, 0.006], "red")]);
-const CLOCK_OUTLINE = bitsGeometry([box([0, 0, 0.07], [WALL_CLOCK.size + 0.06, WALL_CLOCK.size + 0.06, 0.07], "paper")]);
-const MINUTE_REST = -Math.PI / 2;
+const HOUR_HAND = bitsGeometry([box([0, 0.065 * CLOCK_SCALE, 0], [0.06, 0.13 * CLOCK_SCALE, 0.006], "dark")]);
+const MINUTE_HAND = bitsGeometry([box([0, 0.1 * CLOCK_SCALE, 0], [0.045, 0.2 * CLOCK_SCALE, 0.006], "dark")]);
+const SECOND_HAND = bitsGeometry([box([0, 0.105 * CLOCK_SCALE, 0], [0.02, 0.21 * CLOCK_SCALE, 0.004], "red")]);
+const CLOCK_OUTLINE = bitsGeometry([box([0, 0, 0.07], [WALL_CLOCK.size + 0.12, WALL_CLOCK.size + 0.12, 0.07], "paper")]);
 
 export function WallClock() {
   const hour = useRef<THREE.Mesh>(null);
   const minute = useRef<THREE.Mesh>(null);
-  const { start, busy } = useReaction(2, (u) => {
-    if (!hour.current || !minute.current) return;
-    const turn = ease(u);
-    hour.current.rotation.z = -turn * TAU;
-    minute.current.rotation.z = MINUTE_REST - turn * TAU * 6;
+  const second = useRef<THREE.Mesh>(null);
+  const reduced = useRef(false);
+  const lastTick = useRef(-Infinity);
+
+  const showTime = (spin = 0) => {
+    if (!hour.current || !minute.current || !second.current) return;
+    const hands = cafeClockHands(new Date(), reduced.current);
+    hour.current.rotation.z = -(hands.hour + spin / 12);
+    minute.current.rotation.z = -(hands.minute + spin);
+    second.current.visible = hands.second !== null;
+    if (hands.second !== null) second.current.rotation.z = -hands.second;
+  };
+
+  useEffect(() => {
+    reduced.current = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    lastTick.current = -Infinity;
+  }, []);
+
+  const { start, busy } = useReaction(2, (u) => showTime(u >= 1 ? 0 : ease(u) * TAU));
+
+  useFrame(() => {
+    if (busy()) return;
+    const now = performance.now();
+    const every = reduced.current ? CAFE_CLOCK.reducedTickMs : CAFE_CLOCK.tickMs;
+    if (now - lastTick.current < every) return;
+    lastTick.current = now;
+    showTime();
   });
+
+  const spin = () => {
+    if (busy() || reduced.current) return;
+    start();
+  };
+
   return (
-    <Clickable name="prop-clock" geometry={CLOCK_OUTLINE} position={[-FLOOR.width / 2, WALL_CLOCK.y, WALL_CLOCK.z]} rotationY={Math.PI / 2} onActivate={() => !busy() && start()}>
+    <Clickable name="prop-clock" geometry={CLOCK_OUTLINE} position={[-FLOOR.width / 2, WALL_CLOCK.y, WALL_CLOCK.z]} rotationY={Math.PI / 2} onActivate={spin}>
       <mesh geometry={CLOCK_FACE_GEOMETRY} material={propMaterial} />
       <mesh ref={hour} geometry={HOUR_HAND} material={propMaterial} position={[0, 0, 0.102]} />
-      <mesh ref={minute} geometry={MINUTE_HAND} material={propMaterial} position={[0, 0, 0.108]} rotation={[0, 0, MINUTE_REST]} />
+      <mesh ref={minute} geometry={MINUTE_HAND} material={propMaterial} position={[0, 0, 0.108]} />
+      <mesh ref={second} geometry={SECOND_HAND} material={propMaterial} position={[0, 0, 0.114]} />
     </Clickable>
   );
 }

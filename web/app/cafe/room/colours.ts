@@ -15,7 +15,7 @@ export const COLOURS = {
   red: "#c8393b", orange: "#e9a24a", pastry: "#d9a066", choc: "#6a3b2a", paper: "#efe6d3",
   // kitchen and lab
   tileWhite: "#e9e6df", tileRed: "#b5483c", copper: "#b87333", teal: "#2fa7a0", amber: "#e8a23a", green: "#58b368", navy: "#35506b",
-  labWhite: "#f6f8f9", labGrey: "#dfe5e8", labLine: "#b6e3e0",
+  labWhite: "#f6f8f9", labGrey: "#dfe5e8", labLine: "#b6e3e0", signal: "#b9c94a",
 } as const;
 
 export type ColourName = keyof typeof COLOURS;

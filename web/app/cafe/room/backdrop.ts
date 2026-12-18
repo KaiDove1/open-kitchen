@@ -65,12 +65,13 @@ function bench(p: Pen, x: number, z: number) {
   for (const dz of [-0.5, 0.5]) p.box([x, 0.2, z + dz], [0.4, 0.4, 0.05], "dark");
 }
 
-function car(p: Pen, x: number, z: number, colour: ColourName) {
-  p.box([x, 0.45, z], [1.0, 0.5, 2.2], colour);
-  p.box([x, 0.9, z + 0.1], [0.9, 0.4, 1.2], "glass");
-  p.box([x, 1.12, z + 0.1], [0.95, 0.05, 1.25], colour);
-  for (const dx of [-0.52, 0.52]) for (const dz of [-0.7, 0.8]) p.box([x + dx, 0.22, z + dz], [0.08, 0.36, 0.36], "dark");
-  p.box([x, 0.4, z + 1.11], [0.7, 0.14, 0.02], "glow");
+function car(p0: Pen, x: number, z: number, colour: ColourName, turn = 0) {
+  const p = p0.at(x, 0, z, turn);
+  p.box([0, 0.45, 0], [1.0, 0.5, 2.2], colour);
+  p.box([0, 0.9, 0.1], [0.9, 0.4, 1.2], "glass");
+  p.box([0, 1.12, 0.1], [0.95, 0.05, 1.25], colour);
+  for (const dx of [-0.52, 0.52]) for (const dz of [-0.7, 0.8]) p.box([dx, 0.22, dz], [0.08, 0.36, 0.36], "dark");
+  p.box([0, 0.4, 1.11], [0.7, 0.14, 0.02], "glow");
 }
 
 export function buildBackdrop(): { blocks: Block[]; bulbs: Block[] } {
@@ -81,16 +82,14 @@ export function buildBackdrop(): { blocks: Block[]; bulbs: Block[] } {
   p.slab(farWest - 1.2, X1 + 0.15, -0.2, -0.02, Z0 - 2.1, Z0 - T, "kerb");
   p.slab(farWest - 1.2, X1 + 0.15, -0.2, -0.04, Z0 - 4.3, Z0 - 2.1, "street");
   p.slab(farWest - 1.2, X1 + 0.15, -0.2, -0.02, Z0 - 5.3, Z0 - 4.3, "kerb");
-  
-  const west = [[-6.5, -3.6, 3.4], [-3.6, -1.1, 4.4], [-1.1, 1.2, 3.2], [1.2, 3.6, 4.8], [3.6, 6.2, 3.6]];
-  west.forEach(([a, b, h], i) => building(p, "east", a, b, 1.6, h * 0.75, farWest - 1.2, i));
+
   const north = [[-10, -7, 4.2], [-7, -4.4, 5.4], [-4.4, -1.4, 3.8], [-1.4, 1.6, 5.0], [1.6, 4.4, 4.0], [4.4, 7, 5.6]];
   north.forEach(([a, b, h], i) => {
     if (i !== ROTUNDA_GAP) building(p, "south", a, b, 1.6, h * 0.72, Z0 - 5.3, i + 3);
   });
   rotunda(p);
 
-  tree(p, X0 - 1.6, -2.3, true, 0);
+  tree(p, X0 - 1.6, -3.0, true, 0);
   tree(p, X0 - 1.6, 2.9, false, 1);
   [-3.4, 3.8].forEach((x, i) => tree(p, x, Z0 - 1.2, false, i + 2));
   streetLamp(p, bulbPen, X0 - 0.6, -1.0);
@@ -98,7 +97,7 @@ export function buildBackdrop(): { blocks: Block[]; bulbs: Block[] } {
   streetLamp(p, bulbPen, 1.8, Z0 - 0.7);
   bench(p, X0 - 1.0, -0.6);
   p.box([X0 - 1.3, 0.4, 3.4], [0.35, 0.8, 0.35], "red");
-  car(p, farWest + 1.0, -1.6, "teal");
-  car(p, farWest + 1.0, 2.6, "mustard");
+  car(p, -6.2, Z0 - 3.2, "teal", Math.PI / 2);
+  car(p, 2.4, Z0 - 3.2, "mustard", -Math.PI / 2);
   return { blocks: p.list, bulbs: bulbPen.list };
 }
