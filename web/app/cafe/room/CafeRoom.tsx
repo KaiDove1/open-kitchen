@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import type { CafeRoomProps } from "@/lib/contracts/cafe";
 import { cafeLightingColor } from "@/lib/theme";
 import { Blocks } from "./Blocks";
+import { CafeProps } from "./CafeProps";
 import { Door } from "./Door";
 import { Lamps } from "./Lamps";
 import { LightSwitch } from "./LightSwitch";
@@ -24,6 +25,7 @@ export function CafeRoom({ floor, doorOpen, lighting, onLightSwitch, onLightSwit
         <Blocks blocks={parts.backdrop} shadows={false} />
       </group>
       <Door doorOpen={doorOpen} />
+      <CafeProps />
       <LightSwitch night={night} onLightSwitch={onLightSwitch} onLightSwitchHover={onLightSwitchHover} />
     </group>
   );

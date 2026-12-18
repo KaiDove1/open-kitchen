@@ -1,6 +1,7 @@
 import { FLOOR, WALL, variant } from "@/lib/cafe/layout";
 import { Pen, type Block } from "./block";
 import type { ColourName } from "./colours";
+import { rotunda } from "./rotunda";
 
 const X0 = -FLOOR.width / 2;
 const X1 = FLOOR.width / 2;
@@ -9,6 +10,7 @@ const Z1 = FLOOR.depth / 2;
 const T = WALL.thickness;
 
 const FRONTS: ColourName[] = ["brick", "cream", "sageDark", "tileRed", "labGrey", "navy", "wood"];
+const ROTUNDA_GAP = 3;
 const AWNINGS: ColourName[] = ["red", "teal", "orange", "green", "mustard"];
 
 type Facing = "east" | "south";
@@ -83,11 +85,14 @@ export function buildBackdrop(): { blocks: Block[]; bulbs: Block[] } {
   const west = [[-6.5, -3.6, 3.4], [-3.6, -1.1, 4.4], [-1.1, 1.2, 3.2], [1.2, 3.6, 4.8], [3.6, 6.2, 3.6]];
   west.forEach(([a, b, h], i) => building(p, "east", a, b, 1.6, h * 0.75, farWest - 1.2, i));
   const north = [[-10, -7, 4.2], [-7, -4.4, 5.4], [-4.4, -1.4, 3.8], [-1.4, 1.6, 5.0], [1.6, 4.4, 4.0], [4.4, 7, 5.6]];
-  north.forEach(([a, b, h], i) => building(p, "south", a, b, 1.6, h * 0.72, Z0 - 5.3, i + 3));
+  north.forEach(([a, b, h], i) => {
+    if (i !== ROTUNDA_GAP) building(p, "south", a, b, 1.6, h * 0.72, Z0 - 5.3, i + 3);
+  });
+  rotunda(p);
 
   tree(p, X0 - 1.6, -2.3, true, 0);
   tree(p, X0 - 1.6, 2.9, false, 1);
-  [-3.4, 0.4, 3.8].forEach((x, i) => tree(p, x, Z0 - 1.2, i === 1, i + 2));
+  [-3.4, 3.8].forEach((x, i) => tree(p, x, Z0 - 1.2, false, i + 2));
   streetLamp(p, bulbPen, X0 - 0.6, -1.0);
   streetLamp(p, bulbPen, X0 - 0.6, 3.6);
   streetLamp(p, bulbPen, 1.8, Z0 - 0.7);

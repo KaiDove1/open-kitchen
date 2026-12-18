@@ -605,7 +605,7 @@ main assistant (records one "Demo:" mission with the fake worker, $0)
 Some pages read local files from this PC (for example `/crew` reads `.claude/agents/` and `.claude/crew-activity.jsonl`),
 or are only for design work (`/cafe/room/concepts`, `/cafe/characters/concepts`), or show real missions from Postgres (`/ops`). Today: `/crew`,
 `/api/crew`, `/cafe/room/concepts`, `/cafe/characters/concepts`, `/cafe/characters/animals`, `/cafe/characters/future`,
-`/cafe/characters/minimal`, `/ops`, `/ops/[id]`, `/ops/scoreboard`, `/api/ops/missions`,
+`/cafe/characters/minimal`, `/cafe/characters/android`, `/cafe/characters/agents`, `/cafe/line`, `/ops`, `/ops/[id]`, `/ops/scoreboard`, `/api/ops/missions`,
 `/api/ops/missions/[id]`, `/api/ops/scoreboard`, `/api/ops/approvals/[id]`, `/ops/[id]/replay`,
 `/api/ops/missions/[id]/replay`.
 - The page and its API route both answer 404 when `process.env.NODE_ENV === "production"`, checked first, before any file is read.
@@ -618,6 +618,15 @@ or are only for design work (`/cafe/room/concepts`, `/cafe/characters/concepts`)
   3000: if `next dev` falls back to 3001 because 3000 is taken, every ops call answers 403 "Wrong host".
 - Checked 2026-12-17 with `npm run build` and `next start`: `/crew`, `/api/crew` and `/cafe/room/concepts` answer 404;
   `/`, `/cafe` and `/cafe/prototype` answer 200. Repeat this check when a dev-only page is added.
+- `/cafe/line` is the line-art cafe prototype (`web/app/cafe/line/`, `web/lib/cafe/lineStyle.ts`,
+  `web/lib/cafe/lineTimeline.ts`, owner `cafe-3d`). It answers 404 in production, checked by
+  `tests/dev-only-production.spec.ts` against the production server at `DEMO_PROD_URL`, which CI runs on every push.
+  That spec also checks `/cafe/characters/android` and `/cafe/characters/agents`; add any new dev-only page to it.
+- Clickable room props (`web/app/cafe/room/Clickable.tsx`, positions in `CLICKABLE_PROPS` in `web/lib/cafe/layout.ts`,
+  owner `cafe-builder`): each `at` is the spot on the floor or surface the prop stands on. Their scene names start
+  with `prop-` (the light switch is `light-switch`); `CafeReplay.tsx` relies on those names so a right-click on a prop
+  never opens the character behind it. The white hover outline is a copy of the prop drawn slightly larger with
+  only its back faces showing, so it looks like a rim around the prop.
 - `/demo` (step 13) is public, NOT dev only: no `NODE_ENV` check, no import from `web/lib/server/`, `pg`,
   `server-only` or `web/app/ops/`, no `fetch`. The step 13 check (web-qa): `npm run build`, then start with a
   `DATABASE_URL` that points nowhere, which overrides `.env.local` (PowerShell:

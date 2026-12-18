@@ -216,3 +216,14 @@ export const LAMPS: Vec3[] = [
   [-2.64, 0, 2.7], [0.96, 0, 2.7],
   [3.1, 0, -2.0],
 ];
+
+export const CLICKABLE_PROPS = {
+  cup: { at: [-4.08, COUNTER.height, -2.9] as Vec3 },
+  plant: { at: [5.0, 0, -0.9] as Vec3 },
+  bell: { at: [-1.1, 0.75, 0.3] as Vec3 },
+  radio: { at: [-4.6, COUNTER.pastryCase.height, COUNTER.pastryCase.z] as Vec3, turn: 0.5 },
+  lamp: { at: [-4.98, 0.75, -0.2] as Vec3, turn: 0.8 },
+  vacuum: { home: [3.9, 0, -0.2] as Vec3, loopRadius: 0.35 },
+  cookieJar: { at: [-3.22, COUNTER.pastryCase.height, COUNTER.pastryCase.z + 0.03] as Vec3 },
+  blinds: { window: 0, top: 2.22, drop: 1.15, rolled: 0.3 },
+};

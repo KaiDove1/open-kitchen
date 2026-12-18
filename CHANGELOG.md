@@ -2,6 +2,16 @@
 
 Newest first.
 
+## 2026-12-17 (evening): clickable cafe, line-art prototype, CI
+
+- Nine small clickable things in the cafe (cup, radio, cookie jar, plant, bell, lamp, robot vacuum, clock, blinds). Hovering shows a white outline, and clicking plays a short reaction. The light switch uses the same white outline and no longer turns yellow.
+- A low-poly Rotunda stands behind the cafe's back wall.
+- The light switch now works on `/cafe` too, and `/cafe` gets night lighting and the varied staff.
+- A right-click on a prop no longer opens the menu of the character standing behind it.
+- A dev-only line-art cafe prototype at `/cafe/line`: a technical-drawing look in the day and a dark dot look at night. The pixel cafe stays; the plan is a toggle between the two.
+- Two more dev-only character style pages, `/cafe/characters/android` (20 variants) and `/cafe/characters/agents` (10 directions). None is used in the cafe yet.
+- GitHub Actions CI on every push and pull request (`.github/workflows/ci.yml`, D-044): Python tests on 3.11 and 3.13, the checker's code-layer eval, the schema applied to a throwaway Postgres, the web typecheck, lint, unit tests and build, and the demo and cafe browser tests. No secrets, no model calls, $0.
+
 ## 2026-12-17 (afternoon): cafe upgrade
 
 - The cafe door swings open as a scout walks through it.

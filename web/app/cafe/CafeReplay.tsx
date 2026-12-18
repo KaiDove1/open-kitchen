@@ -117,6 +117,17 @@ type CharacterEvent = {
   nativeEvent: MouseEvent;
 };
 
+function isClickableName(name: string) {
+  return name.startsWith("prop-") || name === "light-switch";
+}
+
+function firstHitIsClickable(hits: { object: THREE.Object3D }[]) {
+  for (let o: THREE.Object3D | null = hits[0]?.object ?? null; o; o = o.parent) {
+    if (isClickableName(o.name)) return true;
+  }
+  return false;
+}
+
 function showHoverLabel({ label, wrapper }: Hover, text: string, point: CafeHoverPoint) {
   const el = label.current;
   const box = wrapper.current?.getBoundingClientRect();
@@ -200,7 +211,7 @@ function Characters({ latest, tRef, groups, bubbleRef, onSelect, onCharacterMenu
               choose(role, e, "canvas-click");
             }}
             onContextMenu={(e) => {
-              if (isHidden(role)) return;
+              if (isHidden(role) || firstHitIsClickable(e.intersections)) return;
               e.stopPropagation();
               Event.prototype.preventDefault.call(e.nativeEvent);
               choose(role, e, "canvas-right-click");
