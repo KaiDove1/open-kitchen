@@ -1,5 +1,7 @@
 # Open Kitchen
 
+[![CI](https://github.com/KaiDove1/open-kitchen/actions/workflows/ci.yml/badge.svg)](https://github.com/KaiDove1/open-kitchen/actions/workflows/ci.yml)
+
 Open Kitchen is a virtual cafe staffed by AI agents. Its first job is a real one: a mobile drinks cart that pours espresso, cold brew and matcha at farmers markets, festivals and campus pop-ups, where the hard part is finding the right events and pricing for each crowd. A manager splits a mission such as "find pop-ups for spring" into tasks. Scouts search the web in parallel and write leads. An analyst scores each lead against past events. A menu agent and a pricer propose a price plan, a forecaster sizes cups and staff, and a drafter writes an application. An independent checker reads the result and can only fail it. If it passes, it waits for the owner to approve. Every step each agent takes is one row in an append-only `events` table, so any mission can be watched or replayed later, as a plain ops view or as a small 3D cafe where the agents walk out and back.
 
 Only the checker's measurements are real results so far. The forecaster and analyst numbers are pipeline checks on made-up data. See [Results](#results).
@@ -119,6 +121,8 @@ python -m cafe_agents.worker --fake
 ```
 
 Queue a mission from the ops page at http://127.0.0.1:3000/ops, watch its events arrive, and open its replay. Tests: `python -m pytest` in `agents/` (after `pip install -r agents/requirements-dev.txt`), and `npm test` in `web/`.
+
+CI: every push and pull request runs `.github/workflows/ci.yml` on GitHub Actions: the Python tests, the checker's code-layer eval, a schema check on a throwaway Postgres, the web typecheck, lint, unit tests and build, and the browser tests that need no database. It holds no secrets and makes no model call (D-044).
 
 ## Privacy rules
 

@@ -763,3 +763,36 @@ Status is **made** unless marked **proposed** (waiting for Kai).
 - **Cost:** about $0.0034 per check, $0.35 to $0.70 per 100 missions (measured once). The $1.00 mission cap is unchanged.
 - **Process:** Kai decided directly on agent-director's measured proposal; design-critic was not run.
 - **Still to measure:** two more Opus runs, a fresh held-out set, and per-mission counts (docs/MODELS.md "Measure next").
+
+## D-044: CI on every push and pull request, with no secrets and no model calls (2026-12-17, proposed: waits on Kai)
+
+- **Decision:** one GitHub Actions workflow, `.github/workflows/ci.yml`, on `push` and `pull_request`, three jobs:
+  - **python** (Ubuntu, Python 3.11 and 3.13): `python -m pytest` in `agents/`; the checker's code-layer eval
+    (`checker_eval.code_layer()`), failing on any missed seed, wrong kind or false alarm; then `apply_schema.py`
+    twice (it must be safe to rerun) and `check_db.py` against a `postgres:17` service container.
+  - **web** (Node 24): `npm ci`, `typecheck`, `lint`, `test:unit`, `build`.
+  - **browser** (after web passes): Playwright Chromium. First `demo-production.spec.ts` and `dev-only-production.spec.ts` against `next start` on
+    port 3100 with a dummy `DATABASE_URL` (the public `/demo` must work with no database, and `/ops` and every
+    dev-only design page must 404). `cafe-props` and `cafe-line` stay local for now: they read the three.js scene
+    through devtools hooks and scan the canvas pointer by pointer, which is slow on CI's software WebGL.
+    Then `demo.spec.ts` and the cafe specs (`cafe-door`, `cafe-prototype`, `cafe-room`, `cafe-switch-click`)
+    against `npm run dev` on port 3000, the port `playwright.config.ts` expects. The HTML report, test results
+    and server logs are uploaded as an artifact when the job fails.
+- **Why the Python tests need no database:** none of them connects. The worker tests swap the db module for a
+  fake, and the rest use the demo data and in-memory recorders (checked: 149 pass with `DATABASE_URL` and
+  `ANTHROPIC_API_KEY` empty). The Postgres service checks the schema and the db
+  helpers on a real server instead, and the tests stay honest about needing nothing.
+- **Excluded from CI, and why:** every spec that seeds rows through `tests/helpers/seed.ts` (`ops*.spec.ts`,
+  `cafe-replay`, `cafe-upgrade`, `demo-export`); it reads `web/.env.local` and needs a database. `ops-e2e-fake`
+  also needs the Python worker running. The perf project (`cafe-prototype.perf.spec.ts`) runs headed on Kai's
+  laptop and measures his GPU. The cafe specs run on the dev server because the style pages they open
+  (`/cafe/room/concepts`) are dev-only. The checker's model layer and `run_all --live`/`--costs` are excluded
+  because they call a model or read the real database.
+- **No secrets, no model calls:** the workflow sets no API key and calls no model. The Postgres password is a
+  throwaway for a container that lives for one job. `DEMO_MODE` is `true`.
+- **Business-name check in CI:** `demo-bundle.test.ts` fails without `PRIVATE_NAME_PATTERN`, on purpose. CI sets
+  it to the same made-up pattern the checker eval uses (`fictional[[:space:]]*bean`), so the test's code runs but
+  CI does not check the real name. The real-name guard stays local: the commit hook and the test run with the
+  git-ignored `.env`. A repository secret could close the gap later, at the cost of a secret in CI.
+- **Limits:** CI's Chromium renders WebGL in software, so the 3D specs are slower there than on Kai's laptop and
+  their 40-second waits may need raising. Nothing here deploys anything.
