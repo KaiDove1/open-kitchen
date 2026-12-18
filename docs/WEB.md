@@ -28,7 +28,7 @@ and the pin rules (server) and the pin placement (clock) stay with one owner. No
 | Path | Owner | What |
 | --- | --- | --- |
 | `web/lib/contracts/cafe.ts` | `web-architect` | frame, props and text shapes for the cafe replay |
-| `web/lib/cafe/cafeTimeline.ts` | `cafe-3d` | the pure events-to-character-state module (`buildCafeTimeline`, `cafeFrameAt`, `walkProgress`, `handoffVisible`, `characterEvents`), plus `tripRoute.ts`, `placement.ts`, `cameraFrame.ts` and `staticFrame.ts` for the building walks and framing |
+| `web/lib/cafe/cafeTimeline.ts` | `cafe-3d` | the pure events-to-character-state module (`buildCafeTimeline`, `cafeFrameAt`, `walkProgress`, `handoffVisible`, `characterEvents`), plus `tripRoute.ts`, `placement.ts`, `cameraFrame.ts`, `idleDay.ts` and `lineTimeline.ts` for the building walks, framing and the idle day |
 | `web/lib/cafe/wallMap.ts` | `cafe-3d` | pure: map viewBox (x, y) to a point on the wall map's paper |
 | `web/app/cafe/CafeReplayView.tsx`, `web/app/cafe/CafeReplay.tsx` (and any helper beside them) | `cafe-3d` | the client-only 3D room for a replay: walking characters, wall-map outline and pins, handoff line, bubble |
 | `WALL_MAP` in `web/lib/cafe/layout.ts`; the frame mesh in `web/app/cafe/room/` | `cafe-builder` | where the wall map hangs, and its frame and paper |
@@ -155,7 +155,7 @@ New paths (all inside folders that already have an owner):
 | `web/lib/cafe/appearance.ts` | `cafe-3d` | `CAFE_APPEARANCE: CafeAppearanceTable`, one fixed entry per role |
 | `web/app/cafe/CafeFigure.tsx` | `cafe-3d` | the varied figure, `CafeFigureProps`. A NEW file, so `Figure` and `Part` in `CornerScene.tsx` do not change while cafe-builder runs |
 | `LIGHT_SWITCH` and the prop-variety data (plant, chair and laptop kinds) in `web/lib/cafe/layout.ts`; the switch mesh, night windows and lamps, new decor in `web/app/cafe/room/` | `cafe-builder` | the room side |
-| `web/components/LightSwitchButton.tsx`, `web/components/useCafeLighting.ts`, `web/components/CafeCharacterMenu.tsx` (+ `.module.css`) | `web-ui` | the accessible button, the saved state, the menu |
+| `web/components/CafeToolbar.tsx` (+ `.module.css`), `web/components/useCafeLighting.ts`, `web/components/CafeCharacterMenu.tsx` (+ `.module.css`) | `web-ui` | the header with the accessible Day/Night control, the saved state, the menu |
 | `ReplayPlayer.tsx`, `CafeStaffList.tsx` | `web-ui` | wiring: state, button, menu, the staff list's "Actions" button |
 | `web/components/CafeSendDialog.tsx`, `web/components/CafeLookEditor.tsx` (+ `.module.css`), `web/components/useCafeLooks.ts` | `web-ui` | wave 2: the send dialog, the look editor, the saved overrides |
 | `web/app/ops/[id]/replay/sendActions.ts`, and passing it from that folder's page or `ReplayView.tsx` | `web-ui` | wave 2: the only file with the cafe's POST; never imported by `/demo` |
@@ -176,7 +176,7 @@ New paths (all inside folders that already have an owner):
 - **Two ways to switch.** (1) Click the switch mesh on the left wall by the door: `CafeRoom` calls `onLightSwitch`
   (stop the event so it does not select a character behind it; give it an invisible hit box about 0.3 m, like the
   characters'). `cafe-3d` passes `onToggleLighting` through as `onLightSwitch`. (2) The accessible button,
-  `LightSwitchButton` (web-ui): a real `<button type="button" aria-pressed={mode === "night"}
+  `LightSwitchButton` (web-ui; since follow-up 5 the Day/Night control inside `CafeToolbar`): a real `<button type="button" aria-pressed={mode === "night"}
   data-testid="cafe-light-switch">` with the fixed text `CAFE_LIGHTING_TEXT.button` ("Night lighting"), shown above
   the canvas next to the Cafe view / Ops view toggle, only in the cafe view. The canvas is not focusable, so the
   button is the keyboard and screen-reader way; the mesh is the fun way. Both call the same `toggle`.
@@ -441,7 +441,8 @@ allow-list is typed `satisfies Record<keyof ReplayEvent, true>`, so it must), an
 - The URL: the page reads `?art=` once with `parseCafeArtParam(searchParams.get(CAFE_ART.param))` and passes it as
   `ReplayPlayerProps.artOverride` (the player never reads the URL itself, step 13 rule). `/demo` (DemoView) and
   `/ops/[id]/replay` both do this; `/cafe` (cafe-3d) does the same in `CafeView`.
-- The button: `CafeArtButton` in `web/components/CafeArtButton.tsx` (web-ui), beside `LightSwitchButton` and styled
+- The button: `CafeArtButton` in `web/components/CafeArtButton.tsx` (web-ui; since follow-up 5 the Line/Pixel control
+  inside `CafeToolbar`, and the file is deleted), beside `LightSwitchButton` and styled
   like it: `<button type="button" aria-pressed={mode === "pixel"} data-testid="cafe-art-toggle">Pixel art</button>`.
   Shown only in the cafe view. Unpressed is line art, the default.
 - Day and night stay ONE shared state (`useCafeLighting`). Line art maps day to its light style and night to its dark
@@ -485,7 +486,7 @@ New paths (all inside folders that already have an owner):
 | --- | --- | --- |
 | `TOOL_BUILDING_SITES` (and any street waypoint) in `web/lib/cafe/layout.ts`; building meshes in `web/app/cafe/room/` (a new `buildings.ts` or similar, mounted by `CafeRoom`) | `cafe-builder` | positions, paths and the pixel buildings |
 | the itinerary in `web/lib/cafe/cafeTimeline.ts` (`destination`, `leg`, `trip`, a leg-progress helper, `doorOpenness` on legs); `CafeReplayView.tsx` (the `art` swap), a new line-art replay canvas in `web/app/cafe/` (for example `LineReplay.tsx`) and its line buildings; `CafeReplay.tsx` (walkers to buildings, visible outside, building labels); `CafeView.tsx` / `CafeCanvas.tsx` (/cafe: the toggle, both art modes, `?art=`); `docs/CAFE_VIEW.md` | `cafe-3d` | the itinerary, the canvas swap, line buildings, labels |
-| `web/components/useCafeArtMode.ts`, `web/components/CafeArtButton.tsx`; wiring in `ReplayPlayer.tsx`, `web/app/demo/DemoView.tsx`, `web/app/ops/[id]/replay/ReplayView.tsx` | `web-ui` | the hook, the button, `artOverride`, passing `art` to `CafeReplayView` |
+| `web/components/useCafeArtMode.ts`, `web/components/CafeToolbar.tsx` (was `CafeArtButton.tsx`); wiring in `ReplayPlayer.tsx`, `web/app/demo/DemoView.tsx`, `web/app/ops/[id]/replay/ReplayView.tsx` | `web-ui` | the hook, the button, `artOverride`, passing `art` to `CafeReplayView` |
 | the `tool` column in `replayFor` (`web/lib/server/ops/queries.ts`), `toReplayEvent` (`rows.ts`), `rebuildEvent` (`web/lib/demo/exportDemo.ts`); re-running `npm run demo:export -- 414393f0-1bbe-40dd-adea-a91d4a8f3775` | `web-data` | the tool field and the demo re-export |
 | `web/tests/unit/cafe-timeline.test.ts` (itinerary), `cafe-art.test.ts` (art helpers), the demo tests, a new `web/tests/cafe-buildings.spec.ts`; the step 12 cafe spec's "(outside)" lines | `web-qa` | the tests below |
 
@@ -537,6 +538,517 @@ Done when:
 - `/demo` and `/demo?view=cafe` (both arts) still work in the production build with no `DATABASE_URL` (section 5).
 - `/cafe/line` stays a dev-only prototype for now; whether to delete it once the line replay exists goes through
   `deleter`.
+
+**Cafe follow-up 4: the line-art upgrade (2026-12-18, Kai in chat, design-critic's recommendation accepted, D-051).**
+Kai: more detail and depth in line art; the orange "working" glow also while an agent is at a tool building ("when
+they are at the MCP"); docking slots at Square, Web, Weather and Calendar where robots plug in, so they never stand on
+top of each other; a toggle between today's grey-and-white and "a little bit of colour". No new route, no package, no
+schema change, no new event, no new data read. The contract files carry no comments (Kai's rule), so their notes are
+here.
+
+Contracts (web-architect, done) and who produces and reads each piece:
+| Piece | File | Produced by | Read by |
+| --- | --- | --- | --- |
+| `CafeBuildingDocks` (`Partial<Record<CafeRole, CafePoint>>`), optional `CafeBuildingSite.docks` | `web/lib/contracts/cafe.ts` | cafe-builder (`TOOL_BUILDING_SITES` in `layout.ts`) | cafe-3d (`tripRoute.ts`, both art modes), web-qa |
+| `BUILDING_VISITORS` (square: analyst, forecaster, pricer; web: scout_1..3, menu; weather: forecaster; calendar: analyst) | `cafe.ts` | web-architect | cafe-builder (which docks to place), web-qa (every visitor has a dock) |
+| `CAFE_DOCK` (`minSpacingMetres` 0.7, `maxPadHeight` 0.03, `minSignHeight` 1.8) | `cafe.ts` | web-architect | cafe-builder, web-qa |
+| `cafeBuildingStand(site)` (last point of `site.path`, today's stand), `cafeBuildingDock(site, role)` (`site.docks[role]`, else the stand) | `cafe.ts` | web-architect | cafe-3d (`tripRoute.ts`), web-qa |
+| `CafeReplayProps.tint?: CafeLineTint` | `cafe.ts` | web-ui (`ReplayPlayer`), cafe-3d (`/cafe`) | cafe-3d (`LineReplay`; the pixel canvas ignores it) |
+| `CAFE_LINE_TINTS` (`"grey"`, `"colour"`), `CafeLineTint`, `CAFE_LINE_TINT` (`defaultMode` "grey", `storageKey` "open-kitchen:cafe-line-tint", `testAttr` "data-tint"), `CAFE_LINE_TINT_TEXT.button` ("Colour"), `CAFE_LINE_TINT_TEST_IDS.button` ("cafe-tint-toggle"), `isCafeLineTint`, `toggleCafeLineTint`, `readCafeLineTint(storage)`, `writeCafeLineTint(storage, tint)` | `web/lib/contracts/cafeLook.ts` (beside the art mode, same pattern) | web-architect | web-ui (hook, button), cafe-3d (`LineReplay`, `/cafe`), web-qa |
+| `cafeBuildingAccent` (one accent per building: square slate blue, web sage green, weather sky teal, calendar violet; none near the orange working colour) | `web/lib/theme.ts` | web-architect | cafe-3d (colour mode: sign boards and dock pads; may tint the HTML sign label's border in colour mode) |
+
+Every new field and prop is OPTIONAL, so nothing breaks before its owner updates it: no `docks` = today's stand point
+for everyone (the pile-up stays until cafe-builder runs); no `tint` = grey. No crew member must update to keep the
+build green; each must update to deliver its part.
+
+**Docks (both cafes).** Fixed per (building, role), in `layout.ts`, so the pixel cafe loses its pile-up too and the
+timeline needs no `docked` flag. A role with no dock at a building (an agent calling a tool it does not usually call)
+uses `cafeBuildingStand(site)`, today's point.
+- Spacing: any two dock points, across ALL buildings, are at least `CAFE_DOCK.minSpacingMetres` (0.7 m, the agent hit
+  box's width) apart. Seen from the default line camera (azimuth 45 degrees), two robots 0.7 m apart along x overlap on
+  screen by about half a hit box, so 0.7 is the floor, not the aim: use 0.8 m between the four Web docks (or two rows
+  staggered 0.35 m in z). A suggestion that fits today's sites (cafe-builder decides): Web x -3.4, -2.6, -1.8, -1.0;
+  Square x -5.6, -4.9, -4.2; Weather x 0.1; Calendar x 2.3; all at about z 6.7, between the building fronts (about
+  z 6.2) and the road (`TOOL_PAVING.roadZ0` 7.05). Web may widen slightly if needed.
+- Order on a building: in `BUILDING_VISITORS` order, left to right on screen (scout_1 at the far left of Web), so the
+  staff list's order and the picture match.
+- The dock itself (cafe-builder, merged into `parts.tools`, so it costs no draw call in either art): a thin plug pad
+  on the paving (top at most `CAFE_DOCK.maxPadHeight`, 0.03 m, so a robot standing at y 0 does not sink into it) and
+  a slim charging post with a socket and a short cable BEHIND the robot (building side). No booth walls facing the
+  camera: they would hide the robot. The pad top and the post's cap carry the building's accent tag (below).
+- Facing: a robot at a dock is not walking, so `LineAgents` already turns it to face +z (the camera), with the post
+  behind it: it looks plugged in. Pixel does the same through `placementAt`.
+- The walk (cafe-3d, `tripRoute.ts`): a leg's path ends (and the next leg starts) at `cafeBuildingDock(site, role)`.
+  Build the role's way to a building from `site.path` without its last two points (the lane point at the building's
+  x and the stand), then the point on the lane at the dock's x, then the dock, so nobody walks past the dock and back.
+  `legPath` is already cached per `role|from|to`, so the cache holds per-role dock paths with no change. Leg timing
+  does not depend on length, so `buildCafeTimeline` and every frame stay exactly as they are; only positions change.
+  `doorOpenness` is unaffected (every leg still passes `WP_OUTSIDE`, and dock paths change only after it).
+
+**The glow at a building (cafe-3d, renderer only, no new state).** In `LineAgents`' `stepAgent`, an agent glows
+orange when `state === "working"` OR (`state === "away"` AND not walking): exactly the working look (white to accent
+lerp with the slow pulse, accent edges, accent night dots). Walking keeps today's look plus the dashed ring. Pixel is
+unchanged. This is the text-free picture of "it is at the MCP server now"; the staff list already says "(at the Square
+building)".
+
+**Depth (cafe-3d, line day only).** About 2 more draw calls (line about 40 now, about 42 after; budget
+`LINE_STYLE.drawCallBudget` 80). No hatching, no thick lines.
+- Contact darkening (fake ambient occlusion) baked into the vertex colours in `paintShade`
+  (`web/app/cafe/line/lineGeometry.ts`): vertical faces darken towards the ground (for example by up to 20% in the
+  lowest 0.3 m, smoothstep), downward faces (table undersides) a little. Room and building parts only; agents stay
+  white (give `paintShade` the option, or a second function). Numbers live in `LINE_STYLE` (`lineStyle.ts`).
+- One merged static ground-shadow geometry: a soft flat patch under every block that stands on the ground (bottom at
+  most 0.05 m up, taller than 0.1 m, not glass, not floor, paving or slab), slightly larger than its footprint and
+  nudged away from `LINE_STYLE.light`, at y about 0.003, in ONE mesh (transparent dark, `depthWrite` off, polygon
+  offset). Built once in `useRoomParts`, beside the solid geometry. 1 draw call.
+- One `InstancedMesh` of soft disc shadows under the 10 agents (radial alpha texture, black), its instance matrices
+  set each frame from the agents' positions (not their sway lift). 1 draw call.
+- Night: both shadow meshes are hidden (`visible` false, so 0 draw calls); night stays the dot style.
+
+**Colour (line only).** A sub-setting of line art, not a third art mode: `CafeArtMode`, `?art=` and the "Pixel art"
+button stay exactly as they are. In pixel mode the tint is ignored and its button is not shown.
+- State: `useCafeLineTint()` in `web/components/useCafeLineTint.ts` (web-ui), built like `useCafeArtMode`
+  (`useSyncExternalStore`, server snapshot `CAFE_LINE_TINT.defaultMode`, a stable `toggle`), returning
+  `[tint, toggle]`; toggling writes `open-kitchen:cafe-line-tint`. One value for the whole site, like the lighting.
+- No `?tint=` parameter in v1. `?art=` exists because a link (and `/demo`) may need to force an art; the tint is a
+  look preference, the button and the saved value are enough, and tests set it with the button or with
+  `localStorage` in an init script. Add a parameter only if Kai wants to share a coloured link.
+- The button: `CafeTintButton` in `web/components/CafeTintButton.tsx` (web-ui; since follow-up 5 the Grey/Colour
+  control inside `CafeToolbar`, and the file is deleted), styled like `CafeArtButton` and
+  placed right after it: `<button type="button" aria-pressed={tint === "colour"} data-testid="cafe-tint-toggle">Colour</button>`.
+  Rendered ONLY when the art is "line" (in the cafe view of the replay and `/demo`, and on `/cafe`).
+- The canvas: `LineReplay` takes `tint` and writes `data-tint="grey" | "colour"` (`CAFE_LINE_TINT.testAttr`) on its
+  wrapper beside `data-art` and `data-lighting`. The pixel wrapper has no `data-tint`.
+- The palette (cafe-3d, `lineStyle.ts`): by MATERIAL, soft and light (wood, leather, brick, plants, steel and glass,
+  paper and cream, fabrics), low saturation so the room still reads as line art; one accent per building from
+  `cafeBuildingAccent`, used only on that building's sign board and dock pads (blocks tagged `accent`). Agents stay
+  white in both tints, so orange keeps meaning "working". Edges stay grey.
+- The swap costs 0 draw calls: build the grey and the colour vertex-colour arrays once in `useRoomParts` and copy
+  the chosen one into the existing `color` attribute (`needsUpdate`) when `tint` changes; no new mesh, no new material.
+- Night stays monochrome dots in v1 (the tint is kept and applies again at day).
+
+**Signs at the roof line (cafe-builder, both arts).** Each building's sign board and `site.sign` move up to the roof
+line, so docked robots (about 1.5 m tall) and their bubbles do not cover them: `site.sign[1] >= CAFE_DOCK.minSignHeight`
+(1.8 m), on the front roof edge facing +z (on short posts where the roof is low, Weather and Calendar), not hidden by
+the building's roof props from the default line and pixel cameras. The HTML labels follow `site.sign` with no code
+change.
+
+**Carry-overs (cafe-3d).**
+- `/cafe` in line mode opens the character menu on left click and right-click (web-qa's `test.fixme` in
+  `web/tests/cafe-line-life.spec.ts`). `IdleLineReplay` takes and passes `onCharacterMenu`; `CafeCanvas` holds the
+  open request and mounts web-ui's `CafeCharacterMenu` with `cafeCharacterActions(role, false)` (send disabled, "Demo:
+  read only"). "Details" just closes (no panel on `/cafe`); "Configure" opens `CafeLookEditor` with the
+  `useCafeLooks()` the page already uses. Pixel `/cafe` is not changed.
+- `useIdleDay` can draw one wrong frame at the loop wrap: `tRef` wraps to the start in the tick, but the new frame
+  reaches `LineReplay`'s `latest` only after React commits. Set them together: when the count changes, keep `tRef` at
+  its previous value, `setFrame` the new frame, and write the new `t` into `tRef` in a layout effect after that frame
+  commits (or hand the renderer one ref holding both). Either way no placement ever pairs an old frame with a new t.
+- The idle day (`web/lib/cafe/idleDay.ts`): add the menu agent's task (start about 6 s, finish about 17.5 s), so for a
+  few seconds all four Web docks are taken at once on `/cafe`. cafe-3d reports the exact replay-ms window in its note
+  (web-qa's browser checks use it). The pricer may visit Square too.
+
+New paths (all inside folders that already have an owner): `web/components/useCafeLineTint.ts` and
+`web/components/CafeTintButton.tsx` (web-ui; later folded into `CafeToolbar` and deleted); new test files under `web/tests/` (web-qa).
+
+Files per crew member:
+| Crew member | Files |
+| --- | --- |
+| `cafe-builder` | `web/lib/cafe/layout.ts` (`docks` in `toolSite` / `TOOL_BUILDING_SITES`, `sign` raised), `web/app/cafe/room/toolBuildings.ts` (pads, posts, sign boards moved), `web/app/cafe/room/block.ts` (optional `accent?: CafeBuildingId` on `Block`, and a way for a `Pen` to set it; pixel's `Blocks.tsx` ignores it) |
+| `web-ui` | `web/components/useCafeLineTint.ts`, `web/components/CafeTintButton.tsx`, `web/components/ReplayPlayer.tsx` (button only when `inCafe && art === "line"`; pass `tint` to `CafeReplayView`, which already spreads its props) |
+| `cafe-3d` A (carry-overs) | `web/app/cafe/useIdleDay.ts`, `web/app/cafe/IdleLineReplay.tsx`, `web/app/cafe/CafeCanvas.tsx` (line branch: the menu), `web/lib/cafe/idleDay.ts` |
+| `cafe-3d` B (the upgrade) | `web/lib/cafe/tripRoute.ts`, `web/lib/cafe/lineStyle.ts`, `web/app/cafe/line/lineGeometry.ts`, `LineRoom.tsx`, `LineAgents.tsx`, `LineReplay.tsx`, `web/app/cafe/BuildingLabels.tsx` (optional accent border), `web/app/cafe/CafeCanvas.tsx` and `IdleLineReplay.tsx` (`useCafeLineTint`, `CafeTintButton`, `tint`), `docs/CAFE_VIEW.md` (9.10 and the line notes) |
+| `web-qa` | `web/tests/unit/cafe-docks.test.ts`, `web/tests/unit/cafe-line-tint.test.ts`, `cafe-trips.test.ts` and `cafe-idle-day.test.ts` (updates), `web/tests/cafe-line-life.spec.ts` (the fixme becomes a test), a new `web/tests/cafe-line-upgrade.spec.ts` |
+
+Order (waves; members in one wave share no file):
+```
+wave 0 (done)   web-architect (contracts, this plan, D-051)
+wave 1          cafe-builder (docks, pads and posts, accent tags, signs up)
+                web-ui (useCafeLineTint, CafeTintButton, ReplayPlayer wiring)
+                cafe-3d A (/cafe line menu, useIdleDay wrap fix, menu agent in the idle day)
+wave 2          cafe-3d B (dock walks, glow at a building, depth, colour palette and swap, /cafe tint, CAFE_VIEW.md)
+wave 3          web-qa --> test-runner, reviewer, privacy-check
+```
+- The three in wave 1 share no file. cafe-3d A does not touch `CornerScene.tsx`, `artStyles.ts`,
+  `InstancedFloor.tsx`, `lineGeometry.ts` or anything that reads `Block`, so cafe-builder's `block.ts` change cannot
+  break it mid-run; cafe-builder touches nothing outside `layout.ts` and `room/`; web-ui touches only
+  `web/components/`. A type error in another member's half-written file is not yours (section 1, cafe upgrade).
+- cafe-3d B waits for cafe-builder (it walks to the docks, reads the `accent` tags and draws shadows under the new
+  pads and posts), for web-ui (`/cafe` uses the same hook and button) and for cafe-3d A (same `CafeCanvas.tsx`).
+- Until cafe-3d B runs: the pads and posts are drawn but robots still stop at today's stand (today's `tripRoute`
+  reads the stand); once B rewires `tripRoute`, both arts use the docks at once. The Colour button flips and is
+  saved but changes nothing on the canvas. Nothing breaks in between.
+- `web-data` is skipped: no data change.
+
+Done when:
+- `npm run typecheck`, `npm run lint` and `npm run test:unit` pass; no new comment in any changed code file.
+- Unit (web-qa): every role in `BUILDING_VISITORS[b]` has `TOOL_BUILDING_SITES[b].docks[role]` (9 docks: Web 4,
+  Square 3, Weather 1, Calendar 1); every pair of dock points across all buildings is at least 0.7 m apart (the four
+  Web docks at least 0.8 m, or staggered rows); every dock is on the paving (`TOOL_PAVING` x0..x1, z0..roadZ0) and
+  outside every building's footprint; every `site.sign[1] >= 1.8`; `cafeBuildingDock` falls back to the stand for a
+  role with no dock; `legPath(role, "seat", b)` ends at the role's dock, `legPath(role, b, "seat")` starts there, and
+  `legPath(role, a, b)` runs dock to dock; the existing itinerary tests in `cafe-trips.test.ts` and the door tests pass
+  unchanged (same `destination`, `leg` and `trip`, same timing); the tint helpers (missing, wrong or throwing storage
+  gives "grey", the saved value otherwise, `writeCafeLineTint` never throws, `toggleCafeLineTint` flips); no
+  `cafeBuildingAccent` hue lies within 30 degrees of `LINE_STYLE.accent`.
+- Browser (web-qa; `page.clock` to reach the idle-day window cafe-3d reports): on `/cafe?art=line` with scouts 1-3
+  and the menu agent docked at Web, a left click and a right-click at each one's projected chest point (from
+  `LINE_CAMERA` and the `fitZoom` rule) opens `[data-testid=cafe-character-menu]` labelled for THAT role, 4 of 4; the
+  `test.fixme` in `cafe-line-life.spec.ts` is a passing test. At the same moment, in day and grey, a pixel sampled at
+  each docked robot's chest is within 20 degrees of hue of `LINE_STYLE.accent` (the glow), and a seated idle agent's is
+  not.
+- Colour (web-qa): on `/cafe?art=line` and `/demo?view=cafe` (line) the "Colour" button is unpressed and the canvas
+  has `data-tint="grey"`; a click gives `aria-pressed="true"` and `data-tint="colour"`; it survives a reload; a fresh
+  context starts grey; after "Pixel art" (or with `?art=pixel`) there is no Colour button and no `data-tint`;
+  switching back to line shows colour again; night with colour works (`data-lighting="night"`, no error); no request
+  to `/api` while toggling.
+- Draw calls (`?stats`, at `busiestMs` on `/demo?view=cafe&art=line`, and on `/cafe?art=line`): line day grey under
+  80 and at most 3 above its count before this follow-up (about 42 expected); line day colour EQUAL to line day grey;
+  line night not above its count before. Pixel under 150 and equal to its count before (docks and posts are in the
+  instanced lists).
+- Pixel unchanged apart from the docks and the raised signs: the pixel specs (`cafe-replay`, `cafe-door`,
+  `cafe-upgrade`, `cafe-art`, `cafe-buildings`) pass, changed only where one asserts a stand point; at the scouts'
+  busiest point on `/demo?view=cafe&art=pixel` no two scouts stand on the same spot.
+- `useIdleDay`: across three loop wraps on `/cafe?art=line` no agent jumps for one frame (web-qa may unit-test it if
+  cafe-3d moves the tick into a pure helper; otherwise Kai checks by eye).
+- `/demo` and `/demo?view=cafe` (both arts, both tints) still work in the production build with no `DATABASE_URL`
+  (section 5).
+
+**Cafe follow-up 5: the tool buildings move across the street, robots get colour and their own looks, a live wall
+clock, the black header (2026-12-18, Kai in chat; Kai left the details to us, D-052).** Kai: the Square, Web, Weather
+and Calendar buildings block the view of the cafe ("maybe replace it with the buildings that's in front of the
+door"); robots with colour and more uniqueness; more colour on the outside buildings; a clock inside the cafe; a
+black header. No new route, no package, no schema change, no new event, no new data read. Builds on follow-up 4.
+
+Contracts (web-architect, done; all additive, so no crew member's code breaks before it updates):
+| Piece | File | Produced by | Read by |
+| --- | --- | --- | --- |
+| `CAFE_CLOCK` (`tickMs` 1000, `reducedTickMs` 60000, `testAttr` "data-clock"), `CafeClockHands`, `cafeClockHands(date, reducedMotion = false)`, `cafeClockText(date)` | `web/lib/contracts/cafe.ts` | web-architect | cafe-builder (pixel `WallClock`), cafe-3d (line hands, `data-clock`), web-qa |
+| `CAFE_ROBOT_HEADS`, `CAFE_ROBOT_ANTENNAS`, `CAFE_ROBOT_GEAR`, `CafeRobotHead`, `CafeRobotAntenna`, `CafeRobotGear`, `CafeRobotLook`, `CafeRobotLookTable`, `CAFE_ROBOT_LOOKS` (one fixed look per role) | `web/lib/contracts/cafeLook.ts` | web-architect | cafe-3d (`agentGeometry.ts`), web-qa |
+| `cafeRoleColor` (one colour per role, `satisfies Record<CafeRole, string>`) | `web/lib/theme.ts` | web-architect | cafe-3d (line robots in the Colour tint), web-qa. web-ui may later show it as a dot in the staff list; not in this follow-up |
+
+- `cafeClockHands` gives each hand's angle in radians, CLOCKWISE from 12 o'clock, from the browser's LOCAL time
+  (`getHours`, `getMinutes`, `getSeconds`). A face whose front is local +z turns a hand with `rotation.z = -angle`.
+  With `reducedMotion` the seconds are dropped (hour and minute only change once a minute) and `second` is `null`
+  (hide that hand). `cafeClockText` is "HH:MM", 24 hours, zero-padded. The clock shows the viewer's real time on
+  every page, a replay included: it is a clock on the cafe's wall, not the replay clock (that one is in the player).
+- `CafeBuildingSite` does not change, but `facing` and `footprint` are used with a turn for the first time. Their
+  meaning: `at` is the footprint's centre on the ground; `footprint` is [width along the front, depth]; `facing` turns
+  the building the way `Pen.at` does (0: front faces +z; pi/2: front faces +x, width runs along z).
+
+**1. The tool buildings across the street (cafe-builder, then cafe-3d).** The buildings "in front of the door" are
+the row of five generic buildings in `room/backdrop.ts` across the street west of the door: fronts on x = -11.2,
+facing +x, z -6.5..6.2, with the far sidewalk x -11.2..-10.0, the road x -10.0..-7.7 and the near pavement x
+-7.7..-5.65 (the last two in `shell.ts`, z -3.65..3.65), and two cars on the road at x -9.
+- Why there. Both default cameras look from +x, +z, so everything at x < -5.5 lies behind the left wall's plane and
+  can never cover the room. The far sidewalk is far enough out that the sight line from a dock (at the robot's feet)
+  to the camera crosses the left wall ABOVE its top (2.86 m with the cap): at 3.39 m for the line camera and 4.01 m for
+  the pixel camera, for all nine docks below (computed 2026-12-18). So docked robots are seen whole, feet included.
+  And the walk from the door is one road crossing: at most about 8.5 m from `WP_OUTSIDE` to any dock (today up to
+  about 17 m).
+- Placement (`TOOL_BUILDING_SITES`, all four with `facing` pi/2, `BUILDING_SCALE` stays 1.35):
+
+  | Building | Centre z | Width along the street | Docks: x -10.6, z in `BUILDING_VISITORS` order |
+  | --- | --- | --- | --- |
+  | `square` | -2.1 | 2.3 | analyst -1.3, forecaster -2.1, pricer -2.9 |
+  | `web` | 0.7 (across from the door, z 1.0) | 2.7 | scout_1 1.9, scout_2 1.1, scout_3 0.3, menu -0.5 |
+  | `weather` | 3.0 | 1.5 | forecaster 3.0 |
+  | `calendar` | 5.0 | 1.9 | analyst 5.0 |
+
+  - Each building's front-most block (stoop, door, sign) sits at x <= -11.2, so `at[0]` = -11.2 minus that
+    building's front reach after scaling (about 1.0 to 1.5 m). At least 0.2 m between neighbours along z.
+  - Larger z is further LEFT on screen, so the first visitor gets the largest z (scout_1 left of the other Web
+    robots), the follow-up 4 rule "left to right on screen" in the new direction. Every pair of docks is at least
+    0.8 m apart (`CAFE_DOCK.minSpacingMetres`; the closest are menu -0.5 and the analyst at Square -1.3).
+  - The pad sits on the far sidewalk; the post goes 0.22 m BEHIND the robot towards the building, which is now -x
+    (x -10.82), so turn the dock drawing by `facing` too.
+  - `site.path` = `[WP_OUTSIDE, [-10.1, 0, DOOR.z], [-10.1, 0, centre z], [-10.6, 0, centre z]]`. The walk line is
+    x -10.1 on the far sidewalk; the last point is the stand (only a role with no dock uses it).
+  - `sign`: on the front at the roof line, facing +x: `[front x + 0.05, >= 1.8, centre z]`; follow-up 4's rule stays
+    (`CAFE_DOCK.minSignHeight`, not hidden by roof props from either default camera).
+  - `placeScaled(list, scale, to, turn = 0)` in `room/block.ts`: turn each block's position about the origin the way
+    `Pen` turns (pi/2 maps local +z to world +x) and add `turn` to `block.turn`.
+  - The generic west building at z -6.5..-3.6 stays (it closes the row behind Square); the other four go.
+- The street.
+  - The front plaza is removed (follow-up 3's `TOOL_PAVING`: the kerb at z 4.4..8.15, the road at z 8.15..9.15, the
+    lane south from the door). In its place a plain sidewalk along the room's open front: kerb, z 3.65..5.15,
+    x -7.7..5.65, with nothing on it taller than 0.3 m, so nothing stands between the camera and the room.
+  - The west road and near pavement run on to z 6.5, like the far sidewalk.
+  - The lane from the door now runs WEST: a darker paved strip (asphalt, like the old lane) on the near pavement from
+    the doorway to the road (x -7.7..-5.65, z `DOOR.z` +- 0.3) and a zebra crossing on the road (x -10.0..-7.7,
+    z `DOOR.z` +- 0.4, cream stripes about 0.25 m wide).
+  - No car on the west road between z -3.65 and 6.5: from the line camera a car there hides the legs of the docked
+    robots behind it. Both cars move to the north street (z -7.8..-5.6), turned to run along x (`car()` gets a turn).
+  - The near-pavement trees, lamps, bench and postbox stay; nothing new taller than 2.4 m between x -7.7 and -5.65.
+  - `TOOL_PAVING` is replaced in `layout.ts` by one object (suggested name and fields; cafe-builder may rename and says
+    so in its note): `TOOL_STREET = { frontX: -11.2, dockX: -10.6, walkX: -10.1, farWalk: { x0: -11.2, x1: -10.0 },
+    road: { x0: -10.0, x1: -7.7 }, nearWalk: { x0: -7.7, x1: -5.65 }, z0: -3.65, z1: 6.5,
+    frontWalk: { x1: 5.65, z0: 3.65, z1: 5.15 }, crossing: { z0: DOOR.z - 0.4, z1: DOOR.z + 0.4 } }`.
+  - No new draw calls: all of it stays in the instanced `tools`, `backdrop` and room lists.
+- The walk to a dock (cafe-3d, `tripRoute.ts`). The lane point before a dock is the dock projected onto the walk line:
+  it keeps the ACROSS-the-front coordinate of `site.path`'s second-to-last point and takes the ALONG-the-front
+  coordinate of the dock. Work it out from `site.facing` (along-the-front direction = (cos facing, -sin facing) in
+  x, z), not from a building id: facing 0 gives today's `{ x: dock.x, z: lane.z }`, facing pi/2 gives
+  `{ x: lane.x, z: dock.z }`. Leg timing is unchanged.
+- A docked robot faces `site.facing` (both arts: `LineAgents` and `placementAt`), so its post is right behind it and
+  it shows the camera a three-quarter front.
+- Camera reframe (cafe-3d, `cameraFrame.ts`). Same view directions as today, re-centred on the room plus the street
+  (projected box of the room, the four buildings and the street: 18.2 x 12.7 m for the line camera):
+  - `LINE_CAMERA.target` [-4.9, 0.9, 0.4], `fitWidthMetres` 18.4, `fitHeightMetres` 12.7. The camera position is
+    target + [12.2, 8.1, 8.0] (= [7.3, 9.0, 8.4]; that is today's offset from [10, 9, 10] to [-2.2, 0.9, 2.0]). Put the
+    offset in `LINE_CAMERA` and derive the position in `LineReplay`, so the two never drift apart.
+  - `PIXEL_CAMERA.target` [-3.0, 1.0, 1.4], `position` [12.4, 18.1, 19.7] (today's offset x 1.05). The whole scene
+    then fits a canvas of aspect 1.35 or wider (normalised box x -1.33..1.35, y -0.92..0.78).
+  - Zoom and orbit limits unchanged. Tune by eye; the room may not come out more than 5% smaller than today.
+
+**2. Robots: colour and their own looks (cafe-3d; line art).**
+- Looks: `CAFE_ROBOT_LOOKS` (contract). One merged geometry per (role, seated or standing): `buildAgentGeometry(standing,
+  look)`, cached, so each agent keeps the same meshes as today (0 new draw calls). Heads: `rounded` (today's), `dome`
+  (rounded top), `wide` (about 30% wider, shorter), `tall` (about 30% taller, narrower), `round` (a cylinder face).
+  Antennae: `ball` (today's), `twin`, `dish`, `loop`, `none`. Gear, by job: `bow_tie` manager, `satchel` scouts (strap
+  and bag at the hip), `chef_hat` menu agent, `magnifier` analyst, `price_tag` pricer (on a string at the chest),
+  `umbrella` forecaster (folded at the side), `pen` drafter, `clipboard` checker. Each gear at most 6 primitives,
+  inside the 0.7 m hit box, never over the face; a hat or antenna may add up to 0.15 m of height. The three scouts
+  share their gear and differ in head, antenna and colour. Shapes show in both tints and at night (the dots sample
+  the new solids).
+- Colour, ONLY in the Colour tint: the body and head panels take `cafeRoleColor[role]` mixed onto white (start at 0.55);
+  the face and edges stay as they are. The grey tint keeps today's white robots. This replaces follow-up 4's "agents
+  stay white" (D-051); the halo below keeps orange meaning "working".
+- The glow over a coloured robot: when an agent glows (working, or at a building and not walking), the body lerps
+  from its resting colour (white or the role tint) to `LINE_STYLE.accent` with today's pulse, its edges turn accent,
+  AND a halo shows: a second mesh per agent on the SAME solid geometry, `side: BackSide`, colour `LINE_STYLE.accent`,
+  scaled about 1.12 around the body centre, visible only while glowing (day, both tints). A hidden mesh costs no
+  draw call; worst case all 10 glow, +10 (line stays under 80). Night: today's accent dots, no halo.
+- Colour rules (checked by web-qa): every `cafeRoleColor` hue is at least 60 degrees from `LINE_STYLE.accent` (#e8594a,
+  hue about 6) and from `LINE_STYLE.night.accent` (no red, orange or pink); every pair differs by Delta-E (CIE76) at
+  least 15 (closest today: menu and drafter, 16.9); neighbours at one table also differ in lightness. Ten colours
+  cannot all be told apart by every colour-blind viewer, so colour is a hint: the shapes, the labels and the staff
+  list carry who is who.
+- Pixel: no change. Its staff already differ by role (`CAFE_APPEARANCE`: skin, hair, outfit, accessory, build, plus
+  the Configure editor); the outfit colour is the pixel identity.
+
+**3. More colour outside (cafe-3d and cafe-builder; the line Colour tint only).** Blocks from `parts.backdrop` and
+`parts.tools` mix toward their OWN pixel colour (`COLOURS`) at a new `LINE_STYLE.colour.outsideStrength` (start at
+0.6) instead of the soft material tint, so brick, cream, sage, the awnings and the four buildings' walls read; the
+backdrop fade in the Colour tint goes down to at most 0.45 (grey keeps 0.62). cafe-builder also tags each tool
+building's roof trim and door frame `accented(id)` (besides the sign board and pads), so each building carries its
+`cafeBuildingAccent`. Same vertex-colour swap, 0 draw calls. The grey tint and the pixel art are unchanged.
+
+**4. The wall clock (cafe-builder and cafe-3d).** A clock already hangs on the left wall at `WALL_CLOCK` (z -0.95,
+y 2.3, size 0.36): the shell's static `clock()` in `room/decor.ts` (both arts) and, in front of it in pixel only,
+the clickable `WallClock` (`prop-clock`, spins on a click) in `room/RoomProps.tsx`. It stays there (the left wall
+faces +x, so both default cameras see it) and comes alive.
+- Bigger: planned as size 0.5 at y 2.25. As built it is size 0.7 at z 0.9, y 1.9, between the chalkboard and the
+  sconce: at the planned spot web-qa found it read as a pale blob behind the pergola beam (z 0) in pixel. The new
+  spot is clear of the beam and below the wood rail (2.58); it has a dark rim, dark hands and a red second hand.
+- The shell's `clock()` keeps its frame, face and four ticks and loses its two fixed hands (they would show behind
+  the live ones in pixel and be wrong in line).
+- Pixel (cafe-builder, `WallClock`): in `useFrame`, recompute only when `CAFE_CLOCK.tickMs` (reduced motion:
+  `reducedTickMs`) has passed since the last time, set the hands from `cafeClockHands(new Date(), reduced)` with
+  `rotation.z = -angle`. Add a thin second hand (+1 draw call; hidden under reduced motion). The click spin adds one
+  full turn to the minute hand and ends on the real time; no spin under reduced motion. Read the media query once on
+  mount.
+- Line (cafe-3d): one `LineSegments` with three segments (hour, minute, second) just in front of the face at
+  `WALL_CLOCK`, positions rewritten per tick (1 draw call), in the edge colour by day and the dot colour at night;
+  under reduced motion hour and minute only, once a minute.
+- Test hook: cafe-3d writes `data-clock="HH:MM"` (`cafeClockText`) on the canvas wrapper of the pixel replay, the line
+  replay and `/cafe` (both arts), only when the text changes.
+
+**5. The black header.** web-ui's `CafeToolbar` (`web/components/CafeToolbar.tsx`, `data-testid
+="cafe-toolbar"`; segmented Line/Pixel, Grey/Colour (line only), Day/Night, same test ids and accessible names as
+the old buttons). web-ui wires it into `ReplayPlayer`; cafe-3d mounts it at the top of `/cafe`
+(`app/cafe/page.tsx` and `CafeCanvas.tsx` / `CafeView.tsx`) in place of the separate buttons, fed by the existing
+hooks (`useCafeArtMode`, `useCafeLineTint`, `useCafeLighting`).
+- The old separate buttons `CafeArtButton`, `CafeTintButton` and `LightSwitchButton`, and `web/lib/cafe/staticFrame.ts`
+  (the frozen `/cafe` scene, replaced by the idle day), were deleted on 2026-12-18 with Kai's approval: nothing
+  imported them any more. Earlier sections of this file that name them describe how they were built at the time.
+
+Files per crew member (no new path; every file has an owner already):
+| Crew member | Files |
+| --- | --- |
+| `cafe-builder` | `web/lib/cafe/layout.ts` (`TOOL_BUILDING_SITES` turned and moved, docks, `TOOL_STREET` replacing `TOOL_PAVING`, `WALL_CLOCK`), `web/app/cafe/room/toolBuildings.ts` (front sidewalk, lane, crossing, turned placement and docks, accent trims), `room/block.ts` (`placeScaled` turn), `room/backdrop.ts` (four west buildings out, cars to the north street), `room/shell.ts` (road and near pavement to z 6.5), `room/decor.ts` (clock without hands), `room/RoomProps.tsx` (live `WallClock`) |
+| `cafe-3d` C (wave 1) | `web/app/cafe/line/agentGeometry.ts`, `LineAgents.tsx` (looks, role tint, halo), `web/lib/cafe/lineStyle.ts` (agent colour mix, halo, `outsideStrength`), `web/app/cafe/line/lineGeometry.ts`, `LineRoom.tsx` (outside colour, clock hands; a new `LineClock.tsx` beside them if simpler), `web/app/cafe/page.tsx`, `CafeCanvas.tsx` / `CafeView.tsx` (`CafeToolbar`, `data-clock`), `CafeReplay.tsx` and `line/LineReplay.tsx` (`data-clock`) |
+| `cafe-3d` D (wave 2) | `web/lib/cafe/tripRoute.ts` (lane point by facing), `web/lib/cafe/placement.ts` and `line/LineAgents.tsx` (dock facing), `web/lib/cafe/cameraFrame.ts` and `line/LineReplay.tsx` (reframe, camera offset), `docs/CAFE_VIEW.md` |
+| `web-qa` | `web/tests/unit/cafe-trips.test.ts` and `cafe-docks` checks (new street), a new `web/tests/unit/cafe-street.test.ts` and `cafe-robots.test.ts` (or similar), `web/tests/cafe-line-life.spec.ts` (`WEB_BUILDING` and camera targets), a new `web/tests/cafe-street.spec.ts` (or similar) |
+
+Order (waves; members in one wave share no file):
+```
+wave 0 (done)   web-architect (contracts, this plan, D-052)
+                [still running from follow-up 4: cafe-3d B; web-ui (menu, panel, CafeToolbar)]
+wave 1          cafe-builder (street, buildings across, docks, clock size, live pixel hands)
+                cafe-3d C (robot looks and role colours, halo, outside colour, line clock, /cafe CafeToolbar, data-clock)
+wave 2          cafe-3d D (lane point by facing, dock facing, camera reframe, CAFE_VIEW.md)
+wave 3          web-qa --> test-runner, reviewer, privacy-check
+```
+- Wave 1 waits for follow-up 4's cafe-3d B (same files: `LineAgents`, `lineGeometry`, `LineRoom`, `LineReplay`,
+  `CafeCanvas`, `tripRoute`) and for web-ui's current run (`CafeToolbar`'s props final; web-ui is in `components/`).
+- cafe-builder and cafe-3d C may run together: no shared file. cafe-3d C leaves `CornerScene.tsx`, `artStyles.ts`,
+  `InstancedFloor.tsx`, `tripRoute.ts`, `placement.ts` and `cameraFrame.ts` alone; cafe-builder touches only
+  `layout.ts` and `room/`. cafe-3d C reads `WALL_CLOCK` at run time, so a new size mid-run breaks nothing. A type error
+  in the other's half-written file is not yours (cafe upgrade rule).
+- cafe-3d D waits for cafe-builder: it walks to the new docks and frames the new street.
+- Between waves 1 and 2 the build stays green, but: the camera still frames the old spot (the street is half out of
+  the picture on the left), and the old lane rule sends a robot from the walk line diagonally to a point at x -10.6
+  and then along the row of docks to its own. One unit test fails from cafe-builder's run until web-qa rewrites it in
+  wave 3: `cafe-trips.test.ts` "the way in reaches the front walk at the dock's x" (it asserts the old direction).
+  `cafe-line-life.spec.ts` (`WEB_BUILDING` at x -2.3, z 7, and drags about the old `LINE_CAMERA.target`) needs the new
+  numbers too. Nothing else reads `TOOL_PAVING` (checked).
+- web-data: skipped (no data change). web-ui: nothing new beyond its current run.
+
+Done when:
+- `npm run typecheck`, `npm run lint` and `npm run test:unit` pass; no new comment in any changed code file.
+- Unit (web-qa), the street: every site has `facing` pi/2; every building's turned footprint lies at x <= -11.2 and
+  overlaps no other (at least 0.2 m apart along z); all 9 docks are at x -10.6, inside the far sidewalk and its z
+  range, outside every footprint, every pair at least 0.8 m apart; inside each building, `BUILDING_VISITORS` order is
+  descending z; every `site.path` starts at `WP_OUTSIDE` and no later point has x > -6.3; every `sign[1] >= 1.8` and
+  each sign is at or in front of its building's front; no block of `parts.tools` or `parts.backdrop` taller than
+  0.3 m stands on the west road (x -10.0..-7.7, z -3.65..6.5) or on the front sidewalk (z > 3.65, x > -7.7).
+- Unit, sight lines: for each dock, the line from the dock at y 0 to the pixel camera position, and the ray from the
+  dock along the line camera's offset, both cross the plane x = -5.5 above 2.86 m or outside z -3.65..3.5 (today 3.39
+  and 4.01 m).
+- Unit, walks: from `WP_OUTSIDE` to any visitor's dock is at most 9 m along `legPath`; the point before each dock has
+  the walk line's x (-10.1) and the dock's z; a building-to-building leg never comes within 0.8 m of the door plane;
+  every existing itinerary, timing and door test passes unchanged.
+- Unit, clock: `cafeClockHands` at 15:30:45 gives hour 105.375, minute 184.5 and second 270 degrees (in radians); at
+  12:00:00 and 00:00:00 all 0; with `reducedMotion` `second` is null and every second inside one minute gives the
+  same hands; `cafeClockText` gives "09:05" and "00:00".
+- Unit, robots: `CAFE_ROBOT_LOOKS` has the 10 roles, every value in its list, no two roles with the same (head,
+  antenna, gear); `cafeRoleColor` has 10 distinct colours, each hue at least 60 degrees from both accents, every
+  pair Delta-E76 >= 15.
+- Browser (web-qa): on `/cafe?art=line`, `/cafe?art=pixel` and `/demo?view=cafe` (both arts) the four signs are on the
+  page and no sign's label centre lies inside the room's projected floor (from the camera in `cameraFrame.ts`); at
+  the idle-day window cafe-3d reports (scouts 1-3 and the menu agent at Web), a left click at each docked robot's
+  projected chest opens the menu for THAT role, 4 of 4, in line art; in pixel no two robots share a spot.
+- Browser, colour: with Colour on, by day, a pixel sampled at a seated idle robot's chest is within 30 degrees of hue of
+  its `cafeRoleColor` for 3 roles; a working or docked robot's within 20 degrees of `LINE_STYLE.accent` with Colour on
+  AND off.
+- Browser, clock: with `page.clock` set to 10:10:00 local, the wrapper's `data-clock` is "10:10"; 60 s later "10:11"; the
+  same with reduced motion emulated; no request to `/api`.
+- Browser, header: `/cafe` shows `[data-testid=cafe-toolbar]`; its three switches flip `aria-pressed` and the canvas's
+  `data-art`, `data-tint`, `data-lighting`; the Grey/Colour switch shows in line art only.
+- Draw calls (`?stats`, at `busiestMs` on `/demo?view=cafe` and on `/cafe`): line day at most follow-up 4's count + 1
+  (clock hands) + the number of agents glowing at that moment, and under 80; line Colour equal to line grey; line night
+  at most follow-up 4's night count + 1; pixel at most follow-up 4's count + 1 (second hand), under 150. The move adds 0.
+- `/demo` and `/demo?view=cafe` (both arts, both tints) still work in the production build with no `DATABASE_URL`.
+
+**Cafe follow-up 6: a fifth tool building, Phone (2026-12-18, Kai in chat; Kai left the details to us, D-053).** Kai:
+"Add like a telephone, like old school like telephone pole, but make a futuristic one, and one booth for that ... but
+don't tell any of the agents to go there right now." A futuristic telephone pole and one phone booth across the
+street, with one docking slot and no visitors. It stands for a future phone tool (for example, calling suppliers);
+there is no phone MCP tool today, so no `ReplayTool` maps to it and nobody walks there. No new route, no package, no
+schema change, no new event, no new data read, no change to the idle day or the timeline. Builds on follow-up 5.
+
+Contracts (web-architect, done):
+| Piece | File | Produced by | Read by |
+| --- | --- | --- | --- |
+| `"phone"` added (last) to `CAFE_BUILDING_IDS`, so to `CafeBuildingId`, `CafePlace` and every `Record<CafeBuildingId, ...>` | `web/lib/contracts/cafe.ts` | web-architect | cafe-builder (`TOOL_SPOTS`, `DOCK_ZS`, `TOOL_BUILDING_SITES`, `MAKERS`), cafe-3d (`BuildingLabels` iterates the ids: a fifth label with no code change), web-qa |
+| `BUILDING_SIGNS.phone` "Phone" | `cafe.ts` | web-architect | cafe-3d (`BuildingLabels`), web-ui (`cafeStatus`, `AgentReplayPanel`: no change needed) |
+| `BUILDING_VISITORS.phone` `[]` | `cafe.ts` | web-architect | cafe-builder (no role docks), web-qa |
+| `cafeBuildingAccent.phone` `#a0ad4a` (a soft lime, hue about 68: 62 degrees from the working orange `#e8594a`, 61 from the night accent, 63 from Web's sage, the nearest building accent) | `web/lib/theme.ts` | web-architect | cafe-3d (`lineStyle.ts` reads it by id: no change needed), web-qa |
+| `TOOL_BUILDINGS` unchanged: no `ReplayTool` maps to `"phone"` | `cafe.ts` | web-architect | web-qa |
+
+Breaks until its owner updates: `npm run typecheck` fails in cafe-builder's files only, four missing `phone` keys:
+`TOOL_SPOTS` (layout.ts 248), `DOCK_ZS` (255), `TOOL_BUILDING_SITES` (285) and `MAKERS` (toolBuildings.ts 165).
+cafe-builder runs first and makes it green. No other code file needs the key.
+
+**The one slot.** `CafeBuildingDocks` is keyed by role, and no role visits, so the booth slot is the site's STAND
+(`cafeBuildingStand(site)`, the last point of `site.path`), and `docks` is `{}`. A role that one day calls a phone
+tool with no dock of its own already goes to the stand (`cafeBuildingDock` falls back), so a future phone tool needs
+only a `TOOL_BUILDINGS` entry and, if it is always the same role, a dock. cafe-builder draws the slot with the same
+`dock()` helper at the stand point (pad and post, accent `phone`), so it looks like every other dock.
+
+**Where (cafe-builder).** In place of the last generic west backdrop building (z -6.5..-3.6), north of Square, on
+the same row: fronts on x -11.2, facing pi/2. Why there: everything at x < -5.5 is behind the left wall's plane from
+both cameras, so it cannot cover the room; north of Square it is further from the camera, so it is drawn behind,
+never in front; it fits both cameras with no reframe (south of Calendar would need the line camera about 15% wider,
+over the 5% limit). Site numbers (world metres, after `BUILDING_SCALE` 1.35):
+
+| Field | Value |
+| --- | --- |
+| `at` | `[-11.8, 0, -4.5]` (footprint centre; reach 0.6) |
+| `facing` | `Math.PI / 2` |
+| `footprint` | `[1.6, 1.2]`: along the street z -5.3..-3.7, depth x -12.4..-11.2. 0.41 m from Square (-3.29), 0.3 m from the north road (z -5.6) |
+| `height` | 3.1 (the pole's highest point, dish included; the line camera's frame top is the limit) |
+| booth | centre z -4.15, 0.9 x 0.9 m (z -4.6..-3.7, x -12.1..-11.2), 2.3 m tall to the roof top, open doorway facing +x |
+| pole | at x -11.7, z -4.95; shaft top 2.9; crossarm at y 2.7 along z (z -5.3..-4.6); dish or antenna to at most 3.1 |
+| `sign` | `[-11.15, 2.45, -4.15]` (on the booth's roof front, facing +x; `sign[1] >= 1.8`, in front of the front line, centred on the booth, not the footprint) |
+| stand (the slot) | `[-10.6, 0, -4.15]` on the far sidewalk, in front of the booth doorway; 1.25 m from the nearest dock (pricer at Square, z -2.9) |
+| `docks` | `{}` |
+| `path` | `[WP_OUTSIDE, [-10.1, 0, DOOR.z], [-10.1, 0, -4.15], [-10.6, 0, -4.15]]` (about 9.5 m; no visitor walks it today) |
+
+- `toolSite` takes the site's z for the stand and the sign; phone needs them at the booth (z -4.15), not the
+  footprint centre (-4.5). Add an optional `slotZ` (or similar) to `ToolSpot`, or write the phone site out by hand;
+  cafe-builder chooses and says which in its note. `DOCK_ZS.phone` is `[]`.
+- `TOOL_STREET.farWalk` gets its own z range, `z0: -5.6, z1: 6.5` (the far sidewalk runs north to the north road;
+  `TOOL_STREET.z0` -3.65 stays for the road and near pavement), so web-qa can check the slot is on the sidewalk.
+- `room/backdrop.ts`: the `west` building list goes (it was the only one). The near-pavement tree at
+  `[X0 - 1.6, -2.3]` moves to z -3.0: at -2.3 its canopy hides the slot robot's lower half from the line camera (the
+  line from the slot to the camera passes x -7.1 at z -1.86, y 2.3 + robot height). At -3.0 the canopy (z
+  -3.69..-2.31) clears that line by 0.45 m and every other dock's line too.
+- Sight lines (checked here): the slot's line to the line camera crosses x = -5.5 at y 3.39, z -0.81; to the pixel
+  camera at y 4.01, z 1.14. Both above the wall's 2.86 m, like the other docks.
+- Frame (checked here, no reframe): line camera, the pole top (3.1 m) projects 6.10 m above the target (frame half
+  height 6.35) and 0.75 m right of centre; pixel camera, at 0.78 of the half field of view. Keep everything at most
+  3.1 m.
+
+**The look (cafe-builder, both arts).** Built in a `phone(b: Pen)` maker in `toolBuildings.ts` like the other four:
+local coordinates, front faces local +z (world +x), local +x is world -z (north), divide world sizes by 1.35. All
+blocks go in `parts.tools`: mergeable, 0 new draw calls in either art.
+- The pole, an old wooden telephone pole made sleek: a slim tapered shaft (two `cyl`s, dark steel), a small plinth,
+  two glowing accent bands (`accented("phone")`, at about 1.2 and 2.2 m), a crossarm with three insulator nubs that
+  glow, and on top a small holo dish (a flat tilted `cyl`) or antenna mast with a glowing tip.
+- Cables: two thin cables from the crossarm's ends sagging south to Square's north-west roof corner (about x -12.0,
+  y 2.4, z -3.35), each three or four thin boxes; never over the sidewalk (x <= -11.2) and at least 2.3 m up.
+- The booth: four slim corner posts (`cap` or `dark`), glass panels (`glassBox`) on the back and both sides, the
+  front open; a roof slab with an accent trim band (`accented("phone")`) and a glowing strip; inside on the back wall
+  a handset on a hook and a small holo screen (`screen`); a door-frame outline on the open front
+  (`accented("phone")`), as follow-up 5 does for the others' doors.
+- The slot: the standard `dock(p, "phone", -10.6, -4.15, facing)` at the stand, so pad, post and accent match.
+- Pixel colour: the accent bands and glow tip use a new `ColourName` close to the accent, for example
+  `signal: "#b9c94a"` in `room/colours.ts` (per-instance colour, no draw call). In line art the `accented` tags
+  carry the lime in the Colour tint; the grey tint shows it in grey like the others.
+- The sign board: `signBoard(b, "phone", ...)` at the world sign point.
+
+**cafe-3d.** No code change expected: `BuildingLabels`, `lineStyle.ts`, `tripRoute.ts` and the line palette read
+the id generically. Check by eye in both arts, both tints, day and night that the pole and booth sit in frame and the
+fifth label shows; add the building to `docs/CAFE_VIEW.md` (9.10, the tool buildings list) with the "no visitors"
+note. Camera: no reframe; if the dish clips the top on a narrow canvas, lower `LINE_CAMERA.target` y by at most 0.2
+rather than widening the fit.
+
+Files per crew member (no new path):
+| Crew member | Files |
+| --- | --- |
+| `cafe-builder` | `web/lib/cafe/layout.ts` (`TOOL_SPOTS.phone`, `DOCK_ZS.phone`, `TOOL_BUILDING_SITES.phone`, `farWalk` z range), `web/app/cafe/room/toolBuildings.ts` (`phone` maker, `MAKERS.phone`, the slot drawn at the stand), `room/backdrop.ts` (west building out, tree to z -3.0), `room/colours.ts` (`signal`) |
+| `cafe-3d` | `docs/CAFE_VIEW.md`; code only if the by-eye check finds a problem |
+| `web-qa` | the street and dock unit tests (five sites, the slot), the street spec (five signs) |
+
+Order:
+```
+wave 0 (done)   web-architect (contracts, this plan, D-053)
+wave 1          cafe-builder (phone site, maker, slot, west backdrop out, tree moved; typecheck green again)
+wave 2          cafe-3d (by-eye check, CAFE_VIEW.md)
+wave 3          web-qa (after its current run) --> test-runner, reviewer, privacy-check
+```
+- web-qa is in `web/tests/` now; cafe-builder touches no test file, so they may overlap. Tests written against four
+  buildings will fail once the fifth appears (for example "every building has a visitor" or a count of four signs);
+  web-qa updates them in wave 3.
+- web-data and web-ui: skipped (no change).
+
+Done when:
+- `npm run typecheck`, `npm run lint` and `npm run test:unit` pass; no new comment in any changed code file.
+- Unit (web-qa): `CAFE_BUILDING_IDS` has five ids; `BUILDING_VISITORS.phone` is empty and no `TOOL_BUILDINGS` value is
+  `"phone"`; `TOOL_BUILDING_SITES.phone` has `facing` pi/2, footprint at x <= -11.2, at least 0.2 m along z from
+  Square and from z -5.6; `docks` empty; its stand at x -10.6, inside `farWalk` (x and z), outside every footprint, at
+  least 0.8 m from every dock of every building; `cafeBuildingDock(phone site, role)` is the stand for every role;
+  `sign[1] >= 1.8` and at or in front of the front; `height <= 3.1`; the stand's sight lines to both cameras cross
+  x = -5.5 above 2.86 m (or outside z -3.65..3.5); no block of `parts.backdrop` (taller than 1 m) intersects the
+  segment from the stand at y 0.3 to the line camera between x -10.0 and -5.5 (the tree check);
+  `cafeBuildingAccent.phone` is at least 30 degrees of hue from `LINE_STYLE.accent` (the D-051 check, now over five);
+  every existing dock, walk, itinerary and timing test passes unchanged.
+- Browser (web-qa): on `/cafe?art=line`, `/cafe?art=pixel` and `/demo?view=cafe` (both arts) `[data-testid=cafe-sign-phone]`
+  shows "Phone" and its centre lies outside the room's projected floor; over a full idle day on `/cafe` no staff line
+  says "Phone".
+- Draw calls (`?stats`): line day, line night and pixel equal to follow-up 5's counts (the phone adds 0).
+- `/demo` and `/demo?view=cafe` (both arts, both tints) still work in the production build with no `DATABASE_URL`.
 
 **Why the bundle is a `.ts` file and not a `.json` file (step 13):** D-042 says the JSON is "imported so the type
 checker checks it". A `.json` import widens every value to `string`, so `status: "done"` no longer matches
@@ -627,7 +1139,7 @@ main assistant (records one "Demo:" mission with the fake worker, $0)
 - Stack: Next.js 16.5.2 (App Router, TypeScript), React 19.3.1, three 0.187.0, React Three Fiber 9.8.2, drei 10.7.9.
 - Dev server: `npm run dev` in `web/`, bound to 127.0.0.1 (this PC only), http://127.0.0.1:3000 (tests use this address, not
   `localhost`, which on Windows can resolve to the IPv6 `::1` where nothing listens).
-- Pages today: `/` (home; it stays the public home page, the ops view lives at `/ops`), `/cafe` (the coffee shop with the 10 staff; from cafe follow-up 3 it toggles between pixel and line art, `?art=`, with four tool buildings outside), `/cafe/prototype` (one agent in the
+- Pages today: `/` (home; it stays the public home page, the ops view lives at `/ops`), `/cafe` (the coffee shop with the 10 staff; from cafe follow-up 3 it toggles between pixel and line art, `?art=`, with tool buildings outside: four from follow-up 3, a fifth, Phone, from follow-up 6), `/cafe/prototype` (one agent in the
   cafe corner in Pixel retro with the blueprint effect; buttons stand in for events until step 12.4; owner `cafe-3d`).
   The `/styles` picker (ten art styles) was removed once Pixel retro was chosen.
   Dev only: `/crew` (live build-crew map) with its API `GET /api/crew`, `/cafe/room/concepts` (four room
@@ -731,6 +1243,15 @@ main assistant (records one "Demo:" mission with the fake worker, $0)
   `?art=`); `ReplayEvent.tool`, `REPLAY_TOOLS` and `toReplayTool()` in `replay.ts`; `ReplayPlayerProps.artOverride`;
   the buildings in `cafe.ts` (`CafeBuildingId`, `TOOL_BUILDINGS`, `BUILDING_SIGNS`, `CafeBuildingSite`, `CafeLeg`,
   the frame's `destination` / `leg` / `trip`, `CafeReplayProps.art`); `tool` in the demo allow-list. Notes in section 1.
+  Cafe follow-up 4 (D-051): docks per (building, role) (`CafeBuildingSite.docks`, `BUILDING_VISITORS`, `CAFE_DOCK`,
+  `cafeBuildingStand()`, `cafeBuildingDock()`) and `CafeReplayProps.tint` in `cafe.ts`; the line tint in `cafeLook.ts`
+  (`CafeLineTint`, `CAFE_LINE_TINT`, `open-kitchen:cafe-line-tint`, no URL parameter); `cafeBuildingAccent` in
+  `theme.ts`. Notes in section 1.
+  Cafe follow-up 5 (D-052): the live wall clock in `cafe.ts` (`CAFE_CLOCK`, `cafeClockHands()`, `cafeClockText()`,
+  `data-clock`); one robot look per role in `cafeLook.ts` (`CAFE_ROBOT_LOOKS` and its option lists); `cafeRoleColor`
+  in `theme.ts` (line Colour tint only). Notes in section 1.
+  Cafe follow-up 6 (D-053): a fifth `CafeBuildingId`, `"phone"`, with `BUILDING_SIGNS.phone` "Phone",
+  `BUILDING_VISITORS.phone` `[]` and `cafeBuildingAccent.phone` (lime); no tool maps to it yet. Notes in section 1.
   Wave 2: the menu's three actions, the send dialog (`cafeSendProblems`, `cafeSendBody`, `CafeSendActions`), the look
   overrides (`open-kitchen:cafe-looks`, `mergeCafeAppearance`), `ReplayPlayerProps.sendActions`,
   `CafeReplayProps.appearanceOverrides`, and in `ops.ts` `NewMissionRequest.startedFrom`, `MISSION_TITLE_PREFIXES`,

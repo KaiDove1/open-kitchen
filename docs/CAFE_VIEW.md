@@ -534,11 +534,12 @@ Files: `web/lib/cafe/appearance.ts`, `figureSpec.ts`, `web/app/cafe/CafeFigure.t
 - **Draw calls (2026-12-17, headless Chrome, software GL, `/demo?view=cafe&stats`).** Busiest moment of the seeded mission (7 busy):
   41. Whole `/demo` run at 5x: peak 42 in day and 42 in night. Before this change the same moment read 88. Budget 150, aim 125.
 - **Not yet.** `/cafe` (`CafeView` / `CafeCanvas`) still shows the old staff and day lighting only; it waits for web-ui's
-  `useCafeLighting`, `LightSwitchButton` and `useCafeLooks` (cafe-3d C part 2).
+  `useCafeLighting`, `LightSwitchButton` and `useCafeLooks` (cafe-3d C part 2). (Done since; the button now lives in
+  `CafeToolbar`.)
 
 ### 9.10 Art toggle and tool buildings (2026-12-17, follow-up 3, D-045)
 Kai's asks: a toggle between the line-art look and the pixel cafe (line is the default on `/demo`), and four buildings
-outside (Square, Web, Weather, Calendar). When an agent calls a tool, the agent walks to that tool's building.
+outside (Square, Web, Weather, Calendar; a fifth, "phone", came in follow-up 6, see 9.14). When an agent calls a tool, the agent walks to that tool's building.
 
 - **Itinerary** (`web/lib/cafe/cafeTimeline.ts`). One trip per task. Only a `tool_call` moves anyone, and only when
   `toolBuilding(event.tool)` is not null (the save tools map to null). The trip visits the task's distinct buildings in
@@ -573,12 +574,11 @@ outside (Square, Web, Weather, Calendar). When an agent calls a tool, the agent 
   Not in the line view: the door swing (the door is a static box), the animated clickable props (bell, radio, vacuum), the
   red error mark above a head (the bubble border and the staff list show it). The light switch and the hotspot hover names
   (counter, pastry case, door, map, table, switch) work; the switch flips day and night.
-- **Camera.** `web/lib/cafe/cameraFrame.ts`. Pixel: target `[-1.5, 0.8, 2.4]`, start `[13.2, 17.1, 19.8]`, fov 30, distance 13 to 40.
-  Line (orthographic, so no distance): target `[-2.2, 0.9, 2.0]`, fit width 18.4 m, height 12.2 m, zoom 22 to 140. Both show the whole room
-  and all four buildings on `/demo` at 738 x 518.
-- **/cafe.** `CafeCanvas` uses `useCafeArtMode` (and `?art=`) and `CafeArtButton`. In line mode it mounts `LineReplay` on a
-  static frame (`web/lib/cafe/staticFrame.ts`, the `?agent=&state=` of the old page); in pixel mode the buildings come from
-  `CafeRoom` and the signs from `BuildingLabels`.
+- **Camera.** `web/lib/cafe/cameraFrame.ts`. The numbers here were changed in follow-up 5; the current ones are in 9.13.
+  Both show the whole room and all four buildings on `/demo` at 738 x 518.
+- **/cafe.** `CafeCanvas` uses `useCafeArtMode` (and `?art=`) and web-ui's `CafeToolbar`. In line mode it mounts
+  `IdleLineReplay` (the looping idle day, 9.12); in pixel mode the buildings come from `CafeRoom` and the signs from
+  `BuildingLabels`. The old static frame (`staticFrame.ts`) and the separate buttons were deleted on 2026-12-18.
 - **Off-screen.** Both canvases set `frameloop="never"` while their wrapper is out of view (`useOnScreen`).
 - **Draw calls** (headless Chrome, software GL, `/demo?view=cafe&stats`, 1x, busiest moment at 24017 ms): pixel 60 day and 60
   night (budget 150); line 40 day and 19 night (budget 80).
@@ -615,6 +615,133 @@ Kai said line mode felt static next to pixel. Three causes, three fixes.
    so it adds no draw calls, and skips it under `prefers-reduced-motion`.
 
 Measured: /cafe line draw calls 39 to 42 (budget under 80).
+
+### 9.12 Line-art upgrade: docks, glow at a building, depth, colour (2026-12-18, follow-up 4, D-051)
+
+Kai: line art looked "a little boring"; robots at the tool buildings should glow orange like at their desks; robots
+should plug into their own slot and never stand on top of each other; "a little bit of colour" as a choice.
+
+Part A (done first).
+- `/cafe` line menu: clicking a robot opens the same small menu as `/demo` (`onCharacterMenu`), with the look editor.
+- The idle day (`web/lib/cafe/idleDay.ts`, 30 s loop plus the tail): the menu agent now starts at 6000 ms, all four Web
+  visitors (scouts 1 to 3 and the menu agent) are at Web together from 11000 to 17500 ms, the pricer calls
+  `drink_costs` at 18000 ms and finishes at 24500 ms, the mission ends at 30000 ms. Pins attach to the `finding` event
+  of their task, not to a fixed event number, so editing the script cannot break them.
+- The `pendingT` pairing in `useIdleDay`: when the number of shown events changes, the hook sets React state and
+  holds the new time in `pendingT`. A layout effect copies it into `tRef` only after the new frame has rendered. So
+  the frame and the clock always change together; before, a walk could be drawn for one frame with the old leg.
+
+Part B.
+1. Dock walks (`web/lib/cafe/tripRoute.ts`, both cafes). Every leg to a building ends at
+   `cafeBuildingDock(site, role)` and the next leg starts there. (This describes the buildings in front of the door.
+   Since follow-up 5 the buildings are on the west street and the lane runs along x; see 9.13.) A role with
+   no dock at a building uses today's stand. `legPath` is still cached per `role|from|to`. Leg timing never read path
+   length, so timelines and frames are unchanged.
+2. Glow at a building (`LineAgents.stepAgent`): `working` OR (`away` and not walking) gives the working look (fill
+   lerp towards the accent with the slow pulse, accent edges, accent night dots). Pixel needed no change:
+   `isAgentBlueprint` already treats `away` as the busy blueprint look.
+3. Depth (day only; every number is in `LINE_STYLE.depth`, `lineStyle.ts`).
+   - Contact darkening in `shadeColours` / `paintShade` (`lineGeometry.ts`): vertical faces darken by up to 26% in
+     the lowest 0.3 m (smoothstep), downward faces by 16%. Room and buildings only; agents stay white.
+   - One merged ground-shadow mesh (`buildGroundShadow`): a soft square patch under every unrotated, non-glass block that
+     starts at the ground (bottom between -0.01 and 0.05 m), is taller than 0.1 m, at least 0.07 m across and at most
+     4 m long. It is grown by 0.08 m plus 0.05 m per metre of height and nudged 0.04 m away from the light. The
+     camera looks almost along the light, so real cast shadows would hide behind objects; this reads as a contact
+     shadow instead. Soft edges come from a small canvas texture (`softSquareTexture`). 1 draw call.
+   - One `InstancedMesh` of 10 soft disc shadows under the agents (`AgentShadows`), matrices set each frame from the
+     agent positions, not their sway. 1 draw call.
+   - A faint 1 m floor grid (`floorGridSegments`, opacity 0.07). 1 draw call.
+   - At night all three are hidden (0 draw calls) and night stays dots.
+4. Colour (`tint`, line only). A sub-setting, not a third art mode. `LineReplay` takes `tint` and writes `data-tint`.
+   `buildRoomParts` builds two vertex-colour arrays once (grey and colour) and `applyTint` copies one into the
+   existing `color` attribute and sets `needsUpdate`: a swap costs 0 draw calls. The colour palette is by material in
+   `LINE_STYLE.colour.groups` (wood, brick, plants, floor, walls, metal, glass), mixed with the grey tone by a strength
+   0.4 to 0.62, so it stays a clean drawing with a little colour. Tints are converted to linear light first, because
+   three.js converts vertex colours back to sRGB when it draws; without that the colour came out washed out. Blocks
+   with `accent` (dock pads, posts, sign boards) mix 72% of `cafeBuildingAccent`. Robots, the route and handoff lines
+   stay as they were. In colour mode the HTML sign chips get an accent border (`BuildingLabelLayer accented`).
+5. `/cafe`: `useCafeLineTint` and the Grey/Colour control in `CafeToolbar`, line mode only.
+6. Cameras: not changed in this follow-up; the reframe came with the move of the buildings (9.13).
+7. Robot colour hook: `LINE_STYLE.agent` (`base` white, `byRole` empty) and `agentBase(role)` in `LineAgents` give each
+   robot its fill base colour, so per-role colours need only entries in `byRole` (the working glow still lerps to the accent).
+
+Measured on the dev server at the time (draw calls; later re-measured, see 9.14): `/cafe` line grey 44, colour 45, night 20, pixel 57; `/demo` cafe view line
+grey 42, colour 42, night 17, pixel 60. The extra 3 draw calls on line day are the ground shadow, the agent shadows and
+the floor grid; colour adds none (the 45 is a walking agent's dashed ring). Budget is under 80.
+
+### 9.13 Tool buildings on the west street, colour robots, a wall clock, the new camera (2026-12-18, follow-up 5, D-052)
+
+Kai: the four tool buildings stood in front of the door and hid the view; robots needed colour and their own looks;
+the cafe needed a clock; /cafe needed a black header and a nicer selection menu. The plan and the ownership are in
+`docs/WEB.md` "Cafe follow-up 5".
+
+Run C (robots, colour, clock, toolbar).
+- Robot looks: `CAFE_ROBOT_LOOKS` in `cafeLook.ts`, one look per role (hat, antenna, gear and so on). In the Colour tint
+  the body and head panels take `cafeRoleColor[role]` mixed onto the grey tone by `LINE_STYLE.agent.bodyMix`, which is
+  now 0.8 (it was planned at 0.55 and looked washed out). The working glow still lerps to the accent.
+- Hit box: each robot has an invisible box of 0.7 x 1.8 x 0.7 m (`HIT_BOX` in `LineAgents.tsx`), tall enough for the
+  hats and antennas.
+- Geometry cache: `agentGeometryFor(role, standing)` in `agentGeometry.ts` builds each robot's geometry once and keeps
+  it in a module-level `Map` keyed `role:standing|seated`, so remounting the canvas (art switch, night) rebuilds nothing.
+- Clock: `LineClock` (line art; the pixel cafe draws its clock in `RoomProps`/`shell.ts`) shows the real time from
+  `cafeClockHands`; `useClockAttr` writes `data-clock` on the canvas wrapper once a second (once a minute under reduced
+  motion). Place and size come from `WALL_CLOCK` in `layout.ts` (cafe-builder): `z 0.9, y 1.9, size 0.7`, moved there
+  after web-qa found the clock at `z -0.95, y 2.25, size 0.5` read as a pale blob behind the pergola beam in pixel.
+  The pixel clock has a dark rim, dark hands and a red second hand. `new Date()` in `useClockAttr`, `LineClock` and
+  `RoomProps` is deliberate (Kai asked for a real clock); tests pin time with Playwright's `page.clock`, and the
+  `cafe-look.test.ts` guard against clock reads covers only the look source.
+- /cafe toolbar: a black header with the art, tint and light buttons. The click menu shows a role dot from
+  `cafeRoleColor[role]` and a status pill from the idle-day frame (`cafeStatusPill(character)`).
+
+Run D (route, facing, camera).
+- Street layout (cafe-builder, `TOOL_STREET` in `layout.ts`): all four buildings face pi/2 on the west street. Docks are
+  at x -10.6: Square z -1.3, -2.1, -2.9; Web 1.9, 1.1, 0.3, -0.5; Weather 3.0; Calendar 5.0. The walk line is x -10.1.
+  Every `site.path` is `[WP_OUTSIDE, [-10.1, 0, DOOR.z], [-10.1, 0, centreZ], [-10.6, 0, centreZ]]`.
+- Routes (`tripRoute.ts`, `frontWalkPoints`). The point before a dock keeps the across-front coordinate of
+  `site.path[len-2]` and takes the along-front coordinate from the dock. Across is (sin f, cos f), along is
+  (cos f, -sin f) for facing f; at pi/2 that is `{ x: lane.x, z: dock.z }`. Out: the way in, then the lane point, then
+  the dock. Between buildings: dock, lane point, lane point, dock. The lane is x -10.1, 4.5 m from the door plane, so no
+  leg comes near the door. `legPath` is still cached per `role|from|to` and leg timing is unchanged.
+- Facing: a docked character (leg start or end at a building, or a leg of length 0) gets `heading` = `site.facing`
+  from `placementAt`. `LineAgents` now always applies the frame's heading (idle and seated frames carry 0), and the
+  pixel canvas already did. A robot at a dock therefore looks along +x, toward the street, with its face to the camera.
+- Cameras (`cameraFrame.ts`). Pixel: target `[-3.0, 1.0, 1.4]`, position `[12.4, 18.1, 19.7]`, fov 30, distance 13 to 40
+  (the start distance is 28.3 m, 4.8% farther than before, so the room is under 5% smaller). Line (orthographic): target
+  `[-4.9, 0.9, 0.4]`, offset `[12.2, 8.1, 8.0]`, position = target + offset (`LINE_CAMERA.position`, used by
+  `LineReplay`), fit width 18.4 m, fit height 12.7 m (4% smaller), zoom 22 to 140. Drag limits are unchanged (polar 0.75
+  to 1.2, azimuth 0.4 to 1.55). All four signs are inside the picture on `/demo` at 738 x 518 and on `/cafe` at 1280 x 800
+  below the header.
+- Idle day: scouts 1 to 3 and the menu agent are all docked at Web from 11000 to 17475 ms of the loop (replay ms, which
+  the idle hook runs at 1x). Their docks are 0.8 m apart along z, so no two share a spot.
+- Measured on the dev server (software GL, headless) at the end of follow-up 5: `/cafe` line grey 50, colour 50, night
+  20, pixel 58; `/demo` cafe view line grey 43, colour 43, night 18, pixel 61. These were later re-measured by web-qa
+  after follow-ups 4 and 5 (see 9.14). Budget under 80 (line) and 150 (pixel).
+
+### 9.14 A fifth tool building, "phone" (2026-12-18, follow-up 6, D-053)
+
+Kai asked for a futuristic telephone pole and a phone booth. cafe-builder built them as a fifth tool building, "phone".
+It is a placeholder for a future phone tool: no agent visits it. The plan is in `docs/WEB.md` "Cafe follow-up 6".
+
+- **Site.** It replaces the last west backdrop building. Position `[-11.8, 0, -4.5]`, facing pi/2, footprint `[1.2, 1.6]`
+  (x -12.4 to -11.2, z -5.3 to -3.7).
+- **Pole.** A futuristic telephone pole at x -11.4, z -5.0. It has a thicker shaft, glowing lime bands at y 1.2 and 2.2, a
+  crossarm with three glowing nubs at y 2.7, and a tilted holo dish up to about 3.08 m. Cables run to Square's roof corner,
+  at least 2.4 m up.
+- **Booth.** Glass, at z -4.6 to -3.7, with a handset and a holo screen inside.
+- **Slot and sign.** One slot (the site's stand) at `[-10.6, 0, -3.95]`, set with the new optional `slotZ` on `ToolSpot`.
+  `docks` is `{}` and `BUILDING_VISITORS.phone` is `[]`, so no agent walks there. The sign is at z -3.95. The accent is
+  `cafeBuildingAccent.phone` `#a0ad4a` (pixel colour `signal` `#b9c94a`).
+- **Street changes.** `TOOL_STREET.farWalk` z0 is now -5.6. The near-pavement tree moved from z -2.3 to -3.0 so it does not
+  hide a robot at the slot.
+- **Cameras.** No reframe. Draw calls did not change from the cafe-builder's own count (line 49 and pixel 58 on /cafe).
+- **Street layout note.** Section 9.13 lists four buildings. The street now has five; the others are unchanged.
+
+web-qa results for follow-ups 4 and 5 (headless, software GL, busiest moment). These replace the older "measured" lines in
+9.12 and 9.13.
+- `/demo` cafe view: line grey 46, colour 46, night 20, pixel 61.
+- `/cafe`: line 52, night 21 to 24, pixel 58.
+- Test ceilings: `/demo` grey 48 and pixel 64; `/cafe` line 56, night 26, pixel 62.
+- New specs: `cafe-street`, `cafe-clock` and `cafe-toolbar`, all on the CI list.
 
 ## Sources
 - Blender glTF exporter options for 5.2: https://github.com/KhronosGroup/glTF-Blender-IO/blob/blender-v5.2-release/addons/io_scene_gltf2/__init__.py

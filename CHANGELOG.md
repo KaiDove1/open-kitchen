@@ -2,6 +2,16 @@
 
 Newest first.
 
+## 2026-12-18 (evening): a street of buildings, coloured robots, a clock and a new toolbar
+
+- The four tool buildings moved to the street in front of the door and are 1.35 times bigger, each with its own accent colour.
+- A futuristic phone pole and booth stands on the street. No agent visits it yet.
+- A live wall clock shows in both looks.
+- Line-art robots are coloured and each has its own look, and they work from docks.
+- A black toolbar replaces the separate art and light buttons. The character menu, replay panel and look editor were redesigned.
+- Three unused files were removed: the old art button, the old light switch button and an unused static-frame helper.
+- New browser and unit tests cover the street, clock, toolbar, robots and line tint, and CI runs them.
+
 ## 2026-12-18: a living line-art cafe, CI green, safer pushes
 
 - The line-art camera can be dragged to turn the view, within limits that never show the open back of the room.
