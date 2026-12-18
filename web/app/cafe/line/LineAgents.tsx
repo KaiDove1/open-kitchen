@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, type MutableRefObject } from "react";
+import { useEffect, useLayoutEffect, useMemo, type MutableRefObject } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { DESKS, MANAGER } from "@/lib/cafe/layout";
@@ -9,12 +9,13 @@ import { LINE_STYLE, type LineMode } from "@/lib/cafe/lineStyle";
 import { agentSway, STILL } from "@/lib/cafe/idleMotion";
 import { lineFrame, type LineAgentFrame } from "@/lib/cafe/lineTimeline";
 import type { FloorPoint } from "@/lib/cafe/walk";
-import { buildAgentGeometry, type AgentGeometry } from "./agentGeometry";
-import { dotColours, dotTexture } from "./lineGeometry";
+import { CAFE_LINE_TINT, type CafeLineTint } from "@/lib/contracts/cafeLook";
+import { agentGeometryFor, applyAgentTint, type AgentGeometry } from "./agentGeometry";
+import { dotColours, dotTexture, softDiscTexture } from "./lineGeometry";
 
 const DAY = LINE_STYLE.day;
 const NIGHT = LINE_STYLE.night;
-const COLOUR_WHITE = new THREE.Color("#ffffff");
+const WHITE = new THREE.Color(LINE_STYLE.agent.base);
 const COLOUR_ACCENT = new THREE.Color(LINE_STYLE.accent);
 const COLOUR_NIGHT_ACCENT = new THREE.Color(NIGHT.accent);
 const COLOUR_NIGHT_DOT = new THREE.Color(NIGHT.dot);
@@ -43,7 +44,8 @@ export const AGENT_SPECS: AgentSpec[] = [
   })),
 ];
 
-const HIT_BOX: [number, number, number] = [0.7, 1.5, 0.7];
+const SHADOW = LINE_STYLE.depth.agentShadow;
+const HIT_BOX: [number, number, number] = [0.7, 1.8, 0.7];
 
 const ellipse = (() => {
   const pts: THREE.Vector3[] = [];
@@ -61,6 +63,7 @@ function dashed(colour: string, size: number, gap: number) {
 
 type Parts = {
   solid: THREE.MeshBasicMaterial;
+  halo: THREE.MeshBasicMaterial;
   edge: THREE.LineBasicMaterial;
   points: THREE.PointsMaterial;
   ring: THREE.LineDashedMaterial;
@@ -74,6 +77,7 @@ function stepAgent(a: {
   spec: AgentSpec;
   group: THREE.Group;
   parts: Parts;
+  haloMesh: THREE.Mesh;
   ringLine: THREE.LineLoop;
   registry: AgentRegistry;
   seconds: number;
@@ -83,10 +87,10 @@ function stepAgent(a: {
   reduced: boolean;
   drive?: AgentDrive;
 }) {
-  const { spec, group, parts, ringLine, registry, seconds, mode, hovered, reduced } = a;
+  const { spec, group, parts, haloMesh, ringLine, registry, seconds, mode, hovered, reduced } = a;
   const frame = a.drive ? a.drive(spec, seconds) : lineFrame(spec.role, seconds * a.speed, spec.path);
   group.position.set(frame.point.x, 0, frame.point.z);
-  group.rotation.y = frame.walking ? frame.point.heading : 0;
+  group.rotation.y = frame.point.heading;
   const sway = reduced ? STILL : agentSway(frame.state, frame.walking, seconds, spec.node * 1.7);
   group.position.y = sway.lift;
   group.rotation.x = sway.nod;
@@ -96,11 +100,12 @@ function stepAgent(a: {
     live.state = frame.state;
     live.walking = frame.walking;
   }
-  const working = frame.state === "working";
+  const working = frame.state === "working" || (frame.state === "away" && !frame.walking);
   const glow = working ? 0.4 + 0.06 * Math.sin(seconds * 2.2) : hovered ? 0.2 : 0;
   const night = mode === "night";
-  parts.solid.color.copy(COLOUR_WHITE).lerp(COLOUR_ACCENT, glow);
+  parts.solid.color.copy(WHITE).lerp(COLOUR_ACCENT, glow);
   parts.solid.visible = !night;
+  haloMesh.visible = working && !night;
   parts.edge.color.set(working || hovered ? LINE_STYLE.accent : DAY.edgeStrong);
   parts.points.color.copy(COLOUR_NIGHT_DOT).lerp(COLOUR_NIGHT_ACCENT, working ? 0.85 : hovered ? 0.6 : 0);
   parts.ring.color.set(night ? NIGHT.accent : LINE_STYLE.accent);
@@ -118,21 +123,20 @@ type Props = {
   selected?: string | null;
   onPick?: (pick: AgentPick) => void;
   onMove?: (role: string, clientX: number, clientY: number) => void;
+  tint?: CafeLineTint;
 };
 
-export function LineAgents({ mode, hovered, onHover, registry, speed = 1, drive, selected, onPick, onMove }: Props) {
-  const geometries = useMemo(() => ({ seated: buildAgentGeometry(false), standing: buildAgentGeometry(true) }), []);
+export function LineAgents({ mode, hovered, onHover, registry, speed = 1, drive, selected, onPick, onMove, tint = CAFE_LINE_TINT.defaultMode }: Props) {
+  const geometries = useMemo(() => Object.fromEntries(AGENT_SPECS.map((s) => [s.role, agentGeometryFor(s.role, s.standing)])) as Record<string, AgentGeometry>, []);
+  useLayoutEffect(() => {
+    for (const g of Object.values(geometries)) applyAgentTint(g, tint);
+  }, [geometries, tint]);
   const texture = useMemo(() => dotTexture(), []);
   const faceMaterial = useMemo(() => new THREE.LineBasicMaterial({ color: DAY.face }), []);
   useEffect(() => () => {
-    for (const g of Object.values(geometries)) {
-      g.solid.dispose();
-      g.edges.dispose();
-      g.face.dispose();
-    }
     faceMaterial.dispose();
     texture.dispose();
-  }, [geometries, texture, faceMaterial]);
+  }, [texture, faceMaterial]);
 
   return (
     <group>
@@ -140,7 +144,7 @@ export function LineAgents({ mode, hovered, onHover, registry, speed = 1, drive,
         <Agent
           key={spec.role}
           spec={spec}
-          geometry={spec.standing ? geometries.standing : geometries.seated}
+          geometry={geometries[spec.role]}
           faceMaterial={faceMaterial}
           texture={texture}
           mode={mode}
@@ -154,8 +158,43 @@ export function LineAgents({ mode, hovered, onHover, registry, speed = 1, drive,
         />
       ))}
       {!drive && <Route mode={mode} />}
+      <AgentShadows registry={registry} visible={mode === "day"} />
     </group>
   );
+}
+
+function placeShadows(mesh: THREE.InstancedMesh, matrix: THREE.Matrix4, registry: AgentRegistry) {
+  AGENT_SPECS.forEach((spec, i) => {
+    const object = registry.current[spec.role]?.object;
+    if (object) matrix.makeScale(SHADOW.scale, 1, SHADOW.scale).setPosition(object.position.x, SHADOW.y, object.position.z);
+    else matrix.makeScale(0, 0, 0);
+    mesh.setMatrixAt(i, matrix);
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+}
+
+function AgentShadows({ registry, visible }: { registry: AgentRegistry; visible: boolean }) {
+  const texture = useMemo(() => softDiscTexture(), []);
+  const plane = useMemo(() => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), []);
+  const mesh = useMemo(() => {
+    const m = new THREE.InstancedMesh(plane, new THREE.MeshBasicMaterial({
+      color: "#000000", map: texture, transparent: true, opacity: SHADOW.opacity, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    }), AGENT_SPECS.length);
+    m.frustumCulled = false;
+    m.renderOrder = 1;
+    m.raycast = () => null;
+    return m;
+  }, [plane, texture]);
+  useEffect(() => () => {
+    (mesh.material as THREE.Material).dispose();
+    mesh.dispose();
+    plane.dispose();
+    texture.dispose();
+  }, [mesh, plane, texture]);
+  const matrix = useMemo(() => new THREE.Matrix4(), []);
+  useFrame(() => placeShadows(mesh, matrix, registry));
+  return <primitive object={mesh} visible={visible} />;
 }
 
 function Agent({
@@ -181,6 +220,7 @@ function Agent({
     return {
       dots,
       solid: new THREE.MeshBasicMaterial({ vertexColors: true }),
+      halo: new THREE.MeshBasicMaterial({ color: LINE_STYLE.accent, side: THREE.BackSide }),
       edge: new THREE.LineBasicMaterial({ color: DAY.edgeStrong }),
       points: new THREE.PointsMaterial({
         vertexColors: true, size: NIGHT.agentDotSize, sizeAttenuation: false, map: texture, alphaTest: 0.3, transparent: true, depthWrite: false,
@@ -191,6 +231,7 @@ function Agent({
   useEffect(() => () => {
     parts.dots.dispose();
     parts.solid.dispose();
+    parts.halo.dispose();
     parts.edge.dispose();
     parts.points.dispose();
     parts.ring.dispose();
@@ -205,6 +246,17 @@ function Agent({
     return line;
   }, [parts]);
 
+  const haloMesh = useMemo(() => {
+    const [cx, cy, cz] = geometry.centre;
+    const k = LINE_STYLE.agent.halo.scale;
+    const mesh = new THREE.Mesh(geometry.solid, parts.halo);
+    mesh.scale.setScalar(k);
+    mesh.position.set(cx * (1 - k), cy * (1 - k), cz * (1 - k));
+    mesh.visible = false;
+    mesh.raycast = () => null;
+    return mesh;
+  }, [geometry, parts]);
+
   const group = useMemo(() => new THREE.Group(), []);
   useEffect(() => {
     register(registry, spec.role, { role: spec.role, node: spec.node, object: group, state: "idle", walking: false });
@@ -212,15 +264,15 @@ function Agent({
 
   const reduced = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches, []);
   useFrame(({ clock }) => {
-    stepAgent({ spec, group, parts, ringLine, registry, seconds: clock.elapsedTime, speed, mode, hovered, reduced, drive });
+    stepAgent({ spec, group, parts, haloMesh, ringLine, registry, seconds: clock.elapsedTime, speed, mode, hovered, reduced, drive });
   });
 
   useEffect(() => {
-    group.add(ringLine);
+    group.add(ringLine, haloMesh);
     return () => {
-      group.remove(ringLine);
+      group.remove(ringLine, haloMesh);
     };
-  }, [group, ringLine]);
+  }, [group, ringLine, haloMesh]);
 
   const day = mode === "day";
   return (

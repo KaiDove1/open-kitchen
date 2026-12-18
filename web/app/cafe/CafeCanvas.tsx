@@ -6,21 +6,26 @@ import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import { getArtStyle } from "@/app/styles/artStyles";
 import { StyleProvider } from "@/app/styles/CornerScene";
-import CafeArtButton from "@/components/CafeArtButton";
-import LightSwitchButton from "@/components/LightSwitchButton";
+import CafeCharacterMenu from "@/components/CafeCharacterMenu";
+import CafeLookEditor from "@/components/CafeLookEditor";
+import CafeToolbar from "@/components/CafeToolbar";
+import { cafeStatusPill, type CafeStatusPill } from "@/components/cafeStatus";
 import { useCafeArtMode } from "@/components/useCafeArtMode";
 import { useCafeLighting } from "@/components/useCafeLighting";
+import { useCafeLineTint } from "@/components/useCafeLineTint";
 import { useCafeLooks } from "@/components/useCafeLooks";
-import { CAFE_ROLES, CAFE_TEST_IDS } from "@/lib/contracts/cafe";
-import type { CafeHoverPoint, CafeRole } from "@/lib/contracts/cafe";
+import { CAFE_ROLES, CAFE_ROLE_LABELS, CAFE_TEST_IDS } from "@/lib/contracts/cafe";
+import type { CafeCharacterFrame, CafeHoverPoint, CafeRole } from "@/lib/contracts/cafe";
 import { CAFE_ART, CAFE_CHARACTER_STYLE_PICK, CAFE_LIGHTING, CAFE_LIGHTING_TEXT, mergeCafeAppearance, parseCafeArtParam } from "@/lib/contracts/cafeLook";
 import type { CafeCharacterLook } from "@/lib/contracts/cafeLook";
-import { CAFE_MENU_TEST_IDS } from "@/lib/contracts/cafeMenu";
+import { CAFE_MENU_TEST_IDS, cafeCharacterActions } from "@/lib/contracts/cafeMenu";
+import type { CafeCharacterActionId, CafeCharacterMenuRequest } from "@/lib/contracts/cafeMenu";
 import { CAFE_APPEARANCE } from "@/lib/cafe/appearance";
 import { PIXEL_CAMERA } from "@/lib/cafe/cameraFrame";
-import { cafeLightingColor } from "@/lib/theme";
+import { cafeLightingColor, cafeRoleColor } from "@/lib/theme";
 import { BuildingLabelLayer, BuildingLabelProjector } from "./BuildingLabels";
 import IdleLineReplay from "./IdleLineReplay";
+import { useClockAttr } from "./useClockAttr";
 import { CafeLights } from "./CafeLights";
 import { CHARACTER_STATES, STATE_LABEL } from "@/lib/cafe/characterState";
 import { DESKS, type AgentRole } from "@/lib/cafe/layout";
@@ -72,7 +77,23 @@ export default function CafeCanvas() {
   const bubbleRef = useRef<HTMLDivElement>(null);
   const hoverRef = useRef<HTMLDivElement>(null);
   const [lighting, toggleLighting] = useCafeLighting();
-  const { overrides } = useCafeLooks();
+  const [tint, toggleTint] = useCafeLineTint();
+  const { overrides, setField, reset } = useCafeLooks();
+  const [menu, setMenu] = useState<CafeCharacterMenuRequest | null>(null);
+  const [menuStatus, setMenuStatus] = useState<CafeStatusPill | undefined>(undefined);
+  const pixelWrapper = useRef<HTMLDivElement>(null);
+  useClockAttr(pixelWrapper);
+  const openMenu = useCallback((request: CafeCharacterMenuRequest, character?: CafeCharacterFrame) => {
+    setMenuStatus(character ? cafeStatusPill(character) : undefined);
+    setMenu(request);
+  }, []);
+  const [lookRole, setLookRole] = useState<CafeRole | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  const closeLook = useCallback(() => setLookRole(null), []);
+  const onMenuAction = useCallback((role: CafeRole, action: CafeCharacterActionId) => {
+    setMenu(null);
+    if (action === "configure") setLookRole(role);
+  }, []);
   const looks = useMemo(() => {
     const table = mergeCafeAppearance(CAFE_APPEARANCE, overrides);
     return Object.fromEntries(
@@ -111,21 +132,56 @@ export default function CafeCanvas() {
     : "Nobody is working right now.";
   const who = ["manager", ...DESKS.map((d) => d.role)].map(roleName).join(", ");
 
+  const toolbar = (
+    <CafeToolbar
+      art={art}
+      onToggleArt={toggleArt}
+      tint={tint}
+      onToggleTint={toggleTint}
+      lighting={lighting}
+      onToggleLighting={toggleLighting}
+    />
+  );
+
   if (art === "line") {
     return (
-      <div style={{ position: "relative", height: "100%" }}>
+      <div style={shellStyle}>
+        {toolbar}
+        <div style={viewStyle}>
         <h1 style={srOnly}>The cafe</h1>
-        <IdleLineReplay showStats={query.stats} lighting={lighting} onToggleLighting={toggleLighting} />
-        <div style={{ position: "absolute", top: 8, right: 8, display: "flex", gap: 8 }}>
-          <CafeArtButton mode={art} onToggle={toggleArt} />
-          <LightSwitchButton mode={lighting} onToggle={toggleLighting} />
+        <IdleLineReplay showStats={query.stats} lighting={lighting} onToggleLighting={toggleLighting} onCharacterMenu={openMenu} tint={tint} />
+        {menu && (
+          <CafeCharacterMenu
+            request={menu}
+            label={CAFE_ROLE_LABELS[menu.role]}
+            actions={cafeCharacterActions(menu.role, false)}
+            status={menuStatus}
+            dotColor={cafeRoleColor[menu.role]}
+            onAction={onMenuAction}
+            onClose={closeMenu}
+          />
+        )}
+        {lookRole && (
+          <CafeLookEditor
+            key={lookRole}
+            role={lookRole}
+            label={CAFE_ROLE_LABELS[lookRole]}
+            defaults={CAFE_APPEARANCE[lookRole]}
+            override={overrides[lookRole]}
+            onChange={(field, value) => setField(lookRole, field, value)}
+            onReset={() => reset(lookRole)}
+            onClose={closeLook}
+          />
+        )}
         </div>
       </div>
     );
   }
 
   return (
-    <div data-testid={CAFE_TEST_IDS.canvas} style={{ position: "relative", height: "100%" }} {...{ [CAFE_LIGHTING.testAttr]: lighting, [CAFE_ART.testAttr]: "pixel" }}>
+    <div style={shellStyle}>
+    {toolbar}
+    <div ref={pixelWrapper} data-testid={CAFE_TEST_IDS.canvas} style={viewStyle} {...{ [CAFE_LIGHTING.testAttr]: lighting, [CAFE_ART.testAttr]: "pixel" }}>
       <h1 style={srOnly}>The cafe</h1>
       <Canvas
         role="img"
@@ -167,14 +223,14 @@ export default function CafeCanvas() {
       <BuildingLabelLayer layer={labelLayer} look="pixel" />
       <div ref={bubbleRef} style={bubbleStyle}>{BUBBLE_TEXT}</div>
       <div ref={hoverRef} data-testid={CAFE_MENU_TEST_IDS.hoverLabel} style={hoverStyle} />
-      <div style={{ position: "absolute", top: 8, right: 8, display: "flex", gap: 8 }}>
-        <CafeArtButton mode={art} onToggle={toggleArt} />
-        <LightSwitchButton mode={lighting} onToggle={toggleLighting} />
-      </div>
       {query.stats && <div id="cafe-stats" style={statsStyle} />}
+    </div>
     </div>
   );
 }
+
+const shellStyle: CSSProperties = { display: "flex", flexDirection: "column", height: "100%" };
+const viewStyle: CSSProperties = { position: "relative", flex: 1, minHeight: 0 };
 
 const bubbleStyle: CSSProperties = {
   position: "absolute", top: 0, left: 0, pointerEvents: "none", opacity: 0, whiteSpace: "nowrap",

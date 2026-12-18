@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Block } from "../room/block";
-import { LINE_STYLE, lineHex, lineShade, lineTone } from "@/lib/cafe/lineStyle";
+import { LINE_STYLE, lineColourTone, lineHex, lineOutsideTone, lineShade, lineTone } from "@/lib/cafe/lineStyle";
+import type { CafeLineTint } from "@/lib/contracts/cafeLook";
 
 const MIN_EDGE_SIZE = 0.035;
 const CYL_SEGMENTS = 16;
@@ -16,6 +17,7 @@ export type Parts = {
   solid: THREE.BufferGeometry;
   glass: THREE.BufferGeometry | null;
   edges: THREE.BufferGeometry;
+  tones: Record<CafeLineTint, { solid: Float32Array; glass: Float32Array | null }>;
 };
 
 const matrixOf = (b: Block) => {
@@ -23,29 +25,65 @@ const matrixOf = (b: Block) => {
   return new THREE.Matrix4().compose(new THREE.Vector3(...b.at), quat, new THREE.Vector3(...b.size));
 };
 
-export function paintShade(geometry: THREE.BufferGeometry, base: [number, number, number]) {
+const smooth = (edge0: number, edge1: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+};
+
+export function shadeColours(geometry: THREE.BufferGeometry, base: [number, number, number], contact = false): Float32Array {
   const normals = geometry.getAttribute("normal");
+  const positions = geometry.getAttribute("position");
   const colours = new Float32Array(normals.count * 3);
+  const { contactHeight, contactDark, undersideDark } = LINE_STYLE.depth;
   for (let i = 0; i < normals.count; i++) {
-    const s = lineShade([normals.getX(i), normals.getY(i), normals.getZ(i)]);
+    const ny = normals.getY(i);
+    let s = lineShade([normals.getX(i), ny, normals.getZ(i)]);
+    if (contact) {
+      if (ny < -0.5) s *= 1 - undersideDark;
+      else if (Math.abs(ny) < 0.5) s *= 1 - contactDark * (1 - smooth(0, contactHeight, positions.getY(i)));
+    }
     colours[i * 3] = base[0] * s;
     colours[i * 3 + 1] = base[1] * s;
     colours[i * 3 + 2] = base[2] * s;
   }
-  geometry.setAttribute("color", new THREE.BufferAttribute(colours, 3));
+  return colours;
 }
 
-export function buildRoomParts(blocks: Block[], fade = 0): Parts {
+export function paintShade(geometry: THREE.BufferGeometry, base: [number, number, number], contact = false) {
+  geometry.setAttribute("color", new THREE.BufferAttribute(shadeColours(geometry, base, contact), 3));
+}
+
+const fadeTone = (tone: [number, number, number], fade: number): [number, number, number] =>
+  fade ? [tone[0] + (1 - tone[0]) * fade, tone[1] + (1 - tone[1]) * fade, tone[2] + (1 - tone[2]) * fade] : tone;
+
+function concat(chunks: Float32Array[]): Float32Array {
+  const out = new Float32Array(chunks.reduce((n, c) => n + c.length, 0));
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.length;
+  }
+  return out;
+}
+
+export type OutsideColour = { outside: ReadonlySet<Block> | "all"; colourFade?: number };
+
+export function buildRoomParts(blocks: Block[], fade = 0, colour?: OutsideColour): Parts {
+  const colourFade = colour?.colourFade ?? fade;
   const solids: THREE.BufferGeometry[] = [];
   const glasses: THREE.BufferGeometry[] = [];
+  const colourSolid: Float32Array[] = [];
+  const colourGlass: Float32Array[] = [];
   const edgeChunks: Float32Array[] = [];
   const v = new THREE.Vector3();
   for (const b of blocks) {
     const matrix = matrixOf(b);
     const g = (b.shape === "box" ? boxTemplate : cylTemplate).clone();
     g.applyMatrix4(matrix);
-    const tone = lineTone(b.colour);
-    paintShade(g, fade ? [tone[0] + (1 - tone[0]) * fade, tone[1] + (1 - tone[1]) * fade, tone[2] + (1 - tone[2]) * fade] : tone);
+    paintShade(g, fadeTone(lineTone(b.colour), fade), true);
+    const outside = colour && (colour.outside === "all" || colour.outside.has(b));
+    const tone = outside ? lineOutsideTone(b.colour, b.accent) : lineColourTone(b.colour, b.accent);
+    (b.glass ? colourGlass : colourSolid).push(shadeColours(g, fadeTone(tone, colourFade), true));
     (b.glass ? glasses : solids).push(g);
     if (Math.min(...b.size) < MIN_EDGE_SIZE) continue;
     const src = b.shape === "box" ? boxEdges : cylEdges;
@@ -58,20 +96,107 @@ export function buildRoomParts(blocks: Block[], fade = 0): Parts {
     }
     edgeChunks.push(out);
   }
-  const total = edgeChunks.reduce((n, c) => n + c.length, 0);
-  const all = new Float32Array(total);
-  let at = 0;
-  for (const c of edgeChunks) {
-    all.set(c, at);
-    at += c.length;
-  }
   const edges = new THREE.BufferGeometry();
-  edges.setAttribute("position", new THREE.BufferAttribute(all, 3));
+  edges.setAttribute("position", new THREE.BufferAttribute(concat(edgeChunks), 3));
+  const solid = mergeGeometries(solids)!;
+  const glass = glasses.length ? mergeGeometries(glasses) : null;
   return {
-    solid: mergeGeometries(solids)!,
-    glass: glasses.length ? mergeGeometries(glasses) : null,
+    solid,
+    glass,
     edges,
+    tones: {
+      grey: { solid: solid.getAttribute("color").array.slice() as Float32Array, glass: glass ? (glass.getAttribute("color").array.slice() as Float32Array) : null },
+      colour: { solid: concat(colourSolid), glass: glass ? concat(colourGlass) : null },
+    },
   };
+}
+
+export function applyTint(parts: Pick<Parts, "solid" | "glass" | "tones">, tint: CafeLineTint) {
+  const tones = parts.tones[tint];
+  for (const [geometry, array] of [[parts.solid, tones.solid], [parts.glass, tones.glass]] as const) {
+    if (!geometry || !array) continue;
+    const attr = geometry.getAttribute("color") as THREE.BufferAttribute;
+    (attr.array as Float32Array).set(array);
+    attr.needsUpdate = true;
+  }
+}
+
+export function buildGroundShadow(blocks: Block[]): THREE.BufferGeometry | null {
+  const s = LINE_STYLE.depth.groundShadow;
+  const [lx, , lz] = LINE_STYLE.light;
+  const away = Math.hypot(lx, lz);
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  for (const b of blocks) {
+    const bottom = b.at[1] - b.size[1] / 2;
+    if (b.glass || b.tilt !== 0 || b.roll !== 0) continue;
+    if (bottom > s.maxBottom || bottom < s.minBottom || b.size[1] < s.minHeight) continue;
+    if (Math.min(b.size[0], b.size[2]) < s.minFootprint || Math.max(b.size[0], b.size[2]) > s.maxSpan) continue;
+    const grow = s.grow + s.growPerMetre * Math.min(b.size[1], s.maxGrowHeight);
+    const hx = b.size[0] / 2 + grow;
+    const hz = b.size[2] / 2 + grow;
+    const cos = Math.cos(b.turn);
+    const sin = Math.sin(b.turn);
+    const cx = b.at[0] - (lx / away) * s.nudge;
+    const cz = b.at[2] - (lz / away) * s.nudge;
+    const base = positions.length / 3;
+    for (const [ux, uz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const px = ux * hx;
+      const pz = uz * hz;
+      positions.push(cx + px * cos + pz * sin, s.y, cz - px * sin + pz * cos);
+      uvs.push((ux + 1) / 2, (uz + 1) / 2);
+    }
+    indices.push(base, base + 2, base + 1, base, base + 3, base + 2);
+  }
+  if (!positions.length) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(positions), 3));
+  g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(uvs), 2));
+  g.setIndex(indices);
+  return g;
+}
+
+export function floorGridSegments(): Float32Array {
+  const f = LINE_STYLE.depth.floorGrid;
+  const out: number[] = [];
+  for (let x = f.x0; x <= f.x1 + 1e-6; x += f.step) out.push(x, f.y, f.z0, x, f.y, f.z1);
+  for (let z = f.z0; z <= f.z1 + 1e-6; z += f.step) out.push(f.x0, f.y, z, f.x1, f.y, z);
+  return new Float32Array(out);
+}
+
+export function softSquareTexture(): THREE.CanvasTexture {
+  const size = 64;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d")!;
+  const image = ctx.createImageData(size, size);
+  const soft = LINE_STYLE.depth.groundShadow.edgeSoftness;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = (x + 0.5) / size;
+      const w = (y + 0.5) / size;
+      const a = smooth(0, soft, Math.min(u, 1 - u)) * smooth(0, soft, Math.min(w, 1 - w));
+      image.data[(y * size + x) * 4 + 3] = Math.round(a * 255);
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+  return new THREE.CanvasTexture(canvas);
+}
+
+export function softDiscTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext("2d")!;
+  const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 31);
+  g.addColorStop(0, "rgba(0,0,0,1)");
+  g.addColorStop(0.45, "rgba(0,0,0,0.7)");
+  g.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(canvas);
 }
 
 function rng(seed: number) {

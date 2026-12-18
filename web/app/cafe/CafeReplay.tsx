@@ -34,6 +34,7 @@ import { ALL_BLUEPRINT } from "./Staff";
 import { CafeFigure } from "./CafeFigure";
 import { CafeLights } from "./CafeLights";
 import { BuildingLabelLayer, BuildingLabelProjector } from "./BuildingLabels";
+import { useClockAttr } from "./useClockAttr";
 import { useOnScreen } from "./useOnScreen";
 import { hideHoverLabel, showHoverLabel } from "./hoverLabel";
 import type { Hover } from "./hoverLabel";
@@ -376,6 +377,7 @@ export default function CafeReplay({
   const doorOpen = useRef(0);
   const labelLayer = useRef<HTMLDivElement>(null);
   const visible = useOnScreen(wrapper);
+  useClockAttr(wrapper);
   const [reduced] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const looks = useMemo(() => looksFor(appearanceOverrides), [appearanceOverrides]);
   const hover = useMemo<Hover>(() => ({ label: hoverLabel, wrapper }), []);

@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { BUILDING_SIGNS, CAFE_BUILDING_IDS } from "@/lib/contracts/cafe";
 import type { CafeBuildingId } from "@/lib/contracts/cafe";
 import { TOOL_BUILDING_SITES } from "@/lib/cafe/layout";
+import { cafeBuildingAccent } from "@/lib/theme";
 
 export type SignLook = "pixel" | "line-day" | "line-night";
 
@@ -51,11 +52,11 @@ export function BuildingLabelProjector({ layer }: { layer: RefObject<HTMLDivElem
   return null;
 }
 
-export function BuildingLabelLayer({ layer, look }: { layer: RefObject<HTMLDivElement | null>; look: SignLook }) {
+export function BuildingLabelLayer({ layer, look, accented = false }: { layer: RefObject<HTMLDivElement | null>; look: SignLook; accented?: boolean }) {
   return (
     <div ref={layer} style={layerStyle} aria-hidden>
       {CAFE_BUILDING_IDS.map((id) => (
-        <div key={id} data-building={id} data-testid={SIGN_TEST_ID(id)} style={{ ...chipStyle, ...LOOKS[look] }}>
+        <div key={id} data-building={id} data-testid={SIGN_TEST_ID(id)} style={{ ...chipStyle, ...LOOKS[look], ...(accented ? { border: `1px solid ${cafeBuildingAccent[id]}` } : null) }}>
           {BUILDING_SIGNS[id]}
         </div>
       ))}

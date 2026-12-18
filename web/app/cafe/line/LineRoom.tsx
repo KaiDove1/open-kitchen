@@ -1,14 +1,17 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo } from "react";
 import * as THREE from "three";
 import { buildCafeParts } from "../room/coffeeShop";
 import { LINE_STYLE, type LineMode } from "@/lib/cafe/lineStyle";
-import { buildRoomParts, dotColours, dotTexture, gridSegments, sampleSurface } from "./lineGeometry";
+import { CAFE_LINE_TINT, type CafeLineTint } from "@/lib/contracts/cafeLook";
+import { applyTint, buildGroundShadow, buildRoomParts, dotColours, dotTexture, floorGridSegments, gridSegments, sampleSurface, softSquareTexture } from "./lineGeometry";
 import { HOTSPOTS, type Hotspot } from "./hotspots";
 
 const DAY = LINE_STYLE.day;
 const NIGHT = LINE_STYLE.night;
+const SHADOW = LINE_STYLE.depth.groundShadow;
+const FLOOR_GRID = LINE_STYLE.depth.floorGrid;
 const ROOM_DOT_DENSITY = 330;
 const DOT_SNAP = 0.07;
 
@@ -18,8 +21,15 @@ const unitEdges = new THREE.EdgesGeometry(unitBox);
 export function useRoomParts(withTools = false) {
   return useMemo(() => {
     const parts = buildCafeParts({ withFloor: true });
-    const built = buildRoomParts([...parts.blocks, ...parts.shades, ...parts.bulbs, ...(withTools ? parts.tools : [])]);
-    const far = buildRoomParts([...parts.backdrop, ...parts.backdropBulbs], LINE_STYLE.backdropFade);
+    const roomBlocks = [...parts.blocks, ...parts.shades, ...parts.bulbs, ...(withTools ? parts.tools : [])];
+    const built = buildRoomParts(roomBlocks, 0, { outside: new Set(parts.tools) });
+    const shadow = buildGroundShadow(roomBlocks);
+    const floorGrid = new THREE.BufferGeometry();
+    floorGrid.setAttribute("position", new THREE.BufferAttribute(floorGridSegments(), 3));
+    const far = buildRoomParts([...parts.backdrop, ...parts.backdropBulbs], LINE_STYLE.backdropFade, {
+      outside: "all",
+      colourFade: LINE_STYLE.colour.outsideBackdropFade,
+    });
     const sampled = sampleSurface(built.solid, ROOM_DOT_DENSITY, 11, [1, 0.8, 1], undefined, DOT_SNAP);
     const farSampled = sampleSurface(far.solid, 70, 12, [1, 0.8, 1], undefined, DOT_SNAP * 2);
     const farDots = new THREE.BufferGeometry();
@@ -30,7 +40,7 @@ export function useRoomParts(withTools = false) {
     dots.setAttribute("color", new THREE.BufferAttribute(dotColours(sampled.shades, NIGHT.dot, 1.15), 3));
     const grid = new THREE.BufferGeometry();
     grid.setAttribute("position", new THREE.BufferAttribute(gridSegments(), 3));
-    return { ...built, far, dots, farDots, grid };
+    return { ...built, far, dots, farDots, grid, shadow, floorGrid };
   }, [withTools]);
 }
 
@@ -40,11 +50,17 @@ type Props = {
   onHover: (id: string | null) => void;
   onToggle: () => void;
   withTools?: boolean;
+  tint?: CafeLineTint;
 };
 
-export function LineRoom({ mode, hovered, onHover, onToggle, withTools = false }: Props) {
+export function LineRoom({ mode, hovered, onHover, onToggle, withTools = false, tint = CAFE_LINE_TINT.defaultMode }: Props) {
   const parts = useRoomParts(withTools);
   const texture = useMemo(() => dotTexture(), []);
+  const shadowTexture = useMemo(() => softSquareTexture(), []);
+  useLayoutEffect(() => {
+    applyTint(parts, tint);
+    applyTint(parts.far, tint);
+  }, [parts, tint]);
   useEffect(() => () => {
     parts.solid.dispose();
     parts.glass?.dispose();
@@ -55,8 +71,11 @@ export function LineRoom({ mode, hovered, onHover, onToggle, withTools = false }
     parts.far.solid.dispose();
     parts.far.glass?.dispose();
     parts.far.edges.dispose();
+    parts.shadow?.dispose();
+    parts.floorGrid.dispose();
     texture.dispose();
-  }, [parts, texture]);
+    shadowTexture.dispose();
+  }, [parts, texture, shadowTexture]);
 
   const active = HOTSPOTS.find((h) => h.id === hovered) ?? null;
   const accent = mode === "day" ? LINE_STYLE.accent : NIGHT.accent;
@@ -75,6 +94,17 @@ export function LineRoom({ mode, hovered, onHover, onToggle, withTools = false }
         <lineSegments geometry={parts.edges}>
           <lineBasicMaterial color={DAY.edge} />
         </lineSegments>
+        <lineSegments geometry={parts.floorGrid} raycast={() => null}>
+          <lineBasicMaterial color={FLOOR_GRID.colour} transparent opacity={FLOOR_GRID.opacity} depthWrite={false} />
+        </lineSegments>
+        {parts.shadow && (
+          <mesh geometry={parts.shadow} renderOrder={1} raycast={() => null}>
+            <meshBasicMaterial
+              color="#000000" map={shadowTexture} transparent opacity={SHADOW.opacity} depthWrite={false}
+              side={THREE.DoubleSide} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2}
+            />
+          </mesh>
+        )}
         <mesh geometry={parts.far.solid}>
           <meshBasicMaterial vertexColors />
         </mesh>
