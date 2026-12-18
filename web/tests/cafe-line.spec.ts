@@ -11,6 +11,7 @@ interface SceneNode {
   isPoints?: boolean;
   material?: Material | Material[];
   position: object;
+  scale: { x: number; y: number; z: number };
   geometry?: { type: string; boundingBox: { getCenter(target: Vec): Vec }; computeBoundingBox(): void };
   __r3f?: { handlers?: { onPointerOver?: unknown } };
   background?: { getHexString?: () => string } | null;
@@ -99,7 +100,7 @@ async function interactiveTargets(page: Page): Promise<Target[]> {
       o.localToWorld(c);
       const d = sub([c.x, c.y, c.z], target);
       out.push({
-        kind: o.geometry.type === "BoxGeometry" ? "hotspot" : "agent",
+        kind: o.scale.x === 1 && o.scale.y === 1 && o.scale.z === 1 ? "agent" : "hotspot",
         x: box.left + box.width / 2 + zoom * dot(d, right),
         y: box.top + box.height / 2 - zoom * dot(d, up),
       });

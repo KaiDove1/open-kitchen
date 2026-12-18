@@ -91,12 +91,43 @@ def test_checker_sends_the_right_settings_per_model(model):
     problems = Checker(client, rec, budget, store=None, model=model)._claim_check("A plain paragraph about a market.")
     req = client.requests[0]
     assert problems == [] and req["model"] == model
+    claim_format = {"type": "json_schema", "schema": {
+        "type": "object", "title": "ClaimReply", "additionalProperties": False, "required": ["unsupported_claims"],
+        "properties": {"unsupported_claims": {"type": "array", "title": "Unsupported Claims",
+                                              "items": {"type": "string"}}}}}
     if model == "claude-haiku-5-5":
-        assert req["max_tokens"] == 200 and req["thinking"] == {"type": "disabled"} and "output_config" not in req
+        assert req["max_tokens"] == 200 and req["thinking"] == {"type": "disabled"}
+        assert req["output_config"] == {"format": claim_format}
     else:
-        assert req["max_tokens"] == 2000 and req["output_config"] == {"effort": "low"} and "thinking" not in req
+        assert req["max_tokens"] == 2000 and "thinking" not in req
+        assert req["output_config"] == {"effort": "low", "format": claim_format}
     call = [f for f in logged if f.get("model")][0]
     assert call["model"] == model and call["cost_usd"] > 0
+    assert call["payload"]["stop_reason"] == "end_turn" and call["payload"]["retries"] == 0
+    assert isinstance(call["payload"]["duration_ms"], int)
+
+
+def _stopped(stop_reason, text=""):
+    usage = SimpleNamespace(input_tokens=300, output_tokens=2000, cache_creation_input_tokens=0,
+                            cache_read_input_tokens=0)
+    reply = SimpleNamespace(content=[SimpleNamespace(type="text", text=text)], usage=usage, stop_reason=stop_reason)
+    return SimpleNamespace(messages=SimpleNamespace(create=lambda **r: reply))
+
+
+@pytest.mark.parametrize("stop_reason, text, cause", [
+    ("max_tokens", '{"unsupported_claims": ["awa', "max_tokens"),
+    ("refusal", "", "refusal"),
+    ("end_turn", '{"claims": []}', "reply did not match the schema")])
+def test_an_unavailable_claim_check_logs_its_cause_and_needs_a_person(stop_reason, text, cause):
+    logged = []
+    rec = SimpleNamespace(log=lambda type, summary, **f: logged.append((type, summary, f)))
+    budget = Budget(task_limit=1.0, total_limit=10.0, spent_before_task=0.0)
+    problems = Checker(_stopped(stop_reason, text), rec, budget, store=None)._claim_check("A plain paragraph.")
+    assert [p.kind for p in problems] == ["review_unavailable"]
+    paid = [f for _, _, f in logged if f.get("model")]
+    assert paid and paid[0]["cost_usd"] > 0
+    unavailable = [f["payload"] for _, _, f in logged if f.get("payload", {}).get("claim_check") == "unavailable"]
+    assert unavailable == [{"claim_check": "unavailable", "cause": cause}]
 
 
 def test_run_all_refuses_unknown_options():

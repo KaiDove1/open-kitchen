@@ -2,6 +2,8 @@ import { test, expect, type Page } from "@playwright/test";
 import { CAFE_TEST_IDS } from "../lib/contracts/cafe";
 import { CAFE_LIGHTING } from "../lib/contracts/cafeLook";
 import { CAFE_MENU_TEST_IDS } from "../lib/contracts/cafeMenu";
+import { pixelArtByDefault } from "./helpers/art";
+pixelArtByDefault(test);
 
 test.setTimeout(120_000);
 test.use({ viewport: { width: 1280, height: 1200 } });

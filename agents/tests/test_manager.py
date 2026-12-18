@@ -183,6 +183,13 @@ def test_429_is_retried_twice_then_given_up():
         llm.create_with_retry(Flaky(3, rate_limited), waits=(0, 0), model="m")
 
 
+def test_each_call_is_timed_without_the_retry_waits():
+    timed = llm.create_timed(Flaky(2, rate_limited), waits=(0.3, 0.3), model="m")
+    assert timed.response == "ok" and timed.retries == 2 and timed.duration_ms < 250
+    assert timed.latency(includes_search=True) == {"duration_ms": timed.duration_ms, "retries": 2,
+                                                   "includes_search": True}
+
+
 def test_other_errors_are_not_retried():
     client = Flaky(1, lambda: RuntimeError("boom"))
     with pytest.raises(RuntimeError):

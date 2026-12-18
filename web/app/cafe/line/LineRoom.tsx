@@ -15,10 +15,10 @@ const DOT_SNAP = 0.07;
 const unitBox = new THREE.BoxGeometry(1, 1, 1);
 const unitEdges = new THREE.EdgesGeometry(unitBox);
 
-export function useRoomParts() {
+export function useRoomParts(withTools = false) {
   return useMemo(() => {
     const parts = buildCafeParts({ withFloor: true });
-    const built = buildRoomParts([...parts.blocks, ...parts.shades, ...parts.bulbs]);
+    const built = buildRoomParts([...parts.blocks, ...parts.shades, ...parts.bulbs, ...(withTools ? parts.tools : [])]);
     const far = buildRoomParts([...parts.backdrop, ...parts.backdropBulbs], LINE_STYLE.backdropFade);
     const sampled = sampleSurface(built.solid, ROOM_DOT_DENSITY, 11, [1, 0.8, 1], undefined, DOT_SNAP);
     const farSampled = sampleSurface(far.solid, 70, 12, [1, 0.8, 1], undefined, DOT_SNAP * 2);
@@ -31,7 +31,7 @@ export function useRoomParts() {
     const grid = new THREE.BufferGeometry();
     grid.setAttribute("position", new THREE.BufferAttribute(gridSegments(), 3));
     return { ...built, far, dots, farDots, grid };
-  }, []);
+  }, [withTools]);
 }
 
 type Props = {
@@ -39,10 +39,11 @@ type Props = {
   hovered: string | null;
   onHover: (id: string | null) => void;
   onToggle: () => void;
+  withTools?: boolean;
 };
 
-export function LineRoom({ mode, hovered, onHover, onToggle }: Props) {
-  const parts = useRoomParts();
+export function LineRoom({ mode, hovered, onHover, onToggle, withTools = false }: Props) {
+  const parts = useRoomParts(withTools);
   const texture = useMemo(() => dotTexture(), []);
   useEffect(() => () => {
     parts.solid.dispose();

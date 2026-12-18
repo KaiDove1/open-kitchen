@@ -6,7 +6,6 @@ import {
   characterEvents,
   eventRole,
   handoffVisible,
-  isOutside,
   scoutSeats,
   walkProgress,
 } from "../../lib/cafe/cafeTimeline.ts";
@@ -176,9 +175,6 @@ test("leave: scout goes away and walks out; walk length is min(2500 x speed, gap
   assert.equal(walkProgress(s1.walk, 2250), 0.5);
   assert.equal(walkProgress(s1.walk, 3500), 1);
   assert.equal(walkProgress(s1.walk, 99999), 1);
-  assert.equal(isOutside(s1.walk, 3499), false);
-  assert.equal(isOutside(s1.walk, 3500), true);
-  assert.equal(isOutside(s1.walk, 0), false);
   // scout B left at 2000; next state change at 8000 (its error does not change state)
   assert.deepEqual(who(cafe.frames[3], "scout_2").walk, { direction: "out", startMs: 2000, endMs: 4500 });
 });
@@ -209,17 +205,15 @@ test("leave: a shorter gap than the walk shortens the walk; a 0-length gap is a 
   const j = who(jump.frames[1], "scout_1").walk!;
   assert.deepEqual(j, { direction: "out", startMs: 0, endMs: 0 });
   assert.equal(walkProgress(j, 0), 1); // an instant walk is a jump at its time
-  assert.equal(isOutside(j, 0), true);
+  assert.equal(who(jump.frames[1], "scout_1").state, "away");
   const back = who(jump.frames[2], "scout_1");
   assert.equal(back.state, "back_with_results");
   assert.deepEqual(back.walk, { direction: "in", startMs: 0, endMs: 0 });
   assert.equal(walkProgress(back.walk, 0), 0);
-  assert.equal(isOutside(back.walk, 0), false); // "in" walks are never "outside"
 });
 
-test("walkProgress and isOutside with null, and an 'in' walk", () => {
+test("walkProgress with null, and an 'in' walk", () => {
   assert.equal(walkProgress(null, 5), 0);
-  assert.equal(isOutside(null, 5), false);
   const inWalk = { direction: "in" as const, startMs: 1000, endMs: 3000 };
   assert.equal(walkProgress(inWalk, 0), 1);
   assert.equal(walkProgress(inWalk, 1000), 1);
@@ -629,7 +623,7 @@ test("busiestMs: the first event time after which the most characters are not id
 
 test("staff line text for the moments the browser test checks", () => {
   const cafe = build(fixture());
-  assert.equal(cafeStaffLine(who(cafe.frames[2], "scout_1")), "Scout 1: Away (outside)");
+  assert.equal(cafeStaffLine(who(cafe.frames[2], "scout_1")), "Scout 1: Away (at the Web building)");
   assert.equal(cafeStaffLine(who(cafe.frames[6], "scout_1")), "Scout 1: Back with results");
   assert.equal(cafeStaffLine(who(cafe.frames[7], "scout_2")), "Scout 2: Back with results (stopped with an error)");
   assert.equal(cafeStaffLine(who(cafe.frames[0], "checker")), "Checker: Idle (not in this mission yet)");
@@ -646,8 +640,7 @@ test("done when: scout leaves, pins appear, scout returns, manager hands off to 
   assert.equal(who(leave, "scout_1").state, "away");
   assert.equal(who(leave, "scout_1").walk?.direction, "out");
   assert.ok(walkProgress(who(leave, "scout_1").walk, 1000 + 1250) > 0);
-  assert.equal(isOutside(who(leave, "scout_1").walk, 1000), false);
-  assert.equal(isOutside(who(at(3500), "scout_1").walk, 3500), true);
+  assert.equal(who(at(3500), "scout_1").state, "away");
 
   // 2. pins appear: none before the finding, shown at it
   assert.ok(at(2999).pins.every((p) => p.state === "hidden"));

@@ -9,6 +9,7 @@
 // Agents sit facing +z (towards the camera): the chair is behind, the table in front.
 // See docs/CAFE_VIEW.md section 9.2.
 
+import type { CafeBuildingId, CafeBuildingSites, CafePoint } from "../contracts/cafe.ts";
 import { MAP } from "../replay/map.ts";
 
 export type Vec3 = [number, number, number];
@@ -226,4 +227,38 @@ export const CLICKABLE_PROPS = {
   vacuum: { home: [3.9, 0, -0.2] as Vec3, loopRadius: 0.35 },
   cookieJar: { at: [-3.22, COUNTER.pastryCase.height, COUNTER.pastryCase.z + 0.03] as Vec3 },
   blinds: { window: 0, top: 2.22, drop: 1.15, rolled: 0.3 },
+};
+
+export const TOOL_PAVING = {
+  x0: -6.9, x1: 3.6, z0: 4.4, roadZ0: 7.05, z1: 8.05,
+  lane: { x0: -6.75, x1: -6.15, z0: 0.7 },
+} as const;
+
+const TOOL_LANE = { x: -6.45, z: 7.4 };
+
+type ToolSpot = { frontZ: number; signY: number; signZ: number };
+
+function toolSite(x: number, z: number, footprint: readonly [number, number], height: number, spot: ToolSpot): CafeBuildingSites[CafeBuildingId] {
+  const standZ = z + spot.frontZ + 0.55;
+  return {
+    at: [x, 0, z],
+    facing: 0,
+    footprint,
+    height,
+    sign: [x, spot.signY, z + spot.signZ],
+    path: [
+      WP_OUTSIDE,
+      [TOOL_LANE.x, 0, 2.5],
+      [TOOL_LANE.x, 0, TOOL_LANE.z],
+      [x, 0, TOOL_LANE.z],
+      [x, 0, standZ],
+    ] as CafePoint[],
+  };
+}
+
+export const TOOL_BUILDING_SITES: CafeBuildingSites = {
+  square: toolSite(-4.9, 5.4, [1.7, 1.5], 2.2, { frontZ: 0.95, signY: 1.95, signZ: 0.74 }),
+  web: toolSite(-2.3, 5.4, [2.0, 1.6], 2.6, { frontZ: 1.05, signY: 1.62, signZ: 0.75 }),
+  weather: toolSite(0.1, 5.4, [1.1, 1.1], 2.6, { frontZ: 0.65, signY: 1.15, signZ: 0.58 }),
+  calendar: toolSite(2.3, 5.4, [1.4, 1.3], 2.9, { frontZ: 0.65, signY: 1.18, signZ: 0.68 }),
 };

@@ -8,7 +8,8 @@ from cafe_agents import fake_model, llm
 from cafe_agents.business_data import DemoData
 from cafe_agents.graph import build_graph
 from cafe_agents.menu import MenuAgent, MenuItem, confirm_drink, price_in_quote
-from cafe_agents.pricer import Citations, PricedItem, is_regular, make_plan
+from cafe_agents.menu import DRINKS
+from cafe_agents.pricer import Citations, PricedItem, is_regular, make_plan, plan_from
 from cafe_agents.robots import RobotsCheck, allowed_by
 from cafe_agents.scout import _norm_text, _norm_url
 
@@ -261,6 +262,20 @@ def test_an_off_grid_price_is_rounded_before_the_floor_check(monkeypatch):
     assert latte.proposed_price * 4 == int(latte.proposed_price * 4)
 
 
+def test_the_plan_through_mcp_is_the_plan_from_direct_reads_and_every_read_is_logged():
+    data, rec = DemoData(), Memory()
+    rows = menu(("A", "latte", 4.25), ("B", "latte", 4.75), ("C", "latte", 5.00),
+                ("A", "matcha latte", 4.0), ("B", "matcha latte", 4.25), ("C", "matcha latte", 4.5))
+    direct = {d: (data.price_history(d), data.drink_costs(d)) for d in DRINKS}
+    through_mcp = make_plan("l", "L", "C", data, rows, rec)
+    assert through_mcp == plan_from("l", "L", "C", direct, rows)
+    calls = [f["payload"]["tool"] for t, s, f in rec.events if t == "tool_call"]
+    assert calls == [tool for _ in DRINKS for tool in ("price_history", "drink_costs")]
+    assert all(s.startswith("Pricer asks") for t, s, f in rec.events if t == "tool_call")
+    results = [f["payload"] for t, s, f in rec.events if t == "tool_result"]
+    assert len(results) == 2 * len(DRINKS) and all(isinstance(r["duration_ms"], int) for r in results)
+
+
 def test_drink_costs_tool_gives_a_floor_not_the_cost():
     floor = DemoData().drink_costs("latte")
     assert set(floor.model_dump()) == {"drink", "price_floor"}
@@ -304,6 +319,8 @@ def test_mission_ends_with_a_cited_price_plan_for_the_top_lead():
     assert plan.lead_id == top.lead_id
     handoffs = [f["payload"]["to"] for t, s, f in manager if t == "handoff"]
     assert handoffs[-2:] == ["menu", "pricer"]
+    tools = {f["payload"]["tool"] for t, s, f in pricer_rec.events if t == "tool_call"}
+    assert tools == {"price_history", "drink_costs"}
 
 
 def test_without_menu_parts_the_mission_still_ends_after_the_analyst():

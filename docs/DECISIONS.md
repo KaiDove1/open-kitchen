@@ -796,3 +796,127 @@ Status is **made** unless marked **proposed** (waiting for Kai).
   git-ignored `.env`. A repository secret could close the gap later, at the cost of a secret in CI.
 - **Limits:** CI's Chromium renders WebGL in software, so the 3D specs are slower there than on Kai's laptop and
   their 40-second waits may need raising. Nothing here deploys anything.
+
+## D-045: the cafe view toggles between pixel and line art, and agents walk to one building per data source (2026-12-17, decided by Kai)
+
+- **Decision:** (1) The cafe view toggles between the pixel cafe and the line-art cafe (the `/cafe/line`
+  prototype). Line art is the default, so `/demo` opens in it; the choice is saved in this browser
+  (`open-kitchen:cafe-art`) and `?art=line|pixel` overrides it for one visit. Day and night stay one shared switch;
+  line art draws night as its dark dot style. (2) Four buildings stand outside the cafe, each a real data source:
+  `square` (the MCP business-data tools, sign "Square" and a simple square-in-square mark drawn by us in block style,
+  `squareMark` in `web/app/cafe/room/toolBuildings.ts`, not Square's official logo file; Kai asked for the mark, and
+  README carries the line "Square is a trademark of Block, Inc.; this project is not affiliated with it."), `web` (web search and fetch),
+  `weather` (the new `weather_forecast` MCP tool) and `calendar` (the calendar tool). Internal writes (`save_lead`,
+  `save_menu_item`) have no building. (3) An agent that calls a tool walks to its building: one trip per task,
+  visiting the task's distinct buildings in the order of first use, then back. Scouts and the menu agent go to
+  `web` when their task starts. (4) Replay events gain one field, `tool`, read from `payload->>'tool'` of
+  `tool_call` and `tool_result` events and kept only when the name is on a fixed allow-list (`REPLAY_TOOLS`), else
+  null.
+- **Why:** Kai liked both looks and wanted to keep the pixel cafe. Buildings make the agents' tool use visible:
+  the cafe shows where each fact came from, which is the point of the project (agents that cite their sources).
+  One trip per task, not one walk per call, because the analyst calls the same tools once per lead: a walk per call
+  would be a crowd shuttling back and forth at 20x and would say nothing more.
+- **Privacy:** the new field is a tool NAME from a fixed list; the tool's input, URLs and errors stay in the
+  database. This is the third narrow payload read (after the merge ids in step 11 and handoff ends in D-041), and
+  the public demo allow-list lists it explicitly.
+- **Contracts and plan:** `docs/WEB.md` section 1, "Cafe follow-up 3". Contracts in `web/lib/contracts/cafeLook.ts`,
+  `replay.ts`, `cafe.ts`, `demo.ts`.
+- **Limits:** since D-049 the pricer reads prices and floors through logged MCP calls, so in a new mission it walks
+  to the Square building. The demo bundle was recorded before D-049, so it has no pricer tool events and on `/demo`
+  the pricer stays seated. The approved demo mission was recorded before `weather_forecast`
+  existed, so on `/demo` nobody visits the weather building until a new demo mission is recorded and approved.
+
+## D-046: structured outputs for the analyst's write-up and the checker's claim check (2026-12-17, approved by Kai)
+
+- **Decision:** both calls send `output_config={"format": {"type": "json_schema", "schema": ...}}` through the
+  usual `client.messages.create`. The schema comes from a small Pydantic model (`analyst.AnalystWords`,
+  `checker.ClaimReply`) converted by the SDK's own `anthropic.transform_schema`, via `llm.json_format`. The checker's
+  Opus call merges it into the same `output_config` as `effort: low`; the analyst keeps Haiku with thinking off.
+  The reply is validated again with Pydantic (`llm.structured_reply`).
+- **Why `create` and not `messages.parse`:** read in the installed SDK (anthropic 2.22.0,
+  `resources/messages/messages.py`): `parse` builds the same `output_config` (it merges `format` into a given
+  `output_config`), but its post-parser runs `validate_json` on every text block before the response is returned.
+  On a cut-off reply that raises, and the call's tokens could not be priced and logged first. With `create`, the
+  spend is recorded, then `stop_reason` is checked, then the text is validated.
+- **Honest framing:** the API guarantees the shape only when a reply finishes. `max_tokens` and `refusal` are
+  handled explicitly as failures (`llm.NoStructuredReply`), as is a reply that does not validate. The checker now
+  logs a `thought` event with `payload.claim_check = "unavailable"` and the cause (`max_tokens`, `refusal`, `spend
+  guard said no`, an API error, or a schema mismatch); before, it fell to `review_unavailable` silently. The model
+  still can only fail a draft, never pass it.
+- **max_tokens:** unchanged (Opus 2000, Haiku 200). D-043's run had no Opus errors in 32 checks, and 2000 keeps the
+  worst case under the $0.06 checker share. If the new cause events show `max_tokens`, raise it.
+- **Confirmed on the real API on 2026-12-17:** one analyst call (Haiku 5.5, thinking off) and one checker claim
+  check (Opus 5.5, `effort: low` and `format` in one `output_config`), sent by the unchanged code on made-up demo
+  text, in the eval mission "Eval: structured outputs smoke" (`is_demo = true`, like the other eval missions; never
+  queued, so the worker never claims it). Both returned `stop_reason: end_turn` and JSON that `structured_reply`
+  validated with the Pydantic model. Haiku: 637 tokens in, 104 out, $0.00012 logged, 2614 ms. Opus: 594 in, 15 out,
+  $0.00268 logged, 2177 ms. Total $0.0028. No schema change was needed.
+- **Tests:** `test_evals.py` asserts the new request shape per model and the logged cause for each failure;
+  `test_analyst.py` asserts the analyst's request and its handling of `max_tokens` and `refusal`. The fake model
+  answers by the schema's field names.
+
+## D-047: latency is recorded per call in the event payload (2026-12-17, approved by Kai)
+
+- **Decision:** `llm.create_timed` times each attempt with `time.perf_counter` and returns the response with
+  `duration_ms` (the successful attempt) and `retries` (how many 429s came first). Retry waits are not counted.
+  `llm.create_with_retry` stays, returning only the response. Callers put `duration_ms` and `retries` in the
+  event payload; scout and menu-agent calls add `includes_search: true`, because server-side web search and fetch
+  (and `pause_turn` resumes) are inside the timed call. MCP tool results carry `duration_ms` too (`mcp_calls.ask_tool`, moved out of the analyst in a review fix).
+- **Schema:** unchanged; payload only.
+- **Report:** `python -m cafe_agents.evals.latency` prints n, median and max per agent and model or tool, p95 only
+  from 20 calls, and per-mission totals (sums of timed calls; parallel scouts overlap, so this is not wall time).
+  It ignores demo missions: `missions.is_demo = true` is how fake-model runs are marked (the worker refuses to run a
+  demo mission on a real model or the reverse). It prints a clear line when there are no rows yet.
+- **Not yet:** nothing in `docs/RESULTS.md` until new real runs exist.
+
+## D-048: a live, read-only weather tool, and a fixed weather rule beside the forecast (2026-12-17, approved by Kai)
+
+- **Decision:** a sixth MCP tool, `weather_forecast(city, day)`, through the `BusinessData` interface. `DemoData`
+  returns made-up weather that is the same for a given city and day and makes no network call. `RealData` calls
+  Open-Meteo (`agents/cafe_agents/weather.py`): geocode the city name (US only), then the daily max temperature and
+  precipitation probability for that one day. Timeout 5 s. Only the city name (text before the first comma) and the
+  date are sent; no business data. An answer that is not a JSON object is a `WeatherError`.
+- **Which city (review fix, 2026-12-17):** "Richmond, VA" and "Richmond, IN" share a name, so the text after the comma
+  is read as the state: a two-letter code (mapped to the state name by `US_STATES`) or a full name. The geocoder is
+  asked for up to 10 US results (`count=10`, `countryCode=US`) and the result whose `admin1` equals the state is used.
+  The state never leaves the machine; it only picks among the answers. No state and more than one result, or a state
+  with no matching result, returns `available: false` with a note that says why (no guess). No state and exactly one
+  result uses it. The `city` input on the MCP tool is limited to 80 characters. HTTP uses the standard library (`urllib.request`), so no new dependency.
+- **Horizon:** Open-Meteo forecasts 16 days ahead. A later (or past) day returns `available: false` with "no
+  forecast available yet", not an error. A city it cannot find, a timeout or an unreadable answer is a tool error,
+  and the forecaster carries on without weather.
+- **The rule (an assumption, not learned from sales):** rain chance 60% or more: total cups -15%. Max 27 C or more:
+  cold drinks (cold brew, iced tea, lemonade) +10% of their cups. Recorded as `Forecast.weather`
+  (`WeatherAdjustment`: the readings, the rules that fired, `adjusted_total_cups`) next to the median, which is
+  unchanged, so the forecaster backtest stays comparable. Kai should confirm or replace the numbers once real
+  history with weather exists.
+- **Attribution and terms:** Open-Meteo data is CC BY 4.0: "Weather data by Open-Meteo.com", in README.md (Credits)
+  and in each live result's note. Its free API is for non-commercial use only. Open Kitchen is a portfolio project
+  today; if it is ever used commercially, Open-Meteo's paid API (or another provider) is needed.
+- **Limit:** `RealData` is still a stub that refuses to start (build step 2b). The business-data source and the
+  weather source were chosen together by `DEMO_MODE`, so every run got demo weather; D-050 adds a separate switch.
+
+## D-049: the pricer reads prices and floors through the MCP server (2026-12-17, approved by Kai)
+
+- **Decision:** `pricer.gather_prices` asks `price_history` and `drink_costs` for each drink through the same
+  in-process MCP client and the shared `mcp_calls.ask_tool` as the analyst and forecaster, so each read is a logged `tool_call` and
+  `tool_result` with `payload.tool`. `pricer.plan_from` holds the unchanged pricing rule; `make_plan` is the two
+  together and takes the pricer's recorder (the graph passes it).
+- **Why:** every agent action goes through the event log, and the cafe view (D-045) can now show the pricer
+  walking to the Square building. This closes the pricer limit noted in D-045.
+- **Same numbers:** a test builds the plan from direct reads and through MCP and asserts the two plans are equal;
+  the existing pricer tests pass unchanged. A missing price or floor still stops the pricer with an error, as before.
+
+## D-050: `WEATHER_LIVE` picks the weather source on its own (2026-12-17, approved by Kai)
+
+- **Decision:** a separate env setting, `WEATHER_LIVE` (default `false`; only the word `true` turns it on). With
+  `DEMO_MODE=true`, `business_data.load_source` gives `DemoData` the live `OpenMeteo` source when it is on and the
+  made-up `DemoWeather` when it is off. The business data stays demo either way. `RealData` always uses Open-Meteo.
+- **Why:** real-model missions run on demo business data until step 2b, and they should be able to see real weather
+  without real business numbers. Only a city name and a date leave the machine (D-048).
+- **Tests and CI never use the network:** CI does not set it, `agents/tests/conftest.py` clears it before every
+  test (so a value in Kai's `.env` cannot reach a test), the MCP subprocess test passes `WEATHER_LIVE=false`, and
+  the tests that cover the live path stub HTTP.
+- **Smoke check (2026-12-17):** one live call for Richmond, VA, tomorrow, through `load_source()` with
+  `DEMO_MODE=true` and `WEATHER_LIVE=true`: `DemoData` with `OpenMeteo`, about 0.7 s, a `Weather` with
+  `available: true`, a max temperature in C, a rain chance in %, `source: "open-meteo"` and the CC BY note.

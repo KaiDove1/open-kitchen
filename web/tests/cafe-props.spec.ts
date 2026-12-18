@@ -2,6 +2,8 @@ import { test, expect, type Page } from "@playwright/test";
 import { CAFE_TEST_IDS } from "../lib/contracts/cafe";
 import { CAFE_LIGHTING } from "../lib/contracts/cafeLook";
 import { CAFE_MENU_TEST_IDS } from "../lib/contracts/cafeMenu";
+import { forcePixelArt, pixelArtByDefault } from "./helpers/art";
+pixelArtByDefault(test);
 
 test.setTimeout(150_000);
 test.use({ viewport: { width: 1280, height: 1200 } });
@@ -24,15 +26,15 @@ type Prop = (typeof PROPS)[number];
 const TOGGLES: Prop[] = ["radio", "lamp", "blinds"];
 const RETURNS: Prop[] = ["cup", "cookie-jar", "plant", "bell", "vacuum", "clock"];
 const HINTS: Record<string, { x: number; y: number }> = {
-  switch: { x: 200, y: 104 },
-  cup: { x: 316, y: 152 },
-  radio: { x: 268, y: 188 },
-  "cookie-jar": { x: 216, y: 172 },
-  clock: { x: 196, y: 184 },
-  bell: { x: 320, y: 260 },
-  blinds: { x: 476, y: 160 },
-  plant: { x: 680, y: 380 },
-  vacuum: { x: 584, y: 396 },
+  switch: { x: 314, y: 176 },
+  cup: { x: 413, y: 155 },
+  radio: { x: 356, y: 167 },
+  "cookie-jar": { x: 389, y: 185 },
+  clock: { x: 341, y: 128 },
+  bell: { x: 425, y: 230 },
+  blinds: { x: 512, y: 167 },
+  plant: { x: 623, y: 305 },
+  vacuum: { x: 575, y: 311 },
 };
 
 const canvas = (p: Page) => p.getByTestId(CAFE_TEST_IDS.canvas);
@@ -150,6 +152,7 @@ test.describe("clickable props on /demo?view=cafe", () => {
 
   test.beforeAll(async ({ browser }) => {
     page = await browser.newPage({ viewport: { width: 1280, height: 1200 } });
+    await forcePixelArt(page.context());
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("console", (m) => {
       if (["error", "warning"].includes(m.type()) && !IGNORED.some((r) => r.test(m.text()))) errors.push(m.text());

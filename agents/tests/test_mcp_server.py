@@ -16,7 +16,7 @@ from cafe_agents.business_data import DemoData
 from cafe_agents.mcp_server import build_server
 
 AGENTS_DIR = Path(__file__).resolve().parents[1]
-TOOLS = {"sales_for_event", "similar_past_events", "calendar", "price_history", "drink_costs"}
+TOOLS = {"sales_for_event", "similar_past_events", "calendar", "price_history", "drink_costs", "weather_forecast"}
 
 pytestmark = pytest.mark.anyio
 
@@ -26,7 +26,7 @@ def anyio_backend():
     return "asyncio"
 
 
-async def test_lists_exactly_the_five_tools():
+async def test_lists_exactly_the_six_tools():
     async with Client(build_server(DemoData())) as client:
         tools = (await client.list_tools()).tools
     assert {t.name for t in tools} == TOOLS
@@ -65,7 +65,7 @@ async def test_out_of_range_inputs_are_rejected():
 # Client(server) runs the server inside this test process (no subprocess), which keeps these tests fast.
 # The test below is the one that starts a real subprocess, the way an agent or Claude Code would.
 async def test_runs_as_a_real_subprocess_over_stdio():
-    env = dict(os.environ, DEMO_MODE="true", PYTHONPATH=str(AGENTS_DIR))
+    env = dict(os.environ, DEMO_MODE="true", WEATHER_LIVE="false", PYTHONPATH=str(AGENTS_DIR))
     params = StdioServerParameters(command=sys.executable, args=["-m", "cafe_agents.mcp_server"],
                                    cwd=str(AGENTS_DIR), env=env)
     with anyio.fail_after(30):  # a hung pipe fails the test instead of stalling the run

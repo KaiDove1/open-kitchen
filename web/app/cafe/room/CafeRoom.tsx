@@ -14,6 +14,7 @@ export function CafeRoom({ floor, doorOpen, lighting, onLightSwitch, onLightSwit
   const ownFloor = floor === undefined;
   const night = lighting === "night";
   const parts = useMemo(() => buildCafeParts({ withFloor: ownFloor }), [ownFloor]);
+  const outside = useMemo(() => [...parts.backdrop, ...parts.tools], [parts]);
   const bulbs = useMemo(() => [...parts.bulbs, ...parts.backdropBulbs], [parts]);
   const wallTint = useMemo(() => (night ? { pane: cafeLightingColor.nightWindow } : undefined), [night]);
   return (
@@ -22,7 +23,7 @@ export function CafeRoom({ floor, doorOpen, lighting, onLightSwitch, onLightSwit
       <Blocks blocks={parts.blocks} tint={wallTint} />
       <Lamps shades={parts.shades} bulbs={bulbs} night={night} />
       <group name="outside">
-        <Blocks blocks={parts.backdrop} shadows={false} />
+        <Blocks blocks={outside} shadows={false} />
       </group>
       <Door doorOpen={doorOpen} />
       <CafeProps />

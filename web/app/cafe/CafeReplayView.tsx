@@ -2,13 +2,16 @@
 
 import { memo } from "react";
 import dynamic from "next/dynamic";
+import type { CafeReplayProps } from "@/lib/contracts/cafe";
 
-// The cafe view of a replay (step 12, D-041). Loads the canvas only in the browser (ssr: false), so the ops view
-// never downloads three.js. memo: with the same props (frame, tRef, selected, onSelect) it never re-renders.
-const CafeReplay = dynamic(() => import("./CafeReplay"), {
-  ssr: false,
-  loading: () => <p style={{ padding: "2rem" }}>Loading the cafe...</p>,
-});
+const loading = () => <p style={{ padding: "2rem" }}>Loading the cafe...</p>;
 
-const CafeReplayView = memo(CafeReplay);
+const CafePixel = dynamic(() => import("./CafeReplay"), { ssr: false, loading });
+const CafeLine = dynamic(() => import("./line/LineReplay"), { ssr: false, loading });
+
+function CafeReplayChooser(props: CafeReplayProps) {
+  return props.art === "line" ? <CafeLine key="line" {...props} /> : <CafePixel key="pixel" {...props} />;
+}
+
+const CafeReplayView = memo(CafeReplayChooser);
 export default CafeReplayView;

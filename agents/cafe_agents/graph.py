@@ -146,7 +146,7 @@ def build_graph(*, client_for: Callable, on_plan: Callable, scout_parts: Callabl
         recorder = pricer_parts()
         recorder.log("task_started", f"Pricer is pricing the menu for {lead.name}.")
         try:   # a pricing error must not throw away the leads and scores already found
-            plan = pricer.make_plan(lead_id, lead.name, lead.city, source, items)
+            plan = pricer.make_plan(lead_id, lead.name, lead.city, source, items, recorder)
         except Exception as exc:
             recorder.log("error", f"Pricer stopped: {type(exc).__name__}: {exc}"[:500],
                          payload={"reason": str(exc)[:2000], "kind": type(exc).__name__})

@@ -16,6 +16,7 @@ import time
 from dataclasses import dataclass
 
 import anthropic
+from pydantic import BaseModel, ValidationError
 
 # Dollars per million tokens (input, output). Haiku 5.5 costs 5x for prompts above 100K input tokens.
 # Every model an agent may use must be listed here, or its spend would be counted at the wrong price.
@@ -31,15 +32,15 @@ class BudgetExceeded(Exception):
     pass
 
 
-def _get(obj, name, default=0):
+def usage_value(obj, name, default=0):
     value = obj.get(name, default) if isinstance(obj, dict) else getattr(obj, name, default)
     return default if value is None else value
 
 
 def total_input(usage) -> int:
     """The whole prompt: uncached + written to cache + read from cache. The 100K price step uses this."""
-    return (_get(usage, "input_tokens") + _get(usage, "cache_creation_input_tokens")
-            + _get(usage, "cache_read_input_tokens"))
+    return (usage_value(usage, "input_tokens") + usage_value(usage, "cache_creation_input_tokens")
+            + usage_value(usage, "cache_read_input_tokens"))
 
 
 def _prices(model: str) -> tuple[float, float]:
@@ -50,14 +51,14 @@ def _prices(model: str) -> tuple[float, float]:
 def cost_of(model: str, usage) -> float:
     """Dollars for one response, from its `usage` block."""
     price_in, price_out = _prices(model)
-    tokens_in = _get(usage, "input_tokens")
+    tokens_in = usage_value(usage, "input_tokens")
     if total_input(usage) > LONG_PROMPT:
         price_in, price_out = price_in * 5, price_out * 5
     dollars = (tokens_in * price_in
-               + _get(usage, "cache_creation_input_tokens") * price_in * CACHE_WRITE_X
-               + _get(usage, "cache_read_input_tokens") * price_in * CACHE_READ_X
-               + _get(usage, "output_tokens") * price_out) / 1_000_000
-    searches = _get(_get(usage, "server_tool_use", {}), "web_search_requests")
+               + usage_value(usage, "cache_creation_input_tokens") * price_in * CACHE_WRITE_X
+               + usage_value(usage, "cache_read_input_tokens") * price_in * CACHE_READ_X
+               + usage_value(usage, "output_tokens") * price_out) / 1_000_000
+    searches = usage_value(usage_value(usage, "server_tool_use", {}), "web_search_requests")
     return dollars + searches * SEARCH_USD
 
 
@@ -163,13 +164,66 @@ class AgentBudget:
             self.pending = 0.0
 
 
-def create_with_retry(client, waits=(2, 5), **request):
-    """client.messages.create, retried only on HTTP 429 (rate limited: not billed). Other errors are not retried,
-    because a failed call may still have been billed without being recorded."""
-    for wait in (*waits, None):
+class NoStructuredReply(Exception):
+    def __init__(self, cause: str):
+        super().__init__(cause)
+        self.cause = cause
+
+
+def json_format(model: type[BaseModel]) -> dict:
+    return {"type": "json_schema", "schema": anthropic.transform_schema(model)}
+
+
+def structured_reply(response, model: type[BaseModel]):
+    if response.stop_reason in ("max_tokens", "refusal"):
+        raise NoStructuredReply(response.stop_reason)
+    if response.stop_reason != "end_turn":
+        raise NoStructuredReply(f"stop_reason {response.stop_reason}")
+    text = "".join(getattr(b, "text", "") for b in response.content if getattr(b, "type", "") == "text")
+    try:
+        return model.model_validate_json(text)
+    except ValidationError as exc:
+        raise NoStructuredReply("reply did not match the schema") from exc
+
+
+def cause_of(exc: Exception) -> str:
+    if isinstance(exc, NoStructuredReply):
+        return exc.cause
+    if isinstance(exc, BudgetExceeded):
+        return "spend guard said no"
+    if isinstance(exc, anthropic.APIError):
+        return f"API error ({type(exc).__name__})"
+    return type(exc).__name__
+
+
+@dataclass(frozen=True)
+class Timed:
+    response: object
+    duration_ms: int
+    retries: int
+
+    def latency(self, **extra) -> dict:
+        return {"duration_ms": self.duration_ms, "retries": self.retries, **extra}
+
+
+def create_timed(client, waits=(2, 5), **request) -> Timed:
+    for retries, wait in enumerate((*waits, None)):
+        started = time.perf_counter()
         try:
-            return client.messages.create(**request)
+            response = client.messages.create(**request)
         except anthropic.RateLimitError:
             if wait is None:
                 raise
             time.sleep(wait)
+            continue
+        return Timed(response, elapsed_ms(started), retries)
+
+
+def elapsed_ms(started: float) -> int:
+    return round((time.perf_counter() - started) * 1000)
+
+
+def create_with_retry(client, waits=(2, 5), **request):
+    """client.messages.create, retried only on HTTP 429 (rate limited: not billed). Other errors are not retried,
+    because a failed call may still have been billed without being recorded."""
+    return create_timed(client, waits, **request).response

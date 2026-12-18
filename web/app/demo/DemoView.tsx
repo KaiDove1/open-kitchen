@@ -3,6 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { DEMO_BUNDLE } from "@/lib/demo/demoBundle";
 import { demoStatusNote } from "@/lib/contracts/demo";
+import { CAFE_ART, parseCafeArtParam } from "@/lib/contracts/cafeLook";
 import { REPLAY_VIEW_PARAM, parseReplayView } from "@/lib/contracts/replay";
 import ReplayPlayer from "@/components/ReplayPlayer";
 
@@ -14,6 +15,7 @@ export default function DemoView() {
       initialView={parseReplayView(searchParams.get(REPLAY_VIEW_PARAM))}
       showStats={searchParams.has("stats")}
       showCost={false}
+      artOverride={parseCafeArtParam(searchParams.get(CAFE_ART.param))}
       statusNote={demoStatusNote(DEMO_BUNDLE)}
     />
   );

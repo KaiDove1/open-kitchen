@@ -2,6 +2,8 @@
 from datetime import date
 from types import SimpleNamespace
 
+import pytest
+
 from cafe_agents import fake_model, llm
 from cafe_agents.analyst import Analyst, _clean, score_lead
 from cafe_agents.business_data import DemoData
@@ -109,6 +111,38 @@ def test_a_reply_that_is_json_but_not_an_object_keeps_every_lead_scored():
     scores = Analyst(model_replying("[]"), rec, budget(), DemoData(), today=TODAY).run(
         [lead(), lead(name="Second")], ["L1", "L2"])
     assert len(scores) == 2 and "error" not in rec.types()
+
+
+def test_the_write_up_asks_for_structured_output_with_thinking_off():
+    sent = []
+    reply = '{"reasons": ["Busy crowd."], "risks": []}'
+    client = SimpleNamespace(messages=SimpleNamespace(create=lambda **k: sent.append(k) or SimpleNamespace(
+        stop_reason="end_turn", usage={"input_tokens": 10, "output_tokens": 5},
+        content=[SimpleNamespace(type="text", text=reply)])))
+    rec = Memory()
+    scores = Analyst(client, rec, budget(), DemoData(), today=TODAY).run([lead()], ["L1"])
+    req = sent[0]
+    assert req["model"] == "claude-haiku-5-5" and req["thinking"] == {"type": "disabled"}
+    schema = req["output_config"]["format"]["schema"]
+    assert req["output_config"]["format"]["type"] == "json_schema" and set(req["output_config"]) == {"format"}
+    assert schema["required"] == ["reasons", "risks"] and schema["additionalProperties"] is False
+    assert "Busy crowd." in scores[0].reasons
+    paid = [f["payload"] for t, _, f in rec.events if t == "thought" and f.get("model")]
+    assert paid[0]["stop_reason"] == "end_turn" and paid[0]["retries"] == 0 and "duration_ms" in paid[0]
+    timed = [f["payload"] for t, _, f in rec.events if t == "tool_result"]
+    assert timed and all(isinstance(p["duration_ms"], int) for p in timed)
+
+
+@pytest.mark.parametrize("stop_reason", ["max_tokens", "refusal"])
+def test_a_cut_off_or_refused_write_up_keeps_the_code_reasons_and_says_why(stop_reason):
+    client = SimpleNamespace(messages=SimpleNamespace(create=lambda **k: SimpleNamespace(
+        stop_reason=stop_reason, usage={"input_tokens": 10, "output_tokens": 400},
+        content=[SimpleNamespace(type="text", text='{"reasons": ["cut')])))
+    rec = Memory()
+    scores = Analyst(client, rec, budget(), DemoData(), today=TODAY).run([lead()], ["L1"])
+    assert len(scores) == 1 and "error" not in rec.types()
+    causes = [f["payload"]["cause"] for t, _, f in rec.events if "cause" in f.get("payload", {})]
+    assert causes == [stop_reason]
 
 
 def test_lead_text_cannot_close_the_data_tag():

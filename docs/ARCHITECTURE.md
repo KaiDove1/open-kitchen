@@ -45,7 +45,7 @@ Why each one is a separate agent (if a reason stops being true, merge it into a 
 | Menu agent | Collects drink prices from other cafes' own menus in the top lead's city | Different sources and stricter checks than scouts (only opened pages, price inside the quote, robots.txt, no delivery or review sites) | web search, fetch page, save menu item (D-036) | Haiku 5.5 |
 | Analyst | Scores each lead against similar past events | Needs private data tools; scouts must not have them | MCP: similar_past_events, calendar (score computed in code; the model only writes reasons, no tools) | Haiku 5.5 |
 | Pricer | Proposes a price per drink for the top lead, each with citations | Combines analyst output, menu agent output and private price data | MCP: price_history, drink_costs (plain code in `pricer.py`, D-036) | no model |
-| Forecaster | Cups per drink, prep list, staff, with the "same event last time" baseline beside it | Numeric; scored against history | MCP: sales_for_event, similar_past_events | none: plain code (D-037) |
+| Forecaster | Cups per drink, prep list, staff, with the "same event last time" baseline beside it; a separate weather adjustment beside the median (D-048) | Numeric; scored against history | MCP: sales_for_event, similar_past_events, weather_forecast | none: plain code (D-037) |
 | Drafter | Writes the application from a whitelist input (`DraftInput`: event details, menu, proposed prices only) | Template holds every number; the model writes one paragraph with no digits | none (reads findings) | Haiku 5.5, one short call (D-037) |
 | Checker | Recomputes every number in the draft from stored findings and checks sources; sends paragraph problems back (at most 3 drafts), number problems to a person (D-038) | Reads findings from the database by id, never the doer's memory or code; the model can only fail a draft | read findings by id; recompute in code; one claim check, no tools | code + Opus 5.5 (claim check, D-043; was Haiku 5.5) |
 | Human | Approves or rejects | Nothing is sent or spent otherwise | approvals UI | - |
@@ -154,7 +154,10 @@ The table is append-only, and `id` is the replay order.
 
 ## 4. Business data tools (MCP server, read-only)
 
-Step 2 built the first three; step 7 added the two price tools. Later ones are added when an agent needs them.
+Step 2 built the first three; step 7 added the two price tools; `weather_forecast` came on 2026-12-17 (D-048).
+Later ones are added when an agent needs them. Every agent that uses a tool calls it through the in-process MCP
+client (`analyst._ask`), which logs a `tool_call` and a `tool_result` with `payload.tool` and, on the result,
+`payload.duration_ms`. The pricer reads its two tools this way too since D-049 (before, it read the source directly).
 
 | Tool | Input | Output | Used by |
 | --- | --- | --- | --- |
@@ -163,6 +166,7 @@ Step 2 built the first three; step 7 added the two price tools. Later ones are a
 | calendar | date range | booked events and free days | manager, analyst |
 | drink_costs | drink | the price floor (lowest price that meets the target margin); never the cost itself | pricer |
 | price_history | drink | today's price, since when, and the latest past events it was charged at | pricer |
+| weather_forecast | city, day | max temperature (C) and chance of rain (%) for that day; "no forecast available yet" beyond 16 days. Demo: made-up, the same per city and day, no network. Real: Open-Meteo, only the city name and day are sent (`weather.py`) | forecaster |
 
 In demo mode every tool returns made-up data of the same shape, from `agents/demo_data/`.
 

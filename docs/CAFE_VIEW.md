@@ -464,8 +464,10 @@ replay time. Files: `web/lib/cafe/cafeTimeline.ts` (the function), `web/lib/cafe
 `React.memo`), `web/app/cafe/CafeReplay.tsx` (the canvas). It reads stored rows only: no model call, no download, no package.
 - `buildCafeTimeline(bundle, timeline, speed)` replays the events once and keeps one `CafeFrame` per prefix. `cafeFrameAt(cafe, t)`
   is `frames[visibleCount]`, the same object between events, so React re-renders only when an event is shown.
-- Between events only the walk and the handoff line move. The canvas reads `tRef` each animation frame (`walkProgress`,
-  `isOutside`, `handoffVisible`) and sets positions directly.
+- Between events only the walk and the handoff line move. The canvas reads `tRef` each animation frame (`placementAt`,
+  `legProgress`, `handoffVisible`) and sets positions directly. No character is hidden: away characters stand at their
+  building. Right-click is handled in one place per view: the canvas wrapper's `onContextMenu` blocks the browser menu,
+  and the character's own handler opens the character menu.
 - Readings of D-041 (also in `cafe.ts`): an error while away keeps the character away (red mark); its own later `task_finished` brings
   it back, still marked errored; the mission end (the `mission_finished` event, else the last event of a finished, untruncated
   bundle) brings back anyone still away and sets everyone else idle; "back with results" lasts until that character's next change.
@@ -533,6 +535,57 @@ Files: `web/lib/cafe/appearance.ts`, `figureSpec.ts`, `web/app/cafe/CafeFigure.t
   41. Whole `/demo` run at 5x: peak 42 in day and 42 in night. Before this change the same moment read 88. Budget 150, aim 125.
 - **Not yet.** `/cafe` (`CafeView` / `CafeCanvas`) still shows the old staff and day lighting only; it waits for web-ui's
   `useCafeLighting`, `LightSwitchButton` and `useCafeLooks` (cafe-3d C part 2).
+
+### 9.10 Art toggle and tool buildings (2026-12-17, follow-up 3, D-045)
+Kai's asks: a toggle between the line-art look and the pixel cafe (line is the default on `/demo`), and four buildings
+outside (Square, Web, Weather, Calendar). When an agent calls a tool, the agent walks to that tool's building.
+
+- **Itinerary** (`web/lib/cafe/cafeTimeline.ts`). One trip per task. Only a `tool_call` moves anyone, and only when
+  `toolBuilding(event.tool)` is not null (the save tools map to null). The trip visits the task's distinct buildings in
+  first-use order, never revisits one, and walks home on the character's `task_finished` or at the mission end. A scout's
+  or menu agent's trip starts at `task_started` with `OUTSIDE_AGENT_BUILDING` (web) as the first stop. Everyone else leaves
+  the seat on their first mapped `tool_call`. While at a building the state is "away", so the staff line reads
+  "(at the Square building)" (`cafeAtBuildingSuffix`). The tool name comes from the `tool` column, never from summary text.
+- **Legs.** Each move is a `CafeLeg` (`from`, `to`, `startMs`, `endMs`) and the frame keeps the newest one in `leg`, the
+  buildings visited so far in `trip` and the current building in `destination`. A leg lasts `min(2500 ms x speed, replay
+  ms until that character's next change)`, the same rule as before; a leg's start counts as a change, so a quick call
+  shortens the walk before it. At 20x (the demo default) legs between two calls a fraction of a second apart are jumps.
+  Legs that touch the seat also fill `walk` (`out` or `in`, same start and end as the leg), so `doorOpenness` still works:
+  it now measures along the whole route to the building (`legLength`), so the door opens when the walker passes it.
+  A building-to-building leg leaves `walk` alone.
+- **Routes** (`web/lib/cafe/tripRoute.ts`). `legPath(role, from, to)`: seat route + the site's `path` (cafe-builder,
+  `TOOL_BUILDING_SITES`), reversed for the way home. Between two buildings the shared start of the two paths is cut so
+  the walker goes straight down the lane. `web/lib/cafe/placement.ts` `placementAt(character, t)` is the one pure
+  function both canvases use for position, heading, `moving` and `atSeat`. Nobody is hidden any more: at a building the
+  character stands in front of it, and its bubble, selection ring and handoff-line end follow it.
+- **Signs.** `web/app/cafe/BuildingLabels.tsx`: four HTML chips with `BUILDING_SIGNS[id]`, projected every animation frame
+  from `TOOL_BUILDING_SITES[id].sign`. Not drei `Text` (it loads a font from a CDN). Test ids `cafe-sign-<id>`.
+  Three looks: pixel (paper chip), line day, line night (dark chip, mono, lower case).
+- **Swap.** `CafeReplayView` picks the canvas from `art` (`"line"` = `LineReplay`, anything else = `CafeReplay`), both
+  loaded with `next/dynamic` and `ssr: false`, with a `key` so only one WebGL context is alive. Each canvas wrapper
+  carries `data-testid=cafe-replay-canvas`, `data-lighting` and `data-art="line|pixel"`.
+- **Line-art replay canvas** (`web/app/cafe/line/LineReplay.tsx`). Same props as the pixel one. Reuses `LineRoom` (now with
+  `withTools`, so the buildings and paving go through the same line renderer, no extra draw call) and `LineAgents` (now
+  with a `drive` function: `LineReplay` drives it from the real `CafeFrame` and `placementAt`; the prototype's demo loop
+  stays for `/cafe/line` only). Night is the dark dot style. Click and right-click on an agent call `onSelect` and
+  `onCharacterMenu` exactly as pixel does (an invisible hit box per agent). The wall map shows its outline and one dot per
+  shown pin (faded pins are greyed); handoff lines are drawn; the bubble is an HTML chip that follows the agent's head.
+  Not in the line view: the door swing (the door is a static box), the animated clickable props (bell, radio, vacuum), the
+  red error mark above a head (the bubble border and the staff list show it). The light switch and the hotspot hover names
+  (counter, pastry case, door, map, table, switch) work; the switch flips day and night.
+- **Camera.** `web/lib/cafe/cameraFrame.ts`. Pixel: target `[-1.5, 0.8, 2.4]`, start `[13.2, 17.1, 19.8]`, fov 30, distance 13 to 40.
+  Line (orthographic, so no distance): target `[-2.2, 0.9, 2.0]`, fit width 18.4 m, height 12.2 m, zoom 22 to 140. Both show the whole room
+  and all four buildings on `/demo` at 738 x 518.
+- **/cafe.** `CafeCanvas` uses `useCafeArtMode` (and `?art=`) and `CafeArtButton`. In line mode it mounts `LineReplay` on a
+  static frame (`web/lib/cafe/staticFrame.ts`, the `?agent=&state=` of the old page); in pixel mode the buildings come from
+  `CafeRoom` and the signs from `BuildingLabels`.
+- **Off-screen.** Both canvases set `frameloop="never"` while their wrapper is out of view (`useOnScreen`).
+- **Draw calls** (headless Chrome, software GL, `/demo?view=cafe&stats`, 1x, busiest moment at 24017 ms): pixel 60 day and 60
+  night (budget 150); line 40 day and 19 night (budget 80).
+- **Known limits.** Each leg takes up to 2.5 s of real time, so at 20x and 60x a walk that fits no gap is a jump. Since D-049
+  the pricer reads through logged MCP calls (`price_history`, `drink_costs`), so in a new mission it walks to the Square
+  building. The demo bundle was recorded before D-049, so it has no pricer tool events, and no demo event uses
+  `weather_forecast`: on `/demo` the pricer stays seated and the Weather building is only visited in the unit tests.
 
 
 ## Sources

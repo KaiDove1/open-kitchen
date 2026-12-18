@@ -28,7 +28,7 @@ and the pin rules (server) and the pin placement (clock) stay with one owner. No
 | Path | Owner | What |
 | --- | --- | --- |
 | `web/lib/contracts/cafe.ts` | `web-architect` | frame, props and text shapes for the cafe replay |
-| `web/lib/cafe/cafeTimeline.ts` | `cafe-3d` | the pure events-to-character-state module (`buildCafeTimeline`, `cafeFrameAt`, `walkProgress`, `isOutside`, `handoffVisible`, `characterEvents`) |
+| `web/lib/cafe/cafeTimeline.ts` | `cafe-3d` | the pure events-to-character-state module (`buildCafeTimeline`, `cafeFrameAt`, `walkProgress`, `handoffVisible`, `characterEvents`), plus `tripRoute.ts`, `placement.ts`, `cameraFrame.ts` and `staticFrame.ts` for the building walks and framing |
 | `web/lib/cafe/wallMap.ts` | `cafe-3d` | pure: map viewBox (x, y) to a point on the wall map's paper |
 | `web/app/cafe/CafeReplayView.tsx`, `web/app/cafe/CafeReplay.tsx` (and any helper beside them) | `cafe-3d` | the client-only 3D room for a replay: walking characters, wall-map outline and pins, handoff line, bubble |
 | `WALL_MAP` in `web/lib/cafe/layout.ts`; the frame mesh in `web/app/cafe/room/` | `cafe-builder` | where the wall map hangs, and its frame and paper |
@@ -364,6 +364,180 @@ Done when:
   the switch working; the four style pages `/cafe/characters/concepts`, `/animals`, `/future` and `/minimal` answer
   404 there.
 
+**Cafe follow-up 3: art toggle and tool buildings (2026-12-17, Kai in chat, D-045).** Two changes to the cafe view.
+(1) It toggles between the PIXEL cafe (today's room) and the LINE-ART cafe (the `/cafe/line` prototype); `/demo`
+opens in line art. (2) Four buildings stand outside the cafe, one per real data source, and an agent that calls a
+tool WALKS to that tool's building. No new route, no package, no schema change, no new event. One new data read: the
+`tool` name of `tool_call` / `tool_result` events (section 4). The contract files carry no comments (Kai's rule), so
+their notes are here.
+
+Contracts (web-architect, done) and who produces and reads each piece:
+| Piece | File | Produced by | Read by |
+| --- | --- | --- | --- |
+| `CAFE_ART_MODES` (`"line"`, `"pixel"`), `CafeArtMode`, `CAFE_ART` (`defaultMode` "line", `storageKey` "open-kitchen:cafe-art", `param` "art", `testAttr` "data-art"), `CAFE_ART_TEXT.button` ("Pixel art"), `CAFE_ART_TEST_IDS.button` ("cafe-art-toggle"), `isCafeArtMode`, `toggleCafeArtMode`, `parseCafeArtParam(value)`, `readCafeArtMode(storage, override)`, `writeCafeArtMode(storage, mode)` | `web/lib/contracts/cafeLook.ts` (beside the lighting, same pattern) | web-architect | web-ui (hook, button, pages), cafe-3d (canvas swap, `data-art`, /cafe), web-qa |
+| `ReplayEvent.tool?: ReplayTool \| null`, `REPLAY_TOOLS` (the allow-list), `ReplayTool`, `REPLAY_TOOL_EVENT_TYPES` (`tool_call`, `tool_result`), `toReplayTool(value)` | `web/lib/contracts/replay.ts` | web-data (SQL, `toReplayEvent`, the demo rebuild) | cafe-3d (walking), web-ui (may show it in the feed later; not this step), web-qa |
+| `ReplayPlayerProps.artOverride?: CafeArtMode \| null` | `replay.ts` | the pages (web-ui) | `ReplayPlayer` (web-ui) |
+| `tool: true` in the demo `EVENT_KEYS` (so `DEMO_BUNDLE_KEYS.event` has `tool`) | `web/lib/contracts/demo.ts` | web-architect | web-data (rebuild), web-qa |
+| `CAFE_BUILDING_IDS` (`square`, `web`, `weather`, `calendar`), `CafeBuildingId`, `TOOL_BUILDINGS: Record<ReplayTool, CafeBuildingId \| null>`, `toolBuilding(tool)`, `OUTSIDE_AGENT_BUILDING` (scout and menu: `web`), `BUILDING_SIGNS` | `web/lib/contracts/cafe.ts` | web-architect | cafe-builder (meshes, sites), cafe-3d (walking, labels), web-ui (staff line), web-qa |
+| `CafePoint`, `CafeBuildingSite` (`at`, `facing`, `footprint`, `height`, `sign`, `path`), `CafeBuildingSites` | `cafe.ts` | cafe-builder (`TOOL_BUILDING_SITES` in `layout.ts`) | cafe-3d (routes, labels, camera) |
+| `CafePlace` (`"seat"` or a building), `CafeLeg` (`from`, `to`, `startMs`, `endMs`); optional `CafeCharacterFrame.destination`, `.leg`, `.trip` | `cafe.ts` | cafe-3d (`buildCafeTimeline`) | cafe-3d (canvas), web-ui (staff list), web-qa |
+| `CafeReplayProps.art?: CafeArtMode` | `cafe.ts` | web-ui (`ReplayPlayer`) | cafe-3d (`CafeReplayView` picks the canvas) |
+| `cafeStaffLine` now reads an optional `destination`; `cafeAtBuildingSuffix(building)` | `cafe.ts` | web-architect | web-ui (staff list, unchanged call), web-qa |
+
+Every new field and prop is OPTIONAL, so no code breaks before its owner updates it: no `art` = pixel (today's
+canvas), no `tool` = no walk, no `destination` = "(outside)" as today. `DEMO_BUNDLE_KEYS.event` lists `tool` (the
+allow-list is typed `satisfies Record<keyof ReplayEvent, true>`, so it must), and the re-exported bundle carries it.
+
+**The buildings.**
+- `square`: the MCP server's business-data tools `similar_past_events`, `sales_for_event`, `price_history`,
+  `drink_costs` (`agents/cafe_agents/mcp_server.py`). Its sign reads "Square", and the building carries a simple
+  square-in-square mark that we draw in block style (`squareMark` in `web/app/cafe/room/toolBuildings.ts`), at Kai's
+  request; it is not Square's official logo file. README carries the trademark line ("Square is a trademark of Block,
+  Inc.; this project is not affiliated with it."). The analyst, forecaster and (since D-049) the pricer call these
+  tools through MCP and log each `tool_call`, so all three walk here. The demo bundle was recorded before D-049, so it
+  has no pricer tool events and on `/demo` the pricer stays seated until a new demo mission is recorded.
+- `web`: `web_search` and `web_fetch` (scouts and menu agent).
+- `weather`: `weather_forecast`, a new MCP tool the Python side is adding now (live Open-Meteo). The name here must
+  match the logged `payload.tool` exactly; a different name falls outside `REPLAY_TOOLS` and simply never walks.
+- `calendar`: `calendar` (analyst), drawn as an events hall or clock tower.
+- `save_lead` and `save_menu_item` are internal writes: `null`, no building, no walk.
+- A tool not in `REPLAY_TOOLS` reaches the browser as `tool: null`. `TOOL_BUILDINGS` is typed
+  `Record<ReplayTool, ...>`, so the allow-list and the map cannot drift: a new name in `REPLAY_TOOLS` fails
+  typecheck until it gets a building or `null`. When a Python agent logs a new tool, add it to both.
+
+**Walking: one trip per task (rules for `buildCafeTimeline`, cafe-3d).** States stay the four of
+`characterState.ts`; a character at or walking to a building is `"away"` with `destination` set.
+- Trip start, OUTSIDE agents (`scout`, `menu`): at `task_started` they walk out as today, but to
+  `OUTSIDE_AGENT_BUILDING[agent]` (`web`): `destination` "web", `trip` ["web"], `leg` seat to web.
+- Trip start or next stop, everyone: a `tool_call` event (not `tool_result`) whose `toolBuilding(event.tool)` is a
+  building `b`:
+  - not away: becomes away, `destination` b, `trip` [b], `leg` seat to b;
+  - away and `b` not yet in `trip`: `trip` gains b, `leg` from the current destination to b, `destination` b;
+  - away and `b` already in `trip`: nothing. The trip visits the task's DISTINCT buildings in the order of first
+    use, and never goes back to one.
+- Back: exactly today's rules (the character's own `task_finished`, or the mission's end): `leg` from the
+  destination to `"seat"`, state `back_with_results`, `destination` null; `trip` stays until the next trip starts
+  (so the panel can say where it went). An error while away still leaves it away.
+- Leg timing: each leg is a walk with today's rule, `min(CAFE_TIMING.walkRealMs x speed, replay ms until that
+  character's next leg or state change)`, so 60x can make a leg 0 ms (a jump).
+- The frame stays event-granular: `destination`, `leg` and `trip` change only on events; leg progress is read from
+  `tRef` per animation frame like `walkProgress`.
+- Paths: a leg from the seat is the station's route (seat to `WP_OUTSIDE`) then `site.path`; building to building
+  is `site.path` of the first reversed, then the second's; to the seat is the reverse of the way out. Every
+  `site.path` starts at `WP_OUTSIDE`, so every leg through the cafe passes the door, and `doorOpenness` keeps its
+  rule (metres along the route to the door plane). A building-to-building leg never comes within 0.8 m of the
+  door plane, so the door stays shut then. `walk` stays filled for legs that touch the seat, so today's door and
+  tests keep working; cafe-3d may move `doorOpenness` onto `leg` if that is simpler.
+- At a building the character stands at the last point of `site.path`, VISIBLE (no character is ever hidden;
+  `isOutside` was removed). Its bubble and handoff-line end follow its position, not the door.
+- Text equivalent: `cafeStaffLine` says "Scout 1: Away (at the Web building)" when `destination` is set, else
+  "(outside)" as today.
+
+**The art toggle.**
+- State: `useCafeArtMode(override)` in `web/components/useCafeArtMode.ts` (web-ui), next to `useCafeLighting` and
+  built the same way (`useSyncExternalStore`, server snapshot `CAFE_ART.defaultMode`, a stable `toggle`). The value
+  is `chosen ?? readCafeArtMode(localStorage, override)`: a valid `?art=` wins over the saved value, which wins over
+  "line". Toggling writes `open-kitchen:cafe-art`; it never rewrites the URL.
+- The URL: the page reads `?art=` once with `parseCafeArtParam(searchParams.get(CAFE_ART.param))` and passes it as
+  `ReplayPlayerProps.artOverride` (the player never reads the URL itself, step 13 rule). `/demo` (DemoView) and
+  `/ops/[id]/replay` both do this; `/cafe` (cafe-3d) does the same in `CafeView`.
+- The button: `CafeArtButton` in `web/components/CafeArtButton.tsx` (web-ui), beside `LightSwitchButton` and styled
+  like it: `<button type="button" aria-pressed={mode === "pixel"} data-testid="cafe-art-toggle">Pixel art</button>`.
+  Shown only in the cafe view. Unpressed is line art, the default.
+- Day and night stay ONE shared state (`useCafeLighting`). Line art maps day to its light style and night to its dark
+  dot style (`LINE_STYLE.day` / `.night`; `LineMode` has the same two values as `CafeLightingMode`).
+- The canvas swap (cafe-3d): `CafeReplayView` takes `art` and loads the pixel canvas (`CafeReplay`, unchanged
+  behaviour) or a new line-art replay canvas, each with `next/dynamic` and `ssr: false`, so only the chosen one
+  downloads its code. The line replay canvas takes the same `CafeReplayProps`, draws the same frame (walkers,
+  buildings, door, wall-map pins, handoff line, bubble, hover label, character menu, light switch), and reuses the
+  line geometry from `web/app/cafe/line/`. The `/cafe/line` prototype's looping `lineTimeline.ts` is NOT used by the
+  replay. The wrapper carries `data-art="line" | "pixel"` (`CAFE_ART.testAttr`) beside `data-lighting`. Switching
+  art remounts the canvas (one WebGL context at a time; dispose on unmount).
+- Line mode has no door swing (the door is a static box) and no animated clickable props (bell, radio, vacuum);
+  `docs/CAFE_VIEW.md` 9.10 lists what the line view leaves out.
+- `/demo` opens in line art because the default is "line" and a fresh visitor has nothing saved. Kai's saved choice
+  then applies everywhere (replay, `/demo`, `/cafe`), like the lighting.
+
+**Building looks and placement.**
+- Positions (cafe-builder, `layout.ts`): `TOOL_BUILDING_SITES: CafeBuildingSites`. `at` is the centre of the
+  footprint on the ground, `facing` the turn in radians, `footprint` [width, depth] and `height` in metres, `sign` the
+  point where the sign's text is centred, `path` from `WP_OUTSIDE` to the spot in front of the building's door
+  (where the character stands). Positions only, so both art modes and the walkers read the same numbers.
+- They must be VISIBLE from the default camera (`[9, 9, 11]`, fov 30, looking at the origin). The left wall (x -5.5,
+  2.8 m high) hides the ground just outside the door, so put the buildings on the open sides (in front, z > 3.5,
+  and/or to the front left), with paths that turn the corner out of the door into view. Small (a footprint of about
+  1.5 m, under 2.5 m high), each a different silhouette (a shop front for Square, a mast or antenna house for Web, a
+  weather station with a vane, an events hall or clock tower). cafe-builder reports the bounding box of everything
+  it adds, so cafe-3d can widen the camera if needed.
+- Pixel meshes (cafe-builder, `web/app/cafe/room/`): inside the room's existing instanced block lists, drawn by
+  `CafeRoom`, so the pixel view (replay and `/cafe`) shows them with no cafe-3d change and almost no new draw
+  calls. Each has a blank sign board at `sign`; it writes no text.
+- Line meshes (cafe-3d): the line view's own building geometry, built from the same sites (ideally from the same
+  part lists cafe-builder exposes, the way `LineRoom` already reuses `buildCafeParts`).
+- Sign text (cafe-3d, both modes): an HTML label at each `sign` point with `BUILDING_SIGNS[id]`, like the line
+  view's labels. Real text, so it is readable, zoom-safe and testable with `getByText`. No drei `Text` (it fetches a
+  font from a CDN by default, which `/demo` must not do) and no logo image files (the Square mark is block geometry, see "The buildings").
+- Draw calls: pixel under 150 at `busiestMs` in day and night (about 90 now); line under
+  `LINE_STYLE.drawCallBudget` (80). Do not loosen either.
+
+New paths (all inside folders that already have an owner):
+| Path | Owner | What |
+| --- | --- | --- |
+| `TOOL_BUILDING_SITES` (and any street waypoint) in `web/lib/cafe/layout.ts`; building meshes in `web/app/cafe/room/` (a new `buildings.ts` or similar, mounted by `CafeRoom`) | `cafe-builder` | positions, paths and the pixel buildings |
+| the itinerary in `web/lib/cafe/cafeTimeline.ts` (`destination`, `leg`, `trip`, a leg-progress helper, `doorOpenness` on legs); `CafeReplayView.tsx` (the `art` swap), a new line-art replay canvas in `web/app/cafe/` (for example `LineReplay.tsx`) and its line buildings; `CafeReplay.tsx` (walkers to buildings, visible outside, building labels); `CafeView.tsx` / `CafeCanvas.tsx` (/cafe: the toggle, both art modes, `?art=`); `docs/CAFE_VIEW.md` | `cafe-3d` | the itinerary, the canvas swap, line buildings, labels |
+| `web/components/useCafeArtMode.ts`, `web/components/CafeArtButton.tsx`; wiring in `ReplayPlayer.tsx`, `web/app/demo/DemoView.tsx`, `web/app/ops/[id]/replay/ReplayView.tsx` | `web-ui` | the hook, the button, `artOverride`, passing `art` to `CafeReplayView` |
+| the `tool` column in `replayFor` (`web/lib/server/ops/queries.ts`), `toReplayEvent` (`rows.ts`), `rebuildEvent` (`web/lib/demo/exportDemo.ts`); re-running `npm run demo:export -- 414393f0-1bbe-40dd-adea-a91d4a8f3775` | `web-data` | the tool field and the demo re-export |
+| `web/tests/unit/cafe-timeline.test.ts` (itinerary), `cafe-art.test.ts` (art helpers), the demo tests, a new `web/tests/cafe-buildings.spec.ts`; the step 12 cafe spec's "(outside)" lines | `web-qa` | the tests below |
+
+- **web-data.** SQL: `CASE WHEN type IN ('tool_call', 'tool_result') THEN payload->>'tool' END AS tool` (one more
+  text column; never the payload). `toReplayEvent`: `tool: toReplayTool(r.tool)`. `rebuildEvent` in the export:
+  `tool: toReplayTool(o.tool)`, so every rebuilt event has the key (null when absent), like the handoff fields.
+  Then re-export the approved demo mission (dev server on 127.0.0.1:3000): the bundle gains `tool` on every event
+  and no other change; the demo unit tests pass (all 240 unit tests pass). No re-recording: the demo mission keeps its 174
+  events and Kai's approval. It has no `weather_forecast` call (recorded before the tool existed), so on `/demo`
+  nobody visits the weather building until a new demo mission is recorded (open question for Kai).
+
+Order (waves; members in one wave share no file):
+```
+wave 0 (done)   web-architect (contracts, this plan, the decision)
+wave 1          cafe-builder (TOOL_BUILDING_SITES, paths, pixel buildings with blank signs)
+                web-ui (useCafeArtMode, CafeArtButton, artOverride from ?art= on /demo and the replay, art into CafeReplayView)
+wave 2          web-data (tool column, toReplayEvent, rebuildEvent, demo re-export)
+                cafe-3d (itinerary in cafeTimeline, CafeReplayView swap, line replay canvas and line buildings,
+                         walkers to buildings, sign labels, /cafe toggle, data-art, camera, CAFE_VIEW.md)
+wave 3          web-qa --> test-runner, reviewer, privacy-check
+```
+- web-ui runs in wave 1 (Kai's plan had waves 1 to 3 without it): its files (`web/components/`, `web/app/demo/`,
+  the replay page) touch no file of cafe-builder's, and cafe-3d's `/cafe` needs the hook and the button to exist,
+  the same reason cafe-3d C waited for web-ui A in the cafe upgrade. Until cafe-3d runs, `art` reaches a
+  `CafeReplayView` that ignores it: the button flips and is saved, and the canvas stays pixel. Nothing breaks.
+- cafe-builder runs before cafe-3d because the line buildings, the camera and the walkers read `TOOL_BUILDING_SITES`.
+  If cafe-3d needs a room change it sends `Request for cafe-builder:` and waits.
+- web-data and cafe-3d share no file. cafe-3d's walkers need `event.tool`: its unit tests use hand-made events; on
+  `/demo` it works once web-data's re-export lands.
+- cafe-3d must not edit `CornerScene.tsx`, `artStyles.ts` or `InstancedFloor.tsx` while cafe-builder could still read
+  them (it does not run with cafe-builder here, but keep the seam).
+
+Done when:
+- `npm run typecheck`, `npm run lint` and `npm run test:unit` pass; no new comment in any changed code file.
+- Unit (web-qa): the art helpers (`readCafeArtMode` gives "line" for a missing, wrong or throwing storage, the saved
+  value otherwise, and the override over both; `parseCafeArtParam` refuses anything but the two words;
+  `writeCafeArtMode` never throws); `toReplayTool` keeps only `REPLAY_TOOLS`; every `REPLAY_TOOLS` key has a
+  `TOOL_BUILDINGS` entry and `save_lead` / `save_menu_item` are null; the itinerary (an analyst calling
+  `similar_past_events`, `calendar`, then `similar_past_events` again makes ONE trip square then calendar, then walks
+  back at `task_finished`; a scout's trip starts at `task_started` to web; a `tool_result` moves nobody; an unknown or
+  null tool moves nobody; the mission end brings everyone back); web-data's `toReplayEvent` and `rebuildEvent` drop
+  an unknown tool name to null; the demo bundle's events all have `tool`.
+- Browser (web-qa): on a fresh `/demo?view=cafe` the canvas has `data-art="line"` and the button is unpressed;
+  clicking it gives `data-art="pixel"`, it survives a reload, and `?art=line` overrides the saved value; the night
+  switch works in both art modes; the four signs "Square", "Web", "Weather", "Calendar" are on the page; at the
+  scouts' busiest point a scout's staff line reads "(at the Web building)" (update the step 12 spec's "(outside)"
+  lines where a destination now applies); no request to `/api` while toggling; draw calls under 150 (pixel) and
+  under 80 (line) at `busiestMs`.
+- `/demo` and `/demo?view=cafe` (both arts) still work in the production build with no `DATABASE_URL` (section 5).
+- `/cafe/line` stays a dev-only prototype for now; whether to delete it once the line replay exists goes through
+  `deleter`.
+
 **Why the bundle is a `.ts` file and not a `.json` file (step 13):** D-042 says the JSON is "imported so the type
 checker checks it". A `.json` import widens every value to `string`, so `status: "done"` no longer matches
 `MissionStatus` and the only way to use it is a cast, which checks nothing. A `.ts` module whose body is the same JSON,
@@ -453,7 +627,7 @@ main assistant (records one "Demo:" mission with the fake worker, $0)
 - Stack: Next.js 16.5.2 (App Router, TypeScript), React 19.3.1, three 0.187.0, React Three Fiber 9.8.2, drei 10.7.9.
 - Dev server: `npm run dev` in `web/`, bound to 127.0.0.1 (this PC only), http://127.0.0.1:3000 (tests use this address, not
   `localhost`, which on Windows can resolve to the IPv6 `::1` where nothing listens).
-- Pages today: `/` (home; it stays the public home page, the ops view lives at `/ops`), `/cafe` (pixel-retro coffee shop with the 10 staff), `/cafe/prototype` (one agent in the
+- Pages today: `/` (home; it stays the public home page, the ops view lives at `/ops`), `/cafe` (the coffee shop with the 10 staff; from cafe follow-up 3 it toggles between pixel and line art, `?art=`, with four tool buildings outside), `/cafe/prototype` (one agent in the
   cafe corner in Pixel retro with the blueprint effect; buttons stand in for events until step 12.4; owner `cafe-3d`).
   The `/styles` picker (ten art styles) was removed once Pixel retro was chosen.
   Dev only: `/crew` (live build-crew map) with its API `GET /api/crew`, `/cafe/room/concepts` (four room
@@ -553,6 +727,10 @@ main assistant (records one "Demo:" mission with the fake worker, $0)
   (the character menu shell, today only "Details"); optional `lighting` / `onLightSwitch` on `CafeRoomProps`,
   `lighting` / `onToggleLighting` / `onCharacterMenu` on `CafeReplayProps`, `menuFor` / `onOpenMenu` on
   `CafeStaffListProps`. These two files carry no comments (Kai's rule); their notes are in section 1.
+  Cafe follow-up 3 (D-045): the art mode in `cafeLook.ts` (`CafeArtMode`, `CAFE_ART`, `open-kitchen:cafe-art`,
+  `?art=`); `ReplayEvent.tool`, `REPLAY_TOOLS` and `toReplayTool()` in `replay.ts`; `ReplayPlayerProps.artOverride`;
+  the buildings in `cafe.ts` (`CafeBuildingId`, `TOOL_BUILDINGS`, `BUILDING_SIGNS`, `CafeBuildingSite`, `CafeLeg`,
+  the frame's `destination` / `leg` / `trip`, `CafeReplayProps.art`); `tool` in the demo allow-list. Notes in section 1.
   Wave 2: the menu's three actions, the send dialog (`cafeSendProblems`, `cafeSendBody`, `CafeSendActions`), the look
   overrides (`open-kitchen:cafe-looks`, `mergeCafeAppearance`), `ReplayPlayerProps.sendActions`,
   `CafeReplayProps.appearanceOverrides`, and in `ops.ts` `NewMissionRequest.startedFrom`, `MISSION_TITLE_PREFIXES`,
@@ -592,6 +770,9 @@ main assistant (records one "Demo:" mission with the fake worker, $0)
   Step 12 (D-041) widens it by exactly two text values: for `type = 'handoff'` events only, `payload->>'from'` and
   `payload->>'to'`, sent as `ReplayEvent.handoffFrom` / `handoffTo` only when the value is a `HANDOFF_AGENTS` name
   (`toHandoffAgent()`), else null. Nothing else from any payload.
+  Cafe follow-up 3 (D-045) widens it by one more text value: for `type IN ('tool_call', 'tool_result')` only,
+  `payload->>'tool'`, sent as `ReplayEvent.tool` only when it is a `REPLAY_TOOLS` name (`toReplayTool()`), else null.
+  Never the tool's `input`, `urls`, `url` or `error`.
 - Database: `pg` 8.23.1 (`@types/pg` 8.23.1), used only in `web/lib/server/ops/`, behind `import "server-only"`
   (`server-only` 0.0.1). Connection string: `DATABASE_URL` in `web/.env.local` (git-ignored by `web/.gitignore`'s
   `.env*`; same value as the repo-root `.env`). The website never holds the model API key and never starts Python:

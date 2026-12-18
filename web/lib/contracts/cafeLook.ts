@@ -48,6 +48,59 @@ export function writeCafeLighting(storage: CafeLightingStorage | null | undefine
   }
 }
 
+export const CAFE_ART_MODES = ["line", "pixel"] as const;
+export type CafeArtMode = (typeof CAFE_ART_MODES)[number];
+
+export const CAFE_ART = {
+  defaultMode: "line",
+  storageKey: "open-kitchen:cafe-art",
+  param: "art",
+  testAttr: "data-art",
+} as const satisfies { defaultMode: CafeArtMode; storageKey: string; param: string; testAttr: string };
+
+export const CAFE_ART_TEXT = {
+  button: "Pixel art",
+} as const;
+
+export const CAFE_ART_TEST_IDS = {
+  button: "cafe-art-toggle",
+} as const;
+
+export function isCafeArtMode(value: unknown): value is CafeArtMode {
+  return value === "line" || value === "pixel";
+}
+
+export function toggleCafeArtMode(mode: CafeArtMode): CafeArtMode {
+  return mode === "line" ? "pixel" : "line";
+}
+
+export function parseCafeArtParam(value: string | null | undefined): CafeArtMode | null {
+  return isCafeArtMode(value) ? value : null;
+}
+
+export function readCafeArtMode(
+  storage: CafeLightingStorage | null | undefined,
+  override: CafeArtMode | null = null,
+): CafeArtMode {
+  if (override) return override;
+  try {
+    const raw = storage?.getItem(CAFE_ART.storageKey);
+    return isCafeArtMode(raw) ? raw : CAFE_ART.defaultMode;
+  } catch {
+    return CAFE_ART.defaultMode;
+  }
+}
+
+export function writeCafeArtMode(storage: CafeLightingStorage | null | undefined, mode: CafeArtMode): boolean {
+  if (!storage) return false;
+  try {
+    storage.setItem(CAFE_ART.storageKey, mode);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export const CAFE_SKIN_TONES = ["tone1", "tone2", "tone3", "tone4", "tone5", "tone6"] as const;
 export type CafeSkinTone = (typeof CAFE_SKIN_TONES)[number];
 

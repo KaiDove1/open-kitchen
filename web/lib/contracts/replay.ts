@@ -13,6 +13,7 @@
 
 import type { Mission, OpsEventType, ScoutRegion } from "./ops.ts";
 import type { CafeSendActions } from "./cafeMenu.ts";
+import type { CafeArtMode } from "./cafeLook.ts";
 
 // ---- Route and limits -------------------------------------------------------------------------------------------
 
@@ -81,7 +82,30 @@ export type ReplayEvent = {
   taskId: string | null;
   handoffFrom?: HandoffAgent | null;
   handoffTo?: HandoffAgent | null;
+  tool?: ReplayTool | null;
 };
+
+export const REPLAY_TOOLS = [
+  "similar_past_events",
+  "sales_for_event",
+  "price_history",
+  "drink_costs",
+  "calendar",
+  "weather_forecast",
+  "web_search",
+  "web_fetch",
+  "save_lead",
+  "save_menu_item",
+] as const;
+export type ReplayTool = (typeof REPLAY_TOOLS)[number];
+
+export const REPLAY_TOOL_EVENT_TYPES = ["tool_call", "tool_result"] as const satisfies readonly OpsEventType[];
+
+export function toReplayTool(value: unknown): ReplayTool | null {
+  return typeof value === "string" && (REPLAY_TOOLS as readonly string[]).includes(value)
+    ? (value as ReplayTool)
+    : null;
+}
 
 // The agent names a handoff may name in payload.from / payload.to. Mirrors the manager_log("handoff", ...) calls
 // in agents/cafe_agents/graph.py ("scout" -> "manager" is the merge; then manager -> analyst, menu, pricer,
@@ -164,6 +188,7 @@ export type ReplayPlayerProps = {
   showCost: boolean;
   statusNote: ReplayStatusNote | null;
   sendActions?: CafeSendActions;
+  artOverride?: CafeArtMode | null;
 };
 
 // ---- What web/lib/replay produces (pure functions, read by web-ui and cafe-3d) ----------------------------------

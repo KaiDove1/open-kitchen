@@ -1,7 +1,7 @@
 // The colours of the rooms. The shared pixel palette has only 13 names (no sage, brick, leather or grey floor),
 // so the room keeps its own list. Same flat, chunky look; one place to change a colour.
 export const COLOURS = {
-  floor: "#bcc1c6", floorAlt: "#b6bbc1", rim: "#5a4034", street: "#9aa0a6", kerb: "#b7bcc0",
+  floor: "#bcc1c6", asphalt: "#4a4d54", floorAlt: "#b6bbc1", rim: "#5a4034", street: "#9aa0a6", kerb: "#b7bcc0",
   white: "#f1ede6", chair: "#d8d1cf", cream: "#f2e3c6",
   sage: "#96b38c", sageDark: "#7a9671",
   brick: "#98513f", mortar: "#82443a",

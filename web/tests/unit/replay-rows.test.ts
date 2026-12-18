@@ -68,7 +68,7 @@ test("toReplayEvent: no payload, cost or model keys; taskId kept; id is a string
   assert.equal(typeof e.id, "string");
   assert.equal(e.taskId, "t1");
   assert.equal(e.createdAt, "2026-01-01T00:00:00.000Z");
-  assert.deepEqual(Object.keys(e).sort(), ["agent", "createdAt", "handoffFrom", "handoffTo", "id", "summary", "taskId", "type"]);
+  assert.deepEqual(Object.keys(e).sort(), ["agent", "createdAt", "handoffFrom", "handoffTo", "id", "summary", "taskId", "tool", "type"]);
   assert.equal(toReplayEvent({ id: "1", agent: "a", type: "error", summary: "s", created_at: new Date(0), task_id: null }).taskId, null);
   assert.equal(toReplayEvent({ id: "1", agent: "a", type: "error", summary: "s", created_at: new Date(0) }).taskId, null);
 });
@@ -110,5 +110,19 @@ test("toReplayEvent: one valid end and one invalid end", () => {
 
 test("toReplayEvent: the payload itself never travels, even for a handoff", () => {
   const e = toReplayEvent(handoffRow({ handoff_from: "scout", handoff_to: "manager", payload: { found: 5, secret: "x" } }));
-  assert.deepEqual(Object.keys(e).sort(), ["agent", "createdAt", "handoffFrom", "handoffTo", "id", "summary", "taskId", "type"]);
+  assert.deepEqual(Object.keys(e).sort(), ["agent", "createdAt", "handoffFrom", "handoffTo", "id", "summary", "taskId", "tool", "type"]);
+});
+
+test("toReplayEvent: an allow-listed tool name passes, anything else becomes null", () => {
+  const base = { id: "1", agent: "scout", type: "tool_call", summary: "s", created_at: new Date(0), task_id: null };
+  assert.equal(toReplayEvent({ ...base, tool: "web_search" }).tool, "web_search");
+  for (const bad of ["square_secret", "", 5, {}, undefined, null]) {
+    assert.equal(toReplayEvent({ ...base, tool: bad }).tool, null, JSON.stringify(bad));
+  }
+});
+
+test("toReplayEvent: non-tool events get tool null", () => {
+  const e = toReplayEvent({ id: "1", agent: "scout", type: "error", summary: "s", created_at: new Date(0), task_id: null });
+  assert.ok("tool" in e);
+  assert.equal(e.tool, null);
 });

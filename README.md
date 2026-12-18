@@ -131,3 +131,9 @@ CI: every push and pull request runs `.github/workflows/ci.yml` on GitHub Action
 - The business's real name is never written in this repo. A local commit hook rejects it, and the checker refuses any letter that contains it.
 - The public demo holds no API key and makes no model call. It replays a recorded mission with made-up data.
 - Real runs are capped per mission, and the real limit is the spend cap set at the model provider, not this code.
+- The weather tool sends only a city name and a date to Open-Meteo, never business data. Demo mode makes no network call unless `WEATHER_LIVE=true` (default false), which asks live Open-Meteo while the business data stays demo; tests and CI never set it (D-050).
+
+## Credits
+
+- Weather data by [Open-Meteo.com](https://open-meteo.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Its free API is for non-commercial use; see D-048.
+- Square is a trademark of Block, Inc.; this project is not affiliated with it.

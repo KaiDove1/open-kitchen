@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { DESKS, MANAGER } from "@/lib/cafe/layout";
 import type { CharacterState } from "@/lib/cafe/characterState";
 import { LINE_STYLE, type LineMode } from "@/lib/cafe/lineStyle";
-import { lineFrame } from "@/lib/cafe/lineTimeline";
+import { lineFrame, type LineAgentFrame } from "@/lib/cafe/lineTimeline";
 import type { FloorPoint } from "@/lib/cafe/walk";
 import { buildAgentGeometry, type AgentGeometry } from "./agentGeometry";
 import { dotColours, dotTexture } from "./lineGeometry";
@@ -23,6 +23,15 @@ export type AgentRegistry = MutableRefObject<Record<string, AgentLive>>;
 
 export type AgentSpec = { role: string; node: number; path: FloorPoint[]; standing: boolean };
 
+export type AgentDrive = (spec: AgentSpec, seconds: number) => LineAgentFrame;
+
+export type AgentPick = {
+  role: string;
+  clientX: number;
+  clientY: number;
+  kind: "click" | "context";
+};
+
 export const AGENT_SPECS: AgentSpec[] = [
   { role: "manager", node: 1, path: [MANAGER.stand, ...MANAGER.route].map((p) => ({ x: p[0], z: p[2] })), standing: true },
   ...DESKS.map((d, i) => ({
@@ -32,6 +41,8 @@ export const AGENT_SPECS: AgentSpec[] = [
     standing: false,
   })),
 ];
+
+const HIT_BOX: [number, number, number] = [0.7, 1.5, 0.7];
 
 const ellipse = (() => {
   const pts: THREE.Vector3[] = [];
@@ -68,9 +79,10 @@ function stepAgent(a: {
   speed: number;
   mode: LineMode;
   hovered: boolean;
+  drive?: AgentDrive;
 }) {
   const { spec, group, parts, ringLine, registry, seconds, mode, hovered } = a;
-  const frame = lineFrame(spec.role, seconds * a.speed, spec.path);
+  const frame = a.drive ? a.drive(spec, seconds) : lineFrame(spec.role, seconds * a.speed, spec.path);
   group.position.set(frame.point.x, 0, frame.point.z);
   group.rotation.y = frame.walking ? frame.point.heading : 0;
   const live = registry.current[spec.role];
@@ -95,10 +107,14 @@ type Props = {
   hovered: string | null;
   onHover: (id: string | null) => void;
   registry: AgentRegistry;
-  speed: number;
+  speed?: number;
+  drive?: AgentDrive;
+  selected?: string | null;
+  onPick?: (pick: AgentPick) => void;
+  onMove?: (role: string, clientX: number, clientY: number) => void;
 };
 
-export function LineAgents({ mode, hovered, onHover, registry, speed }: Props) {
+export function LineAgents({ mode, hovered, onHover, registry, speed = 1, drive, selected, onPick, onMove }: Props) {
   const geometries = useMemo(() => ({ seated: buildAgentGeometry(false), standing: buildAgentGeometry(true) }), []);
   const texture = useMemo(() => dotTexture(), []);
   const faceMaterial = useMemo(() => new THREE.LineBasicMaterial({ color: DAY.face }), []);
@@ -122,19 +138,22 @@ export function LineAgents({ mode, hovered, onHover, registry, speed }: Props) {
           faceMaterial={faceMaterial}
           texture={texture}
           mode={mode}
-          hovered={hovered === `agent:${spec.role}`}
+          hovered={hovered === `agent:${spec.role}` || selected === spec.role}
           onHover={onHover}
           registry={registry}
           speed={speed}
+          drive={drive}
+          onPick={onPick}
+          onMove={onMove}
         />
       ))}
-      <Route mode={mode} />
+      {!drive && <Route mode={mode} />}
     </group>
   );
 }
 
 function Agent({
-  spec, geometry, faceMaterial, texture, mode, hovered, onHover, registry, speed,
+  spec, geometry, faceMaterial, texture, mode, hovered, onHover, registry, speed, drive, onPick, onMove,
 }: {
   spec: AgentSpec;
   geometry: AgentGeometry;
@@ -145,6 +164,9 @@ function Agent({
   onHover: Props["onHover"];
   registry: AgentRegistry;
   speed: number;
+  drive?: AgentDrive;
+  onPick?: (pick: AgentPick) => void;
+  onMove?: (role: string, clientX: number, clientY: number) => void;
 }) {
   const parts = useMemo(() => {
     const dots = new THREE.BufferGeometry();
@@ -183,7 +205,7 @@ function Agent({
   }, [registry, spec, group]);
 
   useFrame(({ clock }) => {
-    stepAgent({ spec, group, parts, ringLine, registry, seconds: clock.elapsedTime, speed, mode, hovered });
+    stepAgent({ spec, group, parts, ringLine, registry, seconds: clock.elapsedTime, speed, mode, hovered, drive });
   });
 
   useEffect(() => {
@@ -196,15 +218,37 @@ function Agent({
   const day = mode === "day";
   return (
     <primitive object={group}>
+      <mesh geometry={geometry.solid} material={parts.solid} raycast={() => null} />
       <mesh
-        geometry={geometry.solid}
-        material={parts.solid}
+        position={[0, HIT_BOX[1] / 2, 0]}
         onPointerOver={(e: { stopPropagation: () => void }) => {
           e.stopPropagation();
           onHover(`agent:${spec.role}`);
         }}
+        onPointerMove={(e: { stopPropagation: () => void; nativeEvent: MouseEvent }) => {
+          e.stopPropagation();
+          onMove?.(spec.role, e.nativeEvent.clientX, e.nativeEvent.clientY);
+        }}
         onPointerOut={() => onHover(null)}
-      />
+        onClick={(e: { stopPropagation: () => void; nativeEvent: MouseEvent }) => {
+          if (!onPick) return;
+          e.stopPropagation();
+          onPick({ role: spec.role, clientX: e.nativeEvent.clientX, clientY: e.nativeEvent.clientY, kind: "click" });
+        }}
+        onContextMenu={(e: { stopPropagation: () => void; nativeEvent: MouseEvent }) => {
+          if (!onPick) return;
+          e.stopPropagation();
+          onPick({
+            role: spec.role,
+            clientX: e.nativeEvent.clientX,
+            clientY: e.nativeEvent.clientY,
+            kind: "context",
+          });
+        }}
+      >
+        <boxGeometry args={HIT_BOX} />
+        <meshBasicMaterial visible={false} />
+      </mesh>
       <lineSegments visible={day} geometry={geometry.edges} material={parts.edge} />
       <lineSegments visible={day} geometry={geometry.face} material={faceMaterial} />
       <points visible={!day} geometry={parts.dots} material={parts.points} />

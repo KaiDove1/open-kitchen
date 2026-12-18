@@ -36,7 +36,7 @@ import type {
   TaskStatus,
 } from "../../contracts/ops.ts";
 import type { ReplayEvent, ReplayMission, ReplayPin } from "../../contracts/replay.ts";
-import { toHandoffAgent } from "../../contracts/replay.ts";
+import { toHandoffAgent, toReplayTool } from "../../contracts/replay.ts";
 import {
   APPROVAL_LIMITS,
   BASELINE_LABELS,
@@ -216,6 +216,7 @@ export function toReplayEvent(r: Row): ReplayEvent {
     // D-041: only HANDOFF_AGENTS names pass; null for non-handoff events (SQL sends NULL) and anything unknown.
     handoffFrom: toHandoffAgent(r.handoff_from),
     handoffTo: toHandoffAgent(r.handoff_to),
+    tool: toReplayTool(r.tool),
   };
 }
 

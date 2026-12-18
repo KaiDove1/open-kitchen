@@ -6,17 +6,23 @@ import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import { getArtStyle } from "@/app/styles/artStyles";
 import { StyleProvider } from "@/app/styles/CornerScene";
+import CafeArtButton from "@/components/CafeArtButton";
 import LightSwitchButton from "@/components/LightSwitchButton";
+import { useCafeArtMode } from "@/components/useCafeArtMode";
 import { useCafeLighting } from "@/components/useCafeLighting";
 import { useCafeLooks } from "@/components/useCafeLooks";
 import { CAFE_ROLES, CAFE_TEST_IDS } from "@/lib/contracts/cafe";
 import type { CafeHoverPoint, CafeRole } from "@/lib/contracts/cafe";
-import { CAFE_CHARACTER_STYLE_PICK, CAFE_LIGHTING, CAFE_LIGHTING_TEXT, mergeCafeAppearance } from "@/lib/contracts/cafeLook";
+import { CAFE_ART, CAFE_CHARACTER_STYLE_PICK, CAFE_LIGHTING, CAFE_LIGHTING_TEXT, mergeCafeAppearance, parseCafeArtParam } from "@/lib/contracts/cafeLook";
 import type { CafeCharacterLook } from "@/lib/contracts/cafeLook";
 import { CAFE_MENU_TEST_IDS } from "@/lib/contracts/cafeMenu";
 import { CAFE_APPEARANCE } from "@/lib/cafe/appearance";
+import { PIXEL_CAMERA } from "@/lib/cafe/cameraFrame";
+import { staticCafeFrame } from "@/lib/cafe/staticFrame";
 import { cafeLightingColor } from "@/lib/theme";
+import { BuildingLabelLayer, BuildingLabelProjector } from "./BuildingLabels";
 import { CafeLights } from "./CafeLights";
+import LineReplay from "./line/LineReplay";
 import { CHARACTER_STATES, STATE_LABEL } from "@/lib/cafe/characterState";
 import { DESKS, type AgentRole } from "@/lib/cafe/layout";
 import { CafeRoom } from "./room/CafeRoom";
@@ -37,8 +43,16 @@ function readQuery() {
   const q = new URLSearchParams(window.location.search);
   const state = CHARACTER_STATES.find((s) => s === q.get("state")) ?? "working";
   const agent = (q.get("agent") ?? "scout_1") as AgentRole;
-  return { states: { [agent]: state } as StaffStates, boxes: q.get("floor") === "boxes", stats: q.has("stats") };
+  return {
+    states: { [agent]: state } as StaffStates,
+    boxes: q.get("floor") === "boxes",
+    stats: q.has("stats"),
+    art: parseCafeArtParam(q.get(CAFE_ART.param)),
+  };
 }
+
+const NO_SELECT = () => {};
+const TIME_ZERO = { current: 0 };
 
 // Writes renderer.info into a plain element, once a second, so the count can be read without devtools.
 function Stats() {
@@ -57,6 +71,8 @@ function Stats() {
 export default function CafeCanvas() {
   const [query] = useState(readQuery);
   const { states, boxes } = query;
+  const [art, toggleArt] = useCafeArtMode(query.art);
+  const labelLayer = useRef<HTMLDivElement>(null);
   const bubbleRef = useRef<HTMLDivElement>(null);
   const hoverRef = useRef<HTMLDivElement>(null);
   const [lighting, toggleLighting] = useCafeLighting();
@@ -99,8 +115,36 @@ export default function CafeCanvas() {
     : "Nobody is working right now.";
   const who = ["manager", ...DESKS.map((d) => d.role)].map(roleName).join(", ");
 
+  const lineFrame = useMemo(() => {
+    const first = (Object.keys(states) as AgentRole[]).find((r) => states[r] === "working");
+    return staticCafeFrame(states, first ? { role: first, text: BUBBLE_TEXT } : null);
+  }, [states]);
+
+  if (art === "line") {
+    return (
+      <div style={{ position: "relative", height: "100%" }}>
+        <h1 style={srOnly}>The cafe</h1>
+        <LineReplay
+          frame={lineFrame}
+          tRef={TIME_ZERO}
+          speed={1}
+          selected={null}
+          onSelect={NO_SELECT}
+          showStats={query.stats}
+          lighting={lighting}
+          onToggleLighting={toggleLighting}
+          art="line"
+        />
+        <div style={{ position: "absolute", top: 8, right: 8, display: "flex", gap: 8 }}>
+          <CafeArtButton mode={art} onToggle={toggleArt} />
+          <LightSwitchButton mode={lighting} onToggle={toggleLighting} />
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div data-testid={CAFE_TEST_IDS.canvas} style={{ position: "relative", height: "100%" }} {...{ [CAFE_LIGHTING.testAttr]: lighting }}>
+    <div data-testid={CAFE_TEST_IDS.canvas} style={{ position: "relative", height: "100%" }} {...{ [CAFE_LIGHTING.testAttr]: lighting, [CAFE_ART.testAttr]: "pixel" }}>
       <h1 style={srOnly}>The cafe</h1>
       <Canvas
         role="img"
@@ -108,7 +152,7 @@ export default function CafeCanvas() {
         shadows
         dpr={PIXEL_SCALE}
         gl={{ antialias: false }}
-        camera={{ position: [9, 9, 11], fov: 30 }}
+        camera={{ position: PIXEL_CAMERA.position, fov: PIXEL_CAMERA.fov }}
         style={{ imageRendering: "pixelated" }}
         onCreated={({ gl }) => { gl.localClippingEnabled = true; }}
       >
@@ -123,13 +167,14 @@ export default function CafeCanvas() {
           />
           <Staff states={states} base={base} bubbleRef={bubbleRef} looks={looks} />
         </StyleProvider>
+        <BuildingLabelProjector layer={labelLayer} />
         {query.stats && <Stats />}
         {/* Fixed three-quarter view: small zoom and a little turn only, no free spinning. */}
         <OrbitControls
-          target={[-0.5, 0.8, -0.3]}
+          target={PIXEL_CAMERA.target}
           enablePan={false}
-          minDistance={13}
-          maxDistance={20}
+          minDistance={PIXEL_CAMERA.minDistance}
+          maxDistance={PIXEL_CAMERA.maxDistance}
           minPolarAngle={Math.PI / 4}
           maxPolarAngle={1.15}
           minAzimuthAngle={0.5}
@@ -138,9 +183,11 @@ export default function CafeCanvas() {
       </Canvas>
       <p style={srOnly}>Staff shown: {who}. {status}</p>
       {/* Plain HTML over the canvas, so text stays crisp and never pixelated. */}
+      <BuildingLabelLayer layer={labelLayer} look="pixel" />
       <div ref={bubbleRef} style={bubbleStyle}>{BUBBLE_TEXT}</div>
       <div ref={hoverRef} data-testid={CAFE_MENU_TEST_IDS.hoverLabel} style={hoverStyle} />
-      <div style={{ position: "absolute", top: 8, right: 8 }}>
+      <div style={{ position: "absolute", top: 8, right: 8, display: "flex", gap: 8 }}>
+        <CafeArtButton mode={art} onToggle={toggleArt} />
         <LightSwitchButton mode={lighting} onToggle={toggleLighting} />
       </div>
       {query.stats && <div id="cafe-stats" style={statsStyle} />}

@@ -199,13 +199,14 @@ class Scout:
                 # worst case: the whole context re-sent (as cache writes) plus room for it to grow
                 self.budget.check(llm.worst_case(MODEL, context + 30_000, MAX_TOKENS, self.SEARCHES_PER_CALL))
 
-                response = llm.create_with_retry(
+                timed = llm.create_timed(
                     self.client, model=MODEL, max_tokens=MAX_TOKENS,
                     system=self.system_prompt(),
                     tools=tools, messages=messages,
                     # Prompt caching: everything already sent is re-read at a tenth of the price next turn.
                     # Search results are large and are re-sent every turn, so this is most of the saving.
                     cache_control={"type": "ephemeral"})
+                response = timed.response
                 # Record the spend FIRST, so nothing that fails below can hide it from the overall guard.
                 cost = llm.cost_of(MODEL, response.usage)
                 self.budget.add(cost)
@@ -213,8 +214,9 @@ class Scout:
                 if warned:
                     calls_after_note += 1
                 self.rec.log("thought", f"{name} thinks (step {step}).", model=MODEL,
-                             tokens_in=context, tokens_out=llm._get(response.usage, "output_tokens"),
-                             cost_usd=cost, payload={"stop_reason": response.stop_reason, "step": step,
+                             tokens_in=context, tokens_out=llm.usage_value(response.usage, "output_tokens"),
+                             cost_usd=cost, payload={**timed.latency(includes_search=True),
+                                                     "stop_reason": response.stop_reason, "step": step,
                                                      "text": " ".join(_as_dict(b).get("text", "")
                                                                       for b in response.content
                                                                       if _as_dict(b).get("type") == "text")[:2000]})

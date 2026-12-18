@@ -32,7 +32,9 @@ import CafeCharacterMenu from "@/components/CafeCharacterMenu";
 import CafeLookEditor from "@/components/CafeLookEditor";
 import CafeSendDialog from "@/components/CafeSendDialog";
 import CafeStaffList from "@/components/CafeStaffList";
+import CafeArtButton from "@/components/CafeArtButton";
 import LightSwitchButton from "@/components/LightSwitchButton";
+import { useCafeArtMode } from "@/components/useCafeArtMode";
 import { useCafeLighting } from "@/components/useCafeLighting";
 import { useCafeLooks } from "@/components/useCafeLooks";
 import CafeReplayView from "@/app/cafe/CafeReplayView";
@@ -63,8 +65,10 @@ export default function ReplayPlayer({
   showCost,
   statusNote,
   sendActions,
+  artOverride,
 }: ReplayPlayerProps) {
   const [lighting, toggleLighting] = useCafeLighting();
+  const [art, toggleArt] = useCafeArtMode(artOverride ?? null);
   const looks = useCafeLooks();
   const [menu, setMenu] = useState<CafeCharacterMenuRequest | null>(null);
   const [sendingRole, setSendingRole] = useState<CafeRole | null>(null);
@@ -197,6 +201,7 @@ export default function ReplayPlayer({
       </button>
     ))}
     {inCafe && <LightSwitchButton mode={lighting} onToggle={toggleLighting} />}
+    {inCafe && <CafeArtButton mode={art} onToggle={toggleArt} />}
   </div>
   {statusNote && (
   <p className={s.warn} data-testid={statusNote.testId}>
@@ -256,6 +261,7 @@ export default function ReplayPlayer({
                 onSelect={onSelect}
                 showStats={showStats}
                 lighting={lighting}
+                art={art}
                 onToggleLighting={toggleLighting}
                 onCharacterMenu={openMenu}
                 appearanceOverrides={looks.overrides}

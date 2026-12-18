@@ -14,13 +14,18 @@ import {
   CAFE_ROLE_LABELS,
   CAFE_TIMING,
   OUTSIDE_AGENTS,
+  OUTSIDE_AGENT_BUILDING,
+  toolBuilding,
 } from "../contracts/cafe.ts";
 import type {
   CafeBubble,
+  CafeBuildingId,
   CafeCharacterFrame,
   CafeFrame,
   CafeHandoffLine,
+  CafeLeg,
   CafePinFrame,
+  CafePlace,
   CafeRole,
   CafeTimeline,
   CafeWalk,
@@ -29,6 +34,7 @@ import { FINISHED_STATUSES } from "../contracts/ops.ts";
 import type { HandoffAgent, ReplayBundle, ReplayEvent, ReplayTimeline } from "../contracts/replay.ts";
 import type { CharacterState } from "./characterState.ts";
 import { DESKS, FLOOR, MANAGER, WP_DOOR } from "./layout.ts";
+import { legLength } from "./tripRoute.ts";
 import { pathLength } from "./walk.ts";
 import { placePin } from "../replay/cities.ts";
 import { pinsAt } from "../replay/pins.ts";
@@ -95,18 +101,13 @@ export function cafeFrameAt(cafe: Pick<CafeTimeline, "replayMs" | "frames">, t: 
   return cafe.frames[visibleCount(cafe, t)];
 }
 
-// 0 (at the seat) .. 1 (outside the door). "out" rises 0 -> 1, "in" falls 1 -> 0. A walk with endMs <= startMs is a jump
+// 0 (at the seat) .. 1 (at the end of the walk). "out" rises 0 -> 1, "in" falls 1 -> 0. A walk with endMs <= startMs is a jump
 // at startMs. null (never left) is 0.
 export function walkProgress(walk: CafeWalk | null, t: number): number {
   if (walk === null) return 0;
   const span = walk.endMs - walk.startMs;
   const raw = span <= 0 ? (t >= walk.endMs ? 1 : 0) : Math.min(1, Math.max(0, (t - walk.startMs) / span));
   return walk.direction === "out" ? raw : 1 - raw;
-}
-
-// True once a walk OUT has finished: the character is outside the door and is not drawn.
-export function isOutside(walk: CafeWalk | null, t: number): boolean {
-  return walk !== null && walk.direction === "out" && t >= walk.endMs;
 }
 
 // How open the front door is, 0 (shut) .. 1 (open), at replay time t. Measured in metres along each walker's route (see
@@ -124,8 +125,15 @@ const DOOR_ROUTES: Readonly<Record<string, { L: number; doorAt: number }>> = Obj
   }),
 );
 
+function tripBuilding(leg: CafeLeg | null | undefined): CafeBuildingId | null {
+  if (!leg) return null;
+  if (leg.from === "seat" && leg.to !== "seat") return leg.to;
+  if (leg.to === "seat" && leg.from !== "seat") return leg.from;
+  return null;
+}
+
 export function doorOpenness(
-  characters: readonly Pick<CafeCharacterFrame, "role" | "walk">[],
+  characters: readonly Pick<CafeCharacterFrame, "role" | "walk" | "leg">[],
   t: number,
   reducedMotion = false,
 ): number {
@@ -136,7 +144,9 @@ export function doorOpenness(
     if (p <= 0 || p >= 1) continue;
     const r = DOOR_ROUTES[c.role];
     if (!r) continue;
-    const d = Math.abs(p * r.L - r.doorAt);
+    const building = tripBuilding(c.leg);
+    const length = building ? legLength(c.role, "seat", building) : r.L;
+    const d = Math.abs(p * length - r.doorAt);
     const x = Math.min(1, Math.max(0, 1 - (d - CAFE_DOOR.fullOpenMetres) / CAFE_DOOR.easeMetres));
     const v = x * x * (3 - 2 * x); // smoothstep: 1 within fullOpenMetres, 0 at fullOpenMetres + easeMetres
     if (v > best) best = v;
@@ -178,6 +188,9 @@ function newCharacter(role: CafeRole): CafeCharacterFrame {
     seen: false,
     lastEventId: null,
     lastSummary: null,
+    destination: null,
+    leg: null,
+    trip: [],
   };
 }
 
@@ -200,7 +213,9 @@ export function buildCafeTimeline(bundle: ReplayBundle, timeline: ReplayTimeline
 
   const cur: CafeCharacterFrame[] = CAFE_ROLES.map(newCharacter);
   const changes: number[][] = CAFE_ROLES.map(() => []); // per character: event indexes where its state changed
-  const walks: { walk: CafeWalk; idx: number; at: number }[] = []; // to give an end time once all events are known
+  const moves: { leg: CafeLeg; walk: CafeWalk | null; idx: number; at: number }[] = [];
+  const place: CafePlace[] = CAFE_ROLES.map(() => "seat");
+  const visited: CafeBuildingId[][] = CAFE_ROLES.map(() => []);
 
   // Pins: placed once; their states are recomputed only at the event counts where one can change.
   const placed = bundle.pins.map(placePin);
@@ -244,18 +259,45 @@ export function buildCafeTimeline(bundle: ReplayBundle, timeline: ReplayTimeline
       patch(idx, { state });
       changes[idx].push(i);
     };
+    const startLeg = (idx: number, to: CafePlace) => {
+      const from = place[idx];
+      const leg: CafeLeg = { from, to, startMs: t0, endMs: t0 };
+      const touchesSeat = from === "seat" || to === "seat";
+      const walk: CafeWalk | null = touchesSeat
+        ? { direction: to === "seat" ? "in" : "out", startMs: t0, endMs: t0 }
+        : null;
+      moves.push({ leg, walk, idx, at: i });
+      place[idx] = to;
+      changes[idx].push(i);
+      return { leg, walk };
+    };
+    const goTo = (idx: number, building: CafeBuildingId, fresh: boolean) => {
+      if (fresh) visited[idx] = [];
+      visited[idx] = [...visited[idx], building];
+      const { leg, walk } = startLeg(idx, building);
+      patch(idx, {
+        state: "away",
+        walk: walk ?? cur[idx].walk,
+        leg,
+        destination: building,
+        trip: visited[idx],
+      });
+    };
     const startOut = (idx: number) => {
       if (cur[idx].state === "away") return patch(idx, { errored: false });
-      const walk: CafeWalk = { direction: "out", startMs: t0, endMs: t0 };
-      walks.push({ walk, idx, at: i });
-      patch(idx, { state: "away", walk, errored: false });
-      changes[idx].push(i);
+      goTo(idx, OUTSIDE_AGENT_BUILDING[cur[idx].agent as "scout" | "menu"], true);
+      patch(idx, { errored: false });
+    };
+    const visit = (idx: number, building: CafeBuildingId) => {
+      if (cur[idx].state !== "away") return goTo(idx, building, true);
+      if (visited[idx].includes(building)) return;
+      goTo(idx, building, false);
     };
     const returnIn = (idx: number) => {
-      const walk: CafeWalk = { direction: "in", startMs: t0, endMs: t0 };
-      walks.push({ walk, idx, at: i });
-      patch(idx, { state: "back_with_results", walk });
-      changes[idx].push(i);
+      const here = place[idx] === "seat" ? "web" : place[idx];
+      place[idx] = here;
+      const { leg, walk } = startLeg(idx, "seat");
+      patch(idx, { state: "back_with_results", walk: walk ?? cur[idx].walk, leg, destination: null });
       cameBack.add(idx);
     };
 
@@ -327,8 +369,13 @@ export function buildCafeTimeline(bundle: ReplayBundle, timeline: ReplayTimeline
         }
         for (const r of toRoles) setPlain(INDEX_OF_ROLE[r], "working");
         break;
+      case "tool_call": {
+        const building = own === null ? null : toolBuilding(e.tool);
+        if (own !== null && building !== null) visit(INDEX_OF_ROLE[own], building);
+        break;
+      }
       default:
-        break; // thought, tool_call, tool_result, finding, mission_finished: no state change
+        break;
     }
 
     if (i === endIdx) {
@@ -369,10 +416,11 @@ export function buildCafeTimeline(bundle: ReplayBundle, timeline: ReplayTimeline
   // durationMs - start). A handoff naming the character as sender is not a change while it is back_with_results (see
   // the handoff case above), so it does not cut the walk. The mission-end return can still be instant: t never passes
   // durationMs, so there is no time left to walk in.
-  for (const { walk, idx, at } of walks) {
+  for (const { leg, walk, idx, at } of moves) {
     const next = changes[idx].find((j) => j > at);
     const limit = next === undefined ? timeline.durationMs : (timeline.replayMs[next] ?? timeline.durationMs);
-    walk.endMs = walk.startMs + Math.min(CAFE_TIMING.walkRealMs * sp, Math.max(0, limit - walk.startMs));
+    leg.endMs = leg.startMs + Math.min(CAFE_TIMING.walkRealMs * sp, Math.max(0, limit - leg.startMs));
+    if (walk) walk.endMs = leg.endMs;
   }
 
   // The first moment with the most characters not idle (the draw-call test measures here).

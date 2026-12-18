@@ -10,17 +10,17 @@ import type { BlueprintArea } from "@/app/styles/CornerScene";
 import { cafeLightingColor, cafeReplayColor, replayMapColor } from "@/lib/theme";
 import { CAFE_DOOR, CAFE_ROLE_LABELS, CAFE_ROLES, CAFE_TEST_IDS, CAFE_TEXT } from "@/lib/contracts/cafe";
 import type { CafeFrame, CafeHoverPoint, CafeReplayProps, CafeRole } from "@/lib/contracts/cafe";
-import { CAFE_CHARACTER_STYLE_PICK, CAFE_LIGHTING, CAFE_LIGHTING_TEXT, mergeCafeAppearance } from "@/lib/contracts/cafeLook";
+import { CAFE_ART, CAFE_CHARACTER_STYLE_PICK, CAFE_LIGHTING, CAFE_LIGHTING_TEXT, mergeCafeAppearance } from "@/lib/contracts/cafeLook";
 import type { CafeAppearanceOverrides, CafeCharacterLook } from "@/lib/contracts/cafeLook";
 import { CAFE_MENU_TEST_IDS } from "@/lib/contracts/cafeMenu";
 import type { CafeMenuOpener } from "@/lib/contracts/cafeMenu";
 import { CAFE_APPEARANCE } from "@/lib/cafe/appearance";
 import { isAgentBlueprint } from "@/lib/cafe/blueprint";
-import { doorOpenness, handoffVisible, isOutside, walkProgress } from "@/lib/cafe/cafeTimeline";
-import { DESKS, MANAGER, WP_DOOR } from "@/lib/cafe/layout";
+import { doorOpenness, handoffVisible } from "@/lib/cafe/cafeTimeline";
+import { PIXEL_CAMERA } from "@/lib/cafe/cameraFrame";
+import { DESKS, MANAGER } from "@/lib/cafe/layout";
 import type { Vec3 } from "@/lib/cafe/layout";
-import { pathLength, pointAlongPath } from "@/lib/cafe/walk";
-import type { FloorPoint } from "@/lib/cafe/walk";
+import { placementAt } from "@/lib/cafe/placement";
 import {
   outlineSegments,
   wallPoint,
@@ -33,6 +33,10 @@ import { InstancedFloor } from "./InstancedFloor";
 import { ALL_BLUEPRINT } from "./Staff";
 import { CafeFigure } from "./CafeFigure";
 import { CafeLights } from "./CafeLights";
+import { BuildingLabelLayer, BuildingLabelProjector } from "./BuildingLabels";
+import { useOnScreen } from "./useOnScreen";
+import { hideHoverLabel, showHoverLabel } from "./hoverLabel";
+import type { Hover } from "./hoverLabel";
 
 const PIXEL = getArtStyle("pixel");
 const BLUEPRINT = getArtStyle("blueprint");
@@ -41,16 +45,11 @@ const PIXEL_SCALE = 0.3;
 const HANDOFF_Y = 0.95;
 const BUBBLE_Y = 1.55;
 
-type Station = { seat: Vec3; path: FloorPoint[]; length: number };
-const STATIONS = Object.fromEntries(
-  [
-    { role: "manager", seat: MANAGER.stand, route: MANAGER.route },
-    ...DESKS.map((d) => ({ role: d.role as string, seat: d.seat, route: d.route })),
-  ].map(({ role, seat, route }) => {
-    const path: FloorPoint[] = [seat, ...route].map(([x, , z]) => ({ x, z }));
-    return [role, { seat, path, length: pathLength(path) } satisfies Station];
-  }),
-) as Record<CafeRole, Station>;
+const SEATS = Object.fromEntries(
+  [{ role: "manager", seat: MANAGER.stand }, ...DESKS.map((d) => ({ role: d.role as string, seat: d.seat }))].map(
+    ({ role, seat }) => [role, seat],
+  ),
+) as Record<CafeRole, Vec3>;
 
 type Latest = { frame: CafeFrame; selected: CafeRole | null };
 
@@ -74,26 +73,16 @@ function placeCharacters(
   for (const c of frame.characters) {
     const g = bodies.groups[c.role];
     if (!g) continue;
-    const station = STATIONS[c.role];
-    const p = walkProgress(c.walk, t);
-    const outside = isOutside(c.walk, t);
-    g.visible = !outside;
-    if (c.walk && p > 0) {
-      const pt = pointAlongPath(station.path, p * station.length);
-      g.position.set(pt.x, 0, pt.z);
-      g.rotation.y = pt.heading + (c.walk.direction === "in" ? Math.PI : 0);
-    } else {
-      g.position.set(station.seat[0], 0, station.seat[2]);
-      g.rotation.y = 0;
-    }
-    const blueprint = isAgentBlueprint(c.state, p === 0) || p > 0;
+    const place = placementAt(c, t);
+    g.visible = true;
+    g.position.set(place.x, 0, place.z);
+    g.rotation.y = place.heading;
+    const blueprint = isAgentBlueprint(c.state, place.atSeat) || place.moving;
     const px = bodies.pixel[c.role];
     const bp = bodies.blue[c.role];
     if (px) px.visible = !blueprint;
     if (bp) bp.visible = blueprint;
-    if (frame.bubble?.role === c.role) {
-      bubbleAt = outside ? tmp.set(WP_DOOR[0], BUBBLE_Y, WP_DOOR[2]) : tmp.set(g.position.x, BUBBLE_Y, g.position.z);
-    }
+    if (frame.bubble?.role === c.role) bubbleAt = tmp.set(g.position.x, BUBBLE_Y, g.position.z);
   }
   const sel = selected ? bodies.groups[selected] : null;
   if (ring) {
@@ -110,8 +99,6 @@ function placeCharacters(
   el.style.opacity = "1";
 }
 
-type Hover = { label: RefObject<HTMLDivElement | null>; wrapper: RefObject<HTMLDivElement | null> };
-
 type CharacterEvent = {
   stopPropagation: () => void;
   nativeEvent: MouseEvent;
@@ -126,21 +113,6 @@ function firstHitIsClickable(hits: { object: THREE.Object3D }[]) {
     if (isClickableName(o.name)) return true;
   }
   return false;
-}
-
-function showHoverLabel({ label, wrapper }: Hover, text: string, point: CafeHoverPoint) {
-  const el = label.current;
-  const box = wrapper.current?.getBoundingClientRect();
-  if (!el || !box || !wrapper.current) return;
-  el.textContent = text;
-  el.style.transform = `translate(${point.clientX - box.left + 14}px, ${point.clientY - box.top + 14}px)`;
-  el.style.display = "block";
-  wrapper.current.style.cursor = "pointer";
-}
-
-function hideHoverLabel({ label, wrapper }: Hover) {
-  if (label.current) label.current.style.display = "none";
-  if (wrapper.current) wrapper.current.style.cursor = "";
 }
 
 function Characters({ latest, tRef, groups, bubbleRef, onSelect, onCharacterMenu, frame, looks, hover }: {
@@ -204,7 +176,7 @@ function Characters({ latest, tRef, groups, bubbleRef, onSelect, onCharacterMenu
           <group
             key={role}
             ref={(g) => { groups.current[role] = g; }}
-            position={STATIONS[role].seat}
+            position={SEATS[role]}
             onClick={(e) => {
               if (isHidden(role)) return;
               e.stopPropagation();
@@ -213,7 +185,6 @@ function Characters({ latest, tRef, groups, bubbleRef, onSelect, onCharacterMenu
             onContextMenu={(e) => {
               if (isHidden(role) || firstHitIsClickable(e.intersections)) return;
               e.stopPropagation();
-              Event.prototype.preventDefault.call(e.nativeEvent);
               choose(role, e, "canvas-right-click");
             }}
             onPointerOver={(e) => {
@@ -300,9 +271,9 @@ function updateHandoff(frame: CafeFrame, t: number, groups: Record<string, THREE
     if (!show) continue;
     const a = line.geometry.getAttribute("position") as THREE.BufferAttribute;
     [from, to].forEach((role, k) => {
-      const away = frame.characters.find((c) => c.role === role)?.state === "away";
       const g = groups[role];
-      a.setXYZ(k, away || !g ? WP_DOOR[0] : g.position.x, HANDOFF_Y, away || !g ? WP_DOOR[2] : g.position.z);
+      const seat = SEATS[role];
+      a.setXYZ(k, g ? g.position.x : seat[0], HANDOFF_Y, g ? g.position.z : seat[2]);
     });
     a.needsUpdate = true;
   }
@@ -403,6 +374,8 @@ export default function CafeReplay({
   const wrapper = useRef<HTMLDivElement>(null);
   const hoverLabel = useRef<HTMLDivElement>(null);
   const doorOpen = useRef(0);
+  const labelLayer = useRef<HTMLDivElement>(null);
+  const visible = useOnScreen(wrapper);
   const [reduced] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const looks = useMemo(() => looksFor(appearanceOverrides), [appearanceOverrides]);
   const hover = useMemo<Hover>(() => ({ label: hoverLabel, wrapper }), []);
@@ -410,19 +383,13 @@ export default function CafeReplay({
     if (point) showHoverLabel(hover, CAFE_LIGHTING_TEXT.switchHover, point);
     else hideHoverLabel(hover);
   }, [hover]);
-  useEffect(() => {
-    const el = wrapper.current;
-    if (!el) return;
-    const ignoreControlsBlock = (e: Event) => { e.preventDefault = () => {}; };
-    el.addEventListener("contextmenu", ignoreControlsBlock, true);
-    return () => el.removeEventListener("contextmenu", ignoreControlsBlock, true);
-  }, []);
   const background = lighting === "night" ? cafeLightingColor.nightBackground : PIXEL.background;
 
   return (
     <div
       ref={wrapper}
-      {...{ [CAFE_DOOR.testAttr]: CAFE_DOOR.testClosed, [CAFE_LIGHTING.testAttr]: lighting }}
+      {...{ [CAFE_DOOR.testAttr]: CAFE_DOOR.testClosed, [CAFE_LIGHTING.testAttr]: lighting, [CAFE_ART.testAttr]: "pixel" }}
+      onContextMenu={(e) => e.preventDefault()}
       role="img"
       aria-label={CAFE_TEXT.canvasLabel}
       data-testid={CAFE_TEST_IDS.canvas}
@@ -431,8 +398,9 @@ export default function CafeReplay({
       <Canvas
         shadows
         dpr={PIXEL_SCALE}
+        frameloop={visible ? "always" : "never"}
         gl={{ antialias: false }}
-        camera={{ position: [9, 9, 11], fov: 30 }}
+        camera={{ position: PIXEL_CAMERA.position, fov: PIXEL_CAMERA.fov }}
         style={{ imageRendering: "pixelated" }}
         onCreated={({ gl }) => { gl.localClippingEnabled = true; }}
       >
@@ -461,18 +429,20 @@ export default function CafeReplay({
           />
           <HandoffLines latest={latest} tRef={tRef} groups={groups} frame={frame} />
         </StyleProvider>
+        <BuildingLabelProjector layer={labelLayer} />
         {showStats && <Stats />}
         <OrbitControls
-          target={[-0.5, 0.8, -0.3]}
+          target={PIXEL_CAMERA.target}
           enablePan={false}
-          minDistance={13}
-          maxDistance={20}
+          minDistance={PIXEL_CAMERA.minDistance}
+          maxDistance={PIXEL_CAMERA.maxDistance}
           minPolarAngle={Math.PI / 4}
           maxPolarAngle={1.15}
           minAzimuthAngle={0.5}
           maxAzimuthAngle={0.9}
         />
       </Canvas>
+      <BuildingLabelLayer layer={labelLayer} look="pixel" />
       <div
         ref={bubbleRef}
         style={{

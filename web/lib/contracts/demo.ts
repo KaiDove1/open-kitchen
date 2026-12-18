@@ -80,6 +80,7 @@ const EVENT_KEYS = {
   taskId: true,
   handoffFrom: true,
   handoffTo: true,
+  tool: true,
 } as const satisfies Record<keyof ReplayEvent, true>;
 const PIN_KEYS = {
   findingId: true,

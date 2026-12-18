@@ -19,6 +19,8 @@ from typing import Literal, Protocol
 
 from pydantic import BaseModel, Field
 
+from cafe_agents.weather import DemoWeather, OpenMeteo, Weather
+
 DEMO_DIR = Path(__file__).resolve().parents[1] / "demo_data"
 MAX_CALENDAR_DAYS = 366  # a model asking for year 1 to 9999 must not get millions of rows
 
@@ -97,6 +99,7 @@ class BusinessData(Protocol):
     def calendar(self, start: date, end: date) -> Calendar: ...
     def price_history(self, drink: str) -> PriceHistory: ...
     def drink_costs(self, drink: str) -> PriceFloor: ...
+    def weather_forecast(self, city: str, day: date) -> Weather: ...
 
 
 def score_similarity(past: PastEvent, event_type: str, city: str, month: int,
@@ -124,7 +127,9 @@ def score_similarity(past: PastEvent, event_type: str, city: str, month: int,
 class DemoData:
     """Fabricated data from agents/demo_data/*.json."""
 
-    def __init__(self, folder: Path = DEMO_DIR) -> None:
+    def __init__(self, folder: Path = DEMO_DIR, weather: DemoWeather | OpenMeteo | None = None) -> None:
+        self.weather = weather or DemoWeather()
+
         def rows(name: str) -> list[dict]:
             return json.loads((folder / name).read_text(encoding="utf-8"))["rows"]
 
@@ -202,14 +207,28 @@ class DemoData:
         floor = row["cost_per_cup"] / (1 - row["target_margin"])
         return PriceFloor(drink=row["drink"], price_floor=round(floor, 2))
 
+    def weather_forecast(self, city: str, day: date) -> Weather:
+        return self.weather.weather_forecast(city, day)
+
 
 class RealData:
     """Placeholder until the real data source is known (build step 2b)."""
 
+    weather = OpenMeteo()
+
     def __init__(self) -> None:
         raise NotImplementedError("Real data source not connected yet. Run with DEMO_MODE=true.")
+
+    def weather_forecast(self, city: str, day: date) -> Weather:
+        return self.weather.weather_forecast(city, day)
+
+
+def weather_live() -> bool:
+    return os.environ.get("WEATHER_LIVE", "false").strip().lower() == "true"
 
 
 def load_source() -> BusinessData:
     demo = os.environ.get("DEMO_MODE", "true").strip().lower() != "false"
-    return DemoData() if demo else RealData()
+    if not demo:
+        return RealData()
+    return DemoData(weather=OpenMeteo() if weather_live() else DemoWeather())

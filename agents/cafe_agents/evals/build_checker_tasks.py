@@ -73,7 +73,7 @@ def main() -> None:
             cost = llm.cost_of(model, r.usage)
             budget.add(cost)
             db.log_event(conn, mission_id, agent, "thought", f"Eval writes paragraphs ({agent}).", model=model,
-                         tokens_in=llm.total_input(r.usage), tokens_out=llm._get(r.usage, "output_tokens"),
+                         tokens_in=llm.total_input(r.usage), tokens_out=llm.usage_value(r.usage, "output_tokens"),
                          cost_usd=cost)
             return r
 

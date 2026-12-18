@@ -2,6 +2,22 @@
 
 Newest first.
 
+## 2026-12-17 (late night): two cafe looks, tool buildings, agents walk to their tools
+
+- A "Pixel art" button next to the light switch swaps the cafe between the new line-art look (the default) and the pixel look. The choice is saved in the browser, and `?art=line` or `?art=pixel` picks one. It works on `/demo`, the private replay and `/cafe` (D-045).
+- Four tool buildings stand on a street in front of the cafe: Square (with a square-in-square mark we drew), Web (a browser-window building with a globe), Weather (a sun behind a cloud) and Calendar (a clock and a tear-off page).
+- When an agent calls a tool, it walks to that tool's building and back when its task ends. The replay carries an allow-listed tool name on tool events, and nothing else from the payload.
+- The line-art view now replays the real mission, with the same click and right-click menus as the pixel view. Right-click is handled in one plain place per view.
+- The weather tool picks the right city when two share a name ("Richmond, VA" vs "Richmond, IN") and answers "no forecast" when the name is unclear. The shared MCP call helper moved to `mcp_calls.ask_tool`.
+- CI also runs the art toggle tests.
+
+## 2026-12-17 (night): structured outputs, latency, live weather, pricer through MCP
+
+- The analyst's write-up and the checker's claim check use the API's structured outputs (a JSON schema built from a small Pydantic model) instead of asking for JSON in the prompt. A cut-off or refused reply is still handled as a failure, and the checker now logs why its claim check was unavailable (D-046).
+- Every model call records `duration_ms` and `retries` in its event payload (scout and menu calls are marked `includes_search`), and every MCP tool result records `duration_ms`. New `python -m cafe_agents.evals.latency` prints median and max per agent and model, from real missions only (D-047).
+- New read-only MCP tool `weather_forecast`: made-up in demo mode, the free Open-Meteo API in real mode. The forecaster asks it and records a fixed rain and heat rule as a separate adjustment beside the median (D-048).
+- The pricer reads prices and price floors through the MCP server, so its tool calls are logged and the cafe view can show it walking to the Square building. Its price plan is unchanged (D-049).
+
 ## 2026-12-17 (evening): clickable cafe, line-art prototype, CI
 
 - Nine small clickable things in the cafe (cup, radio, cookie jar, plant, bell, lamp, robot vacuum, clock, blinds). Hovering shows a white outline, and clicking plays a short reaction. The light switch uses the same white outline and no longer turns yellow.

@@ -219,15 +219,16 @@ class Drafter:
             ask += " Avoid these problems from the last draft: " + " ".join(p[:200] for p in problems[:3])
         try:
             self.budget.check(llm.worst_case(MODEL, 1000, MAX_TOKENS, 0))
-            response = llm.create_with_retry(self.client, model=MODEL, max_tokens=MAX_TOKENS, system=SYSTEM,
-                                             thinking={"type": "disabled"},
-                                             messages=[{"role": "user", "content": ask}])
-            cost = llm.cost_of(MODEL, response.usage)   # record the spend first
+            timed = llm.create_timed(self.client, model=MODEL, max_tokens=MAX_TOKENS, system=SYSTEM,
+                                     thinking={"type": "disabled"},
+                                     messages=[{"role": "user", "content": ask}])
+            response = timed.response
+            cost = llm.cost_of(MODEL, response.usage)
             self.budget.add(cost)
             self.rec.log("thought", "Drafter writes the paragraph.", model=MODEL,
                          tokens_in=llm.total_input(response.usage),
-                         tokens_out=llm._get(response.usage, "output_tokens"), cost_usd=cost,
-                         payload={"stop_reason": response.stop_reason})
+                         tokens_out=llm.usage_value(response.usage, "output_tokens"), cost_usd=cost,
+                         payload=timed.latency(stop_reason=response.stop_reason))
             if response.stop_reason != "end_turn":
                 return None
             text = "".join(getattr(b, "text", "") for b in response.content if getattr(b, "type", "") == "text")

@@ -11,7 +11,7 @@ import {
 import type { MissionStatus, OpsEventType, ScoutRegion } from "../contracts/ops.ts";
 import { SCOUT_REGIONS } from "../contracts/ops.ts";
 import type { ReplayBundle, ReplayEvent, ReplayMission, ReplayPin } from "../contracts/replay.ts";
-import { toHandoffAgent } from "../contracts/replay.ts";
+import { toHandoffAgent, toReplayTool } from "../contracts/replay.ts";
 
 // Mirrors the MissionStatus and OpsEventType unions (types only, so a runtime list is needed). `satisfies` fails the
 // type check if a value is not in the union; a value added to the union and not here makes the export refuse it.
@@ -91,6 +91,7 @@ function rebuildEvent(raw: unknown, i: number): ReplayEvent {
     taskId: strOrNull(o, "taskId", where),
     handoffFrom: toHandoffAgent(o.handoffFrom),
     handoffTo: toHandoffAgent(o.handoffTo),
+    tool: toReplayTool(o.tool),
   };
   return pick(built, DEMO_BUNDLE_KEYS.event);
 }

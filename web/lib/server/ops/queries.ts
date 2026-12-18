@@ -220,7 +220,8 @@ export async function replayFor(id: string): Promise<ReplayBundle | null> {
     pool.query(
       `SELECT id, agent, type, summary, created_at, task_id,
          CASE WHEN type = 'handoff' THEN payload->>'from' END AS handoff_from,
-         CASE WHEN type = 'handoff' THEN payload->>'to' END AS handoff_to
+         CASE WHEN type = 'handoff' THEN payload->>'to' END AS handoff_to,
+         CASE WHEN type IN ('tool_call','tool_result') THEN payload->>'tool' END AS tool
        FROM events
        WHERE mission_id = $1 ORDER BY id LIMIT $2`,
       [id, REPLAY_LIMITS.maxEvents + 1],

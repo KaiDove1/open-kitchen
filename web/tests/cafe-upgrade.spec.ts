@@ -20,6 +20,8 @@ import {
 } from "../lib/contracts/cafeMenu";
 import { replayPagePath } from "../lib/contracts/replay";
 import { closeDb, closeStrayTestMissions, seedCafeReplay, sql, type CfSeed } from "./helpers/seed";
+import { pixelArtByDefault } from "./helpers/art";
+pixelArtByDefault(test);
 
 test.setTimeout(150_000);
 test.use({ actionTimeout: 10_000, viewport: { width: 1280, height: 1200 } });
@@ -262,7 +264,7 @@ test.describe("character menu", () => {
     expect(p).toEqual([]);
   });
 
-  test("right click on a character opens the menu and blocks the browser menu; on empty canvas it does not", async ({ page }) => {
+  test("the browser menu never shows over the canvas, a right-click on a character opens the character menu, and on empty canvas opens none", async ({ page }) => {
     await openDemo(page);
     await page.evaluate(() => {
       const w = window as unknown as { __ctx: boolean[] };
@@ -279,7 +281,7 @@ test.describe("character menu", () => {
     await expect(menuItem(page, "details")).toBeFocused();
     await expect(menu(page)).toHaveAccessibleName(`Actions for ${name}`);
     const prevented = await page.evaluate(() => (window as unknown as { __ctx: boolean[] }).__ctx);
-    expect(prevented, "first right-click was on empty canvas, second on a character").toEqual([false, true]);
+    expect(prevented, "first right-click was on empty canvas, second on a character").toEqual([true, true]);
     await page.keyboard.press("Escape");
     await expect(menu(page)).toHaveCount(0);
   });

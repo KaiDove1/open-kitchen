@@ -16,6 +16,9 @@ from pydantic import Field
 
 from cafe_agents.business_data import (BusinessData, Calendar, EventSales, EventType, PriceFloor,
                                         PriceHistory, SimilarEvent, load_source)
+from cafe_agents.weather import Weather
+
+CITY_MAX_LENGTH = 80
 
 
 def build_server(source: BusinessData) -> MCPServer:
@@ -53,6 +56,12 @@ def build_server(source: BusinessData) -> MCPServer:
     def drink_costs(drink: str) -> PriceFloor:
         """The lowest price for the drink that still meets the business's target margin (never the cost itself)."""
         return source.drink_costs(drink)
+
+    @server.tool()
+    def weather_forecast(city: Annotated[str, Field(min_length=1, max_length=CITY_MAX_LENGTH)],
+                         day: date) -> Weather:
+        """Forecast for one day: max temperature in C and chance of rain in %. Only the city name and day are sent."""
+        return source.weather_forecast(city, day)
 
     return server
 

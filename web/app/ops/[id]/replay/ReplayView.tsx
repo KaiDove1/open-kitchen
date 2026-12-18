@@ -10,6 +10,7 @@ import {
   replayApiPath,
   type ReplayBundle,
 } from "@/lib/contracts/replay";
+import { CAFE_ART, parseCafeArtParam } from "@/lib/contracts/cafeLook";
 import { FINISHED_STATUSES, type OpsErrorResponse } from "@/lib/contracts/ops";
 import ReplayPlayer from "@/components/ReplayPlayer";
 import { useCafeSendActions } from "./sendActions";
@@ -70,6 +71,7 @@ function ReplayBody({ id }: { id: string }) {
           initialView={parseReplayView(searchParams.get(REPLAY_VIEW_PARAM))}
           showStats={searchParams.has("stats")}
           showCost
+          artOverride={parseCafeArtParam(searchParams.get(CAFE_ART.param))}
           sendActions={sendActions}
           statusNote={
             FINISHED_STATUSES.includes(bundle.mission.status)

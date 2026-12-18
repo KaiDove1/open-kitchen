@@ -17,6 +17,8 @@ import {
   CF_COST, CF_EVENT_SECONDS, CF_LEAD, CF_SECRET, CF_TITLE, closeDb, closeStrayTestMissions, replayCosts, seedCafeReplay, seedReplayBig,
   type CfSeed,
 } from "./helpers/seed";
+import { pixelArtByDefault } from "./helpers/art";
+pixelArtByDefault(test);
 
 // Step 12 (D-041): the cafe view of /ops/[id]/replay. Demo data only ($0: stored rows, no model). Needs the dev server
 // and the database. Real clock, no fake timers: the 3D canvas needs real animation frames. Each test slows the replay to
@@ -111,7 +113,7 @@ test("the seeded bundle: handoff names from the real SQL, null for unknown names
   expect(b.events).toHaveLength(CF_EVENT_SECONDS.length);
   const pairs = b.events.map((e) => [e.type, e.handoffFrom, e.handoffTo]);
   for (const e of b.events) {
-    expect(Object.keys(e).sort()).toEqual(["agent", "createdAt", "handoffFrom", "handoffTo", "id", "summary", "taskId", "type"]);
+    expect(Object.keys(e).sort()).toEqual(["agent", "createdAt", "handoffFrom", "handoffTo", "id", "summary", "taskId", "tool", "type"]);
   }
   expect(pairs[EV.unknownHandoff]).toEqual(["handoff", null, null]); // chef -> owner
   expect(pairs[EV.merge]).toEqual(["handoff", "scout", "manager"]);
@@ -247,14 +249,14 @@ test("done when: the scout leaves, pins come, the scout returns, the manager han
   // 1. the scout leaves
   const out = await expectFrameAtEvent(page, EV.scoutOut);
   expect(out.characters.find((c) => c.role === "scout_1")!.state).toBe("away");
-  await expect(staff(page, "scout_1")).toHaveText("Scout 1: Away (outside)");
+  await expect(staff(page, "scout_1")).toHaveText("Scout 1: Away (at the Web building)");
   await expect(staff(page, "manager")).toHaveText("Manager: Working");
 
   // 2. the lead's pin appears (the canvas draws it; the same count is in the frame)
   const pinned = await expectFrameAtEvent(page, EV.finding);
   expect(pinned.pins.map((p) => p.state)).toEqual(["shown"]);
   expect(cafeFrameAt(cafe, tl.replayMs[EV.finding] - 1).pins.map((p) => p.state)).toEqual(["hidden"]);
-  await expect(staff(page, "scout_1")).toHaveText("Scout 1: Away (outside)");
+  await expect(staff(page, "scout_1")).toHaveText("Scout 1: Away (at the Web building)");
 
   // 3. the scout returns
   await expectFrameAtEvent(page, EV.scoutBack);
@@ -280,7 +282,7 @@ test("done when: the scout leaves, pins come, the scout returns, the manager han
 
   // the menu agent goes outside, then the mission ends and everyone is idle or back
   await expectFrameAtEvent(page, EV.menuOut);
-  await expect(staff(page, "menu")).toHaveText("Menu agent: Away (outside)");
+  await expect(staff(page, "menu")).toHaveText("Menu agent: Away (at the Web building)");
   await expectFrameAtEvent(page, EV.end);
   await expect(staff(page, "menu")).toHaveText("Menu agent: Back with results");
   await expect(staff(page, "analyst")).toHaveText("Analyst: Idle");
@@ -291,7 +293,7 @@ test("seeking back goes back in time: away, then not started, then the handoff c
   await expectFrameAtEvent(page, EV.toAnalyst);
   await expect(page.getByTestId(CAFE_TEST_IDS.handoff)).toBeVisible();
   await expectFrameAtEvent(page, EV.scoutOut);
-  await expect(staff(page, "scout_1")).toHaveText("Scout 1: Away (outside)");
+  await expect(staff(page, "scout_1")).toHaveText("Scout 1: Away (at the Web building)");
   await expect(page.getByTestId(CAFE_TEST_IDS.handoff)).toHaveCount(0);
   await seek(page, 0);
   await expect(page.getByTestId("replay-position")).toHaveText(`1 of ${bundle.events.length} events shown`);
@@ -303,12 +305,12 @@ test("changing the speed keeps the same staff lines (only walk times change)", a
   await openCafe(page);
   const t = tl.replayMs[EV.scoutOut] + 500;
   await seek(page, t);
-  await expect(staff(page, "scout_1")).toHaveText("Scout 1: Away (outside)");
+  await expect(staff(page, "scout_1")).toHaveText("Scout 1: Away (at the Web building)");
   for (const s of [60, 5, 20, 1]) {
     await page.getByTestId(`replay-speed-${s}`).click(); // paused: choosing a speed does not start playback
     await expect(page.getByTestId(`replay-speed-${s}`)).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("replay-play")).toHaveText(REPLAY_TEXT.play);
-    await expect(staff(page, "scout_1")).toHaveText("Scout 1: Away (outside)");
+    await expect(staff(page, "scout_1")).toHaveText("Scout 1: Away (at the Web building)");
     await expect(page.getByTestId("replay-position")).toHaveText(`${visibleCount(tl, t)} of ${bundle.events.length} events shown`);
   }
   await expect(page.locator("canvas")).toHaveCount(1);
@@ -420,18 +422,21 @@ test("focus: the panel heading gets focus on open; Escape and Close return it to
   await expect(b).toBeFocused();
 });
 
-test("clicking the canvas where an outside character would be does not open its panel", async ({ page }) => {
+test("a scout standing at the Web building can be clicked on the canvas, which opens its panel", async ({ page }) => {
   await openCafe(page);
-  await seek(page, tl.replayMs[EV.scoutOut] + 3000); // 1x walk is 2.5 s: scout 1 is outside and not drawn
-  await expect(staff(page, "scout_1")).toHaveText("Scout 1: Away (outside)");
+  await seek(page, tl.replayMs[EV.scoutOut] + 3000);
+  await expect(staff(page, "scout_1")).toHaveText("Scout 1: Away (at the Web building)");
   const canvas = page.getByTestId(CAFE_TEST_IDS.canvas);
   const box = (await canvas.boundingBox())!;
-  for (const fx of [0.1, 0.3, 0.5, 0.7, 0.9]) {
-    for (const fy of [0.2, 0.5, 0.8]) {
+  let opened = false;
+  for (let fy = 0.1; fy < 0.95 && !opened; fy += 0.05) {
+    for (let fx = 0.05; fx < 0.95 && !opened; fx += 0.05) {
       await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy);
-      await expect(staff(page, "scout_1")).toHaveAttribute("aria-pressed", "false");
+      opened = (await staff(page, "scout_1").getAttribute("aria-pressed")) === "true";
     }
   }
+  expect(opened, "no click on the canvas selected the scout at the Web building").toBe(true);
+  await expect(page.getByTestId(CAFE_TEST_IDS.panel).getByRole("heading", { level: 2, name: "Scout 1" })).toBeVisible();
 });
 
 test("accessibility: heading levels do not skip, every button and the canvas have a name", async ({ page }) => {

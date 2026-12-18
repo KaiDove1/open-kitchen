@@ -22,7 +22,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:11.030Z",
       "taskId": "7bc41fbb-25bb-49e0-8c14-7158132cfcb7",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14152",
@@ -32,7 +33,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:11.199Z",
       "taskId": "7bc41fbb-25bb-49e0-8c14-7158132cfcb7",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14153",
@@ -42,7 +44,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:11.255Z",
       "taskId": "406ca3dc-ceaf-41f3-a124-9b91239e6815",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14154",
@@ -52,7 +55,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:11.268Z",
       "taskId": "fa87ad7c-cc51-4460-858a-219ca497109e",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14155",
@@ -62,7 +66,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:11.289Z",
       "taskId": "c34bea70-3b8a-491c-b211-a1e563c7f318",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14156",
@@ -72,7 +77,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:12.780Z",
       "taskId": "406ca3dc-ceaf-41f3-a124-9b91239e6815",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14157",
@@ -82,7 +88,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:12.793Z",
       "taskId": "fa87ad7c-cc51-4460-858a-219ca497109e",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14158",
@@ -92,7 +99,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:12.808Z",
       "taskId": "406ca3dc-ceaf-41f3-a124-9b91239e6815",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "web_search"
     },
     {
       "id": "14159",
@@ -102,7 +110,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:12.821Z",
       "taskId": "c34bea70-3b8a-491c-b211-a1e563c7f318",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14160",
@@ -112,7 +121,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:12.833Z",
       "taskId": "fa87ad7c-cc51-4460-858a-219ca497109e",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "web_search"
     },
     {
       "id": "14161",
@@ -122,7 +132,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:12.847Z",
       "taskId": "406ca3dc-ceaf-41f3-a124-9b91239e6815",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "web_search"
     },
     {
       "id": "14162",
@@ -132,7 +143,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:12.859Z",
       "taskId": "c34bea70-3b8a-491c-b211-a1e563c7f318",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "web_search"
     },
     {
       "id": "14163",
@@ -142,7 +154,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:12.872Z",
       "taskId": "fa87ad7c-cc51-4460-858a-219ca497109e",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "web_search"
     },
     {
       "id": "14164",
@@ -152,7 +165,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:12.887Z",
       "taskId": "406ca3dc-ceaf-41f3-a124-9b91239e6815",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_lead"
     },
     {
       "id": "14165",
@@ -162,7 +176,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:12.899Z",
       "taskId": "c34bea70-3b8a-491c-b211-a1e563c7f318",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "web_search"
     },
     {
       "id": "14166",
@@ -172,7 +187,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:12.913Z",
       "taskId": "fa87ad7c-cc51-4460-858a-219ca497109e",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_lead"
     },
     {
       "id": "14167",
@@ -182,7 +198,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:12.948Z",
       "taskId": "c34bea70-3b8a-491c-b211-a1e563c7f318",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_lead"
     },
     {
       "id": "14168",
@@ -192,7 +209,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:12.977Z",
       "taskId": "406ca3dc-ceaf-41f3-a124-9b91239e6815",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14169",
@@ -202,7 +220,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:13.008Z",
       "taskId": "fa87ad7c-cc51-4460-858a-219ca497109e",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14170",
@@ -212,7 +231,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:13.022Z",
       "taskId": "406ca3dc-ceaf-41f3-a124-9b91239e6815",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_lead"
     },
     {
       "id": "14171",
@@ -222,7 +242,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:13.035Z",
       "taskId": "c34bea70-3b8a-491c-b211-a1e563c7f318",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14172",
@@ -232,7 +253,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:13.049Z",
       "taskId": "fa87ad7c-cc51-4460-858a-219ca497109e",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_lead"
     },
     {
       "id": "14173",
@@ -242,7 +264,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:13.062Z",
       "taskId": "c34bea70-3b8a-491c-b211-a1e563c7f318",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_lead"
     },
     {
       "id": "14174",
@@ -252,7 +275,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:14.537Z",
       "taskId": "406ca3dc-ceaf-41f3-a124-9b91239e6815",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14175",
@@ -262,7 +286,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:14.551Z",
       "taskId": "406ca3dc-ceaf-41f3-a124-9b91239e6815",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_lead"
     },
     {
       "id": "14176",
@@ -272,7 +297,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:14.565Z",
       "taskId": "fa87ad7c-cc51-4460-858a-219ca497109e",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14177",
@@ -282,7 +308,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:14.593Z",
       "taskId": "c34bea70-3b8a-491c-b211-a1e563c7f318",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14178",
@@ -292,7 +319,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:14.613Z",
       "taskId": "fa87ad7c-cc51-4460-858a-219ca497109e",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_lead"
     },
     {
       "id": "14179",
@@ -302,7 +330,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:14.626Z",
       "taskId": "406ca3dc-ceaf-41f3-a124-9b91239e6815",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14180",
@@ -312,7 +341,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:14.641Z",
       "taskId": "c34bea70-3b8a-491c-b211-a1e563c7f318",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_lead"
     },
     {
       "id": "14181",
@@ -322,7 +352,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:14.668Z",
       "taskId": "406ca3dc-ceaf-41f3-a124-9b91239e6815",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_lead"
     },
     {
       "id": "14182",
@@ -332,7 +363,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:14.710Z",
       "taskId": "fa87ad7c-cc51-4460-858a-219ca497109e",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14183",
@@ -342,7 +374,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:14.725Z",
       "taskId": "406ca3dc-ceaf-41f3-a124-9b91239e6815",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_lead"
     },
     {
       "id": "14184",
@@ -352,7 +385,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:14.739Z",
       "taskId": "c34bea70-3b8a-491c-b211-a1e563c7f318",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14185",
@@ -362,7 +396,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:14.752Z",
       "taskId": "fa87ad7c-cc51-4460-858a-219ca497109e",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_lead"
     },
     {
       "id": "14186",
@@ -372,7 +407,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:14.778Z",
       "taskId": "c34bea70-3b8a-491c-b211-a1e563c7f318",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_lead"
     },
     {
       "id": "14187",
@@ -382,7 +418,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:14.792Z",
       "taskId": "406ca3dc-ceaf-41f3-a124-9b91239e6815",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14188",
@@ -392,7 +429,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:14.804Z",
       "taskId": "406ca3dc-ceaf-41f3-a124-9b91239e6815",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_lead"
     },
     {
       "id": "14189",
@@ -402,7 +440,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:16.285Z",
       "taskId": "fa87ad7c-cc51-4460-858a-219ca497109e",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14190",
@@ -412,7 +451,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:16.369Z",
       "taskId": "c34bea70-3b8a-491c-b211-a1e563c7f318",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14191",
@@ -422,7 +462,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:16.382Z",
       "taskId": "406ca3dc-ceaf-41f3-a124-9b91239e6815",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14192",
@@ -432,7 +473,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:16.395Z",
       "taskId": "fa87ad7c-cc51-4460-858a-219ca497109e",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14193",
@@ -442,7 +484,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:16.408Z",
       "taskId": "c34bea70-3b8a-491c-b211-a1e563c7f318",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14194",
@@ -452,7 +495,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:16.422Z",
       "taskId": "406ca3dc-ceaf-41f3-a124-9b91239e6815",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14195",
@@ -462,7 +506,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:17.909Z",
       "taskId": "fa87ad7c-cc51-4460-858a-219ca497109e",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14196",
@@ -472,7 +517,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:17.923Z",
       "taskId": "fa87ad7c-cc51-4460-858a-219ca497109e",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14197",
@@ -482,7 +528,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:17.937Z",
       "taskId": "c34bea70-3b8a-491c-b211-a1e563c7f318",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14198",
@@ -492,7 +539,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:17.949Z",
       "taskId": "c34bea70-3b8a-491c-b211-a1e563c7f318",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14199",
@@ -502,7 +550,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.438Z",
       "taskId": "fa87ad7c-cc51-4460-858a-219ca497109e",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14200",
@@ -512,7 +561,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.451Z",
       "taskId": "fa87ad7c-cc51-4460-858a-219ca497109e",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14201",
@@ -522,7 +572,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.464Z",
       "taskId": "c34bea70-3b8a-491c-b211-a1e563c7f318",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14202",
@@ -532,7 +583,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.478Z",
       "taskId": "c34bea70-3b8a-491c-b211-a1e563c7f318",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14203",
@@ -542,7 +594,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.493Z",
       "taskId": "7bc41fbb-25bb-49e0-8c14-7158132cfcb7",
       "handoffFrom": "scout",
-      "handoffTo": "manager"
+      "handoffTo": "manager",
+      "tool": null
     },
     {
       "id": "14204",
@@ -552,7 +605,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.508Z",
       "taskId": "7bc41fbb-25bb-49e0-8c14-7158132cfcb7",
       "handoffFrom": "manager",
-      "handoffTo": "analyst"
+      "handoffTo": "analyst",
+      "tool": null
     },
     {
       "id": "14205",
@@ -562,7 +616,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.534Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14206",
@@ -572,7 +627,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.574Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "similar_past_events"
     },
     {
       "id": "14207",
@@ -582,7 +638,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.649Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "similar_past_events"
     },
     {
       "id": "14208",
@@ -592,7 +649,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.662Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "calendar"
     },
     {
       "id": "14209",
@@ -602,7 +660,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.678Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "calendar"
     },
     {
       "id": "14210",
@@ -612,7 +671,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.691Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "similar_past_events"
     },
     {
       "id": "14211",
@@ -622,7 +682,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.706Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "similar_past_events"
     },
     {
       "id": "14212",
@@ -632,7 +693,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.719Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "calendar"
     },
     {
       "id": "14213",
@@ -642,7 +704,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.734Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "calendar"
     },
     {
       "id": "14214",
@@ -652,7 +715,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.747Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "similar_past_events"
     },
     {
       "id": "14215",
@@ -662,7 +726,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.762Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "similar_past_events"
     },
     {
       "id": "14216",
@@ -672,7 +737,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.774Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "calendar"
     },
     {
       "id": "14217",
@@ -682,7 +748,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.787Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "calendar"
     },
     {
       "id": "14218",
@@ -692,7 +759,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.800Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "similar_past_events"
     },
     {
       "id": "14219",
@@ -702,7 +770,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.814Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "similar_past_events"
     },
     {
       "id": "14220",
@@ -712,7 +781,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.828Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "calendar"
     },
     {
       "id": "14221",
@@ -722,7 +792,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.843Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "calendar"
     },
     {
       "id": "14222",
@@ -732,7 +803,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.856Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "similar_past_events"
     },
     {
       "id": "14223",
@@ -742,7 +814,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.869Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "similar_past_events"
     },
     {
       "id": "14224",
@@ -752,7 +825,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.882Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "calendar"
     },
     {
       "id": "14225",
@@ -762,7 +836,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.900Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "calendar"
     },
     {
       "id": "14226",
@@ -772,7 +847,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.913Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "similar_past_events"
     },
     {
       "id": "14227",
@@ -782,7 +858,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.927Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "similar_past_events"
     },
     {
       "id": "14228",
@@ -792,7 +869,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.942Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "calendar"
     },
     {
       "id": "14229",
@@ -802,7 +880,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.955Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "calendar"
     },
     {
       "id": "14230",
@@ -812,7 +891,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.969Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "similar_past_events"
     },
     {
       "id": "14231",
@@ -822,7 +902,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.983Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "similar_past_events"
     },
     {
       "id": "14232",
@@ -832,7 +913,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:19.996Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "calendar"
     },
     {
       "id": "14233",
@@ -842,7 +924,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:20.009Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "calendar"
     },
     {
       "id": "14234",
@@ -852,7 +935,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:21.526Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14235",
@@ -862,7 +946,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:21.559Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14236",
@@ -872,7 +957,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:23.073Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14237",
@@ -882,7 +968,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:23.103Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14238",
@@ -892,7 +979,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:24.617Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14239",
@@ -902,7 +990,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:24.644Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14240",
@@ -912,7 +1001,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:26.158Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14241",
@@ -922,7 +1012,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:26.184Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14242",
@@ -932,7 +1023,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:27.706Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14243",
@@ -942,7 +1034,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:27.736Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14244",
@@ -952,7 +1045,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:29.250Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14245",
@@ -962,7 +1056,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:29.291Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14246",
@@ -972,7 +1067,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:30.804Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14247",
@@ -982,7 +1078,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:30.832Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14248",
@@ -992,7 +1089,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:30.850Z",
       "taskId": "1bd7432c-c522-459a-8e2d-c22f3133b282",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14249",
@@ -1002,7 +1100,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:30.863Z",
       "taskId": "7bc41fbb-25bb-49e0-8c14-7158132cfcb7",
       "handoffFrom": "manager",
-      "handoffTo": "menu"
+      "handoffTo": "menu",
+      "tool": null
     },
     {
       "id": "14250",
@@ -1012,7 +1111,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:30.930Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14251",
@@ -1022,7 +1122,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.444Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14252",
@@ -1032,7 +1133,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.465Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "web_fetch"
     },
     {
       "id": "14253",
@@ -1042,7 +1144,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.480Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "web_fetch"
     },
     {
       "id": "14254",
@@ -1052,7 +1155,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.499Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "web_fetch"
     },
     {
       "id": "14255",
@@ -1062,7 +1166,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.512Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "web_fetch"
     },
     {
       "id": "14256",
@@ -1072,7 +1177,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.524Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "web_fetch"
     },
     {
       "id": "14257",
@@ -1082,7 +1188,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.538Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "web_fetch"
     },
     {
       "id": "14258",
@@ -1092,7 +1199,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.551Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "web_fetch"
     },
     {
       "id": "14259",
@@ -1102,7 +1210,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.564Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "web_fetch"
     },
     {
       "id": "14260",
@@ -1112,7 +1221,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.577Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_menu_item"
     },
     {
       "id": "14261",
@@ -1122,7 +1232,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.604Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14262",
@@ -1132,7 +1243,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.617Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_menu_item"
     },
     {
       "id": "14263",
@@ -1142,7 +1254,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.630Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_menu_item"
     },
     {
       "id": "14264",
@@ -1152,7 +1265,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.656Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14265",
@@ -1162,7 +1276,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.668Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_menu_item"
     },
     {
       "id": "14266",
@@ -1172,7 +1287,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.680Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_menu_item"
     },
     {
       "id": "14267",
@@ -1182,7 +1298,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.706Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14268",
@@ -1192,7 +1309,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.719Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_menu_item"
     },
     {
       "id": "14269",
@@ -1202,7 +1320,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.732Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_menu_item"
     },
     {
       "id": "14270",
@@ -1212,7 +1331,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.757Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14271",
@@ -1222,7 +1342,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.770Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_menu_item"
     },
     {
       "id": "14272",
@@ -1232,7 +1353,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.783Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_menu_item"
     },
     {
       "id": "14273",
@@ -1242,7 +1364,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.808Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14274",
@@ -1252,7 +1375,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.821Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_menu_item"
     },
     {
       "id": "14275",
@@ -1262,7 +1386,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.834Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_menu_item"
     },
     {
       "id": "14276",
@@ -1272,7 +1397,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.872Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14277",
@@ -1282,7 +1408,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.891Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_menu_item"
     },
     {
       "id": "14278",
@@ -1292,7 +1419,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.906Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_menu_item"
     },
     {
       "id": "14279",
@@ -1302,7 +1430,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.934Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14280",
@@ -1312,7 +1441,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.950Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_menu_item"
     },
     {
       "id": "14281",
@@ -1322,7 +1452,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.964Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_menu_item"
     },
     {
       "id": "14282",
@@ -1332,7 +1463,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.977Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_menu_item"
     },
     {
       "id": "14283",
@@ -1342,7 +1474,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:32.994Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_menu_item"
     },
     {
       "id": "14284",
@@ -1352,7 +1485,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:33.020Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14285",
@@ -1362,7 +1496,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:33.034Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_menu_item"
     },
     {
       "id": "14286",
@@ -1372,7 +1507,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:33.047Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_menu_item"
     },
     {
       "id": "14287",
@@ -1382,7 +1518,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:33.073Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14288",
@@ -1392,7 +1529,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:33.086Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_menu_item"
     },
     {
       "id": "14289",
@@ -1402,7 +1540,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:33.100Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_menu_item"
     },
     {
       "id": "14290",
@@ -1412,7 +1551,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:33.126Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14291",
@@ -1422,7 +1562,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:33.140Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_menu_item"
     },
     {
       "id": "14292",
@@ -1432,7 +1573,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:33.153Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_menu_item"
     },
     {
       "id": "14293",
@@ -1442,7 +1584,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:33.166Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "save_menu_item"
     },
     {
       "id": "14294",
@@ -1452,7 +1595,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:34.680Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14295",
@@ -1462,7 +1606,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:34.693Z",
       "taskId": "f6dc22c4-e737-450e-a13e-371dfde427c4",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14296",
@@ -1472,7 +1617,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:34.708Z",
       "taskId": "7bc41fbb-25bb-49e0-8c14-7158132cfcb7",
       "handoffFrom": "manager",
-      "handoffTo": "pricer"
+      "handoffTo": "pricer",
+      "tool": null
     },
     {
       "id": "14297",
@@ -1482,7 +1628,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:34.750Z",
       "taskId": "26611805-b99a-49a5-a54c-af994da01669",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14298",
@@ -1492,7 +1639,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:34.789Z",
       "taskId": "26611805-b99a-49a5-a54c-af994da01669",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14299",
@@ -1502,7 +1650,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:34.802Z",
       "taskId": "26611805-b99a-49a5-a54c-af994da01669",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14300",
@@ -1512,7 +1661,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:34.817Z",
       "taskId": "7bc41fbb-25bb-49e0-8c14-7158132cfcb7",
       "handoffFrom": "manager",
-      "handoffTo": "forecaster"
+      "handoffTo": "forecaster",
+      "tool": null
     },
     {
       "id": "14301",
@@ -1522,7 +1672,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:34.858Z",
       "taskId": "df4422fb-f6ad-4606-bf90-4e7345669140",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14302",
@@ -1532,7 +1683,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:34.884Z",
       "taskId": "df4422fb-f6ad-4606-bf90-4e7345669140",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "sales_for_event"
     },
     {
       "id": "14303",
@@ -1542,7 +1694,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:34.902Z",
       "taskId": "df4422fb-f6ad-4606-bf90-4e7345669140",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "sales_for_event"
     },
     {
       "id": "14304",
@@ -1552,7 +1705,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:34.915Z",
       "taskId": "df4422fb-f6ad-4606-bf90-4e7345669140",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "sales_for_event"
     },
     {
       "id": "14305",
@@ -1562,7 +1716,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:34.929Z",
       "taskId": "df4422fb-f6ad-4606-bf90-4e7345669140",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "sales_for_event"
     },
     {
       "id": "14306",
@@ -1572,7 +1727,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:34.944Z",
       "taskId": "df4422fb-f6ad-4606-bf90-4e7345669140",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "sales_for_event"
     },
     {
       "id": "14307",
@@ -1582,7 +1738,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:34.958Z",
       "taskId": "df4422fb-f6ad-4606-bf90-4e7345669140",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "sales_for_event"
     },
     {
       "id": "14308",
@@ -1592,7 +1749,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:34.971Z",
       "taskId": "df4422fb-f6ad-4606-bf90-4e7345669140",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "similar_past_events"
     },
     {
       "id": "14309",
@@ -1602,7 +1760,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:34.988Z",
       "taskId": "df4422fb-f6ad-4606-bf90-4e7345669140",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": "similar_past_events"
     },
     {
       "id": "14310",
@@ -1612,7 +1771,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:35.020Z",
       "taskId": "df4422fb-f6ad-4606-bf90-4e7345669140",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14311",
@@ -1622,7 +1782,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:35.034Z",
       "taskId": "df4422fb-f6ad-4606-bf90-4e7345669140",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14312",
@@ -1632,7 +1793,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:35.047Z",
       "taskId": "7bc41fbb-25bb-49e0-8c14-7158132cfcb7",
       "handoffFrom": "manager",
-      "handoffTo": "drafter"
+      "handoffTo": "drafter",
+      "tool": null
     },
     {
       "id": "14313",
@@ -1642,7 +1804,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:35.088Z",
       "taskId": "7c516789-9dea-41fb-819f-50109e1969c2",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14314",
@@ -1652,7 +1815,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:36.604Z",
       "taskId": "7c516789-9dea-41fb-819f-50109e1969c2",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14315",
@@ -1662,7 +1826,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:36.636Z",
       "taskId": "7c516789-9dea-41fb-819f-50109e1969c2",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14316",
@@ -1672,7 +1837,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:36.649Z",
       "taskId": "7c516789-9dea-41fb-819f-50109e1969c2",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14317",
@@ -1682,7 +1848,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:36.662Z",
       "taskId": "7bc41fbb-25bb-49e0-8c14-7158132cfcb7",
       "handoffFrom": "drafter",
-      "handoffTo": "checker"
+      "handoffTo": "checker",
+      "tool": null
     },
     {
       "id": "14318",
@@ -1692,7 +1859,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:36.701Z",
       "taskId": "8b8a5ef0-8469-40ad-adf3-b1e1976f5cd6",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14319",
@@ -1702,7 +1870,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:38.287Z",
       "taskId": "8b8a5ef0-8469-40ad-adf3-b1e1976f5cd6",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14320",
@@ -1712,7 +1881,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:38.313Z",
       "taskId": "8b8a5ef0-8469-40ad-adf3-b1e1976f5cd6",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14321",
@@ -1722,7 +1892,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:38.326Z",
       "taskId": "8b8a5ef0-8469-40ad-adf3-b1e1976f5cd6",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14322",
@@ -1732,7 +1903,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:38.489Z",
       "taskId": "8b8a5ef0-8469-40ad-adf3-b1e1976f5cd6",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14323",
@@ -1742,7 +1914,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T13:09:38.532Z",
       "taskId": "7bc41fbb-25bb-49e0-8c14-7158132cfcb7",
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     },
     {
       "id": "14872",
@@ -1752,7 +1925,8 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "createdAt": "2026-12-17T16:25:36.340Z",
       "taskId": null,
       "handoffFrom": null,
-      "handoffTo": null
+      "handoffTo": null,
+      "tool": null
     }
   ],
   "pins": [

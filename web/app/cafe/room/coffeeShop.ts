@@ -11,12 +11,13 @@ import {
 } from "./furniture";
 import type { ColourName } from "./colours";
 import { floorAndEdges, walls } from "./shell";
+import { buildToolBuildings } from "./toolBuildings";
 
 const FIELD_SEATS: ColourName[] = ["chair", "teal", "orange", "cream"];
 const ANALYSIS_SEATS: ColourName[] = ["seatGreen", "navy", "sageDark", "red"];
 const GUEST_SEATS: ColourName[] = ["chair", "mustard", "seatGreen", "pink", "teal"];
 
-export type CafeParts = { blocks: Block[]; shades: Block[]; bulbs: Block[]; backdrop: Block[]; backdropBulbs: Block[] };
+export type CafeParts = { blocks: Block[]; shades: Block[]; bulbs: Block[]; backdrop: Block[]; backdropBulbs: Block[]; tools: Block[] };
 
 export function buildCafeParts({ withFloor }: { withFloor: boolean }): CafeParts {
   const p = new Pen();
@@ -97,7 +98,7 @@ export function buildCafeParts({ withFloor }: { withFloor: boolean }): CafeParts
   });
 
   const back = buildBackdrop();
-  return { blocks: p.list, shades: shadePen.list, bulbs: bulbPen.list, backdrop: back.blocks, backdropBulbs: back.bulbs };
+  return { blocks: p.list, shades: shadePen.list, bulbs: bulbPen.list, backdrop: back.blocks, backdropBulbs: back.bulbs, tools: buildToolBuildings() };
 }
 
 export function buildCoffeeShop({ withFloor }: { withFloor: boolean }): Block[] {

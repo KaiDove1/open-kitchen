@@ -1,4 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
+import { pixelArtByDefault } from "./helpers/art";
+pixelArtByDefault(test);
 
 // /cafe/prototype: the four character states, driven by buttons or ?state=. Demo text only.
 const URL = "/cafe/prototype";

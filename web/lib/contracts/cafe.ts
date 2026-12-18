@@ -18,8 +18,8 @@ import type { ReactNode } from "react";
 import type { CharacterState } from "../cafe/characterState.ts";
 import { STATE_LABEL } from "../cafe/characterState.ts";
 import type { AgentRole } from "../cafe/layout.ts";
-import type { HandoffAgent, PinState, PlacedPin, ReplayEvent, ReplaySpeed } from "./replay.ts";
-import type { CafeAppearanceOverrides, CafeLightingMode } from "./cafeLook.ts";
+import type { HandoffAgent, PinState, PlacedPin, ReplayEvent, ReplaySpeed, ReplayTool } from "./replay.ts";
+import type { CafeAppearanceOverrides, CafeArtMode, CafeLightingMode } from "./cafeLook.ts";
 import type { CafeCharacterMenuRequest } from "./cafeMenu.ts";
 
 // ---- Characters -------------------------------------------------------------------------------------------------
@@ -62,9 +62,61 @@ export const CAFE_ROLE_LABELS: Record<CafeRole, string> = {
 // - agents "manager", "menu", "analyst", "pricer", "forecaster", "drafter", "checker": the role of the same name.
 // - agent "owner" (approval_decided) and any unknown agent: no character. "owner"'s approval_decided still sets the
 //   manager idle (docs/CAFE_VIEW.md section 5).
-// The fixed list of agents that go OUTSIDE (walk out of the door while their task runs): the scouts and the menu
-// agent (a scout subclass). Never guessed from text.
 export const OUTSIDE_AGENTS = ["scout", "menu"] as const;
+
+export const CAFE_BUILDING_IDS = ["square", "web", "weather", "calendar"] as const;
+export type CafeBuildingId = (typeof CAFE_BUILDING_IDS)[number];
+
+export const TOOL_BUILDINGS: Record<ReplayTool, CafeBuildingId | null> = {
+  similar_past_events: "square",
+  sales_for_event: "square",
+  price_history: "square",
+  drink_costs: "square",
+  calendar: "calendar",
+  weather_forecast: "weather",
+  web_search: "web",
+  web_fetch: "web",
+  save_lead: null,
+  save_menu_item: null,
+};
+
+export function toolBuilding(tool: ReplayTool | null | undefined): CafeBuildingId | null {
+  return tool ? TOOL_BUILDINGS[tool] : null;
+}
+
+export const OUTSIDE_AGENT_BUILDING: Record<(typeof OUTSIDE_AGENTS)[number], CafeBuildingId> = {
+  scout: "web",
+  menu: "web",
+};
+
+export const BUILDING_SIGNS: Record<CafeBuildingId, string> = {
+  square: "Square",
+  web: "Web",
+  weather: "Weather",
+  calendar: "Calendar",
+};
+
+export type CafePoint = readonly [number, number, number];
+
+export type CafeBuildingSite = {
+  at: CafePoint;
+  facing: number;
+  footprint: readonly [number, number];
+  height: number;
+  sign: CafePoint;
+  path: readonly CafePoint[];
+};
+
+export type CafeBuildingSites = Record<CafeBuildingId, CafeBuildingSite>;
+
+export type CafePlace = "seat" | CafeBuildingId;
+
+export type CafeLeg = {
+  from: CafePlace;
+  to: CafePlace;
+  startMs: number;
+  endMs: number;
+};
 
 // Timing in REAL milliseconds (wall clock). The module multiplies by the replay speed to get replay ms.
 export const CAFE_TIMING = {
@@ -123,9 +175,6 @@ export type CafeRoomProps = {
   onLightSwitchHover?: (point: CafeHoverPoint | null) => void;
 };
 
-// A walk between the seat (progress 0) and outside the door (progress 1, the last point of the character's
-// layout route, WP_OUTSIDE), in replay ms. "out" goes 0 -> 1, "in" goes 1 -> 0. endMs >= startMs; equal means
-// instant. The canvas maps progress onto the route with walk.ts (pathLength, pointAlongPath).
 export type CafeWalk = {
   direction: "out" | "in";
   startMs: number;
@@ -138,7 +187,6 @@ export type CafeWalk = {
 //   It also clears `errored`.
 // - handoff (handoffFrom / handoffTo): every character of the sender becomes "idle", every character of the
 //   receiver "working". "scout" means every scout seen so far (scout_1 when none). A null end changes nothing.
-// - task_finished: an away character walks back in and becomes "back_with_results"; anyone else becomes "idle".
 // - error: an away character STAYS away (errored true, red mark). Its own later task_finished brings it back as
 //   above (scouts log task_finished right after an error). Anyone else becomes "idle" with errored true.
 // - mission_started / approval_requested: the manager becomes "working". approval_decided: the manager "idle".
@@ -162,6 +210,9 @@ export type CafeCharacterFrame = {
   seen: boolean; // at least one of its events is shown (false = it has not taken part yet)
   lastEventId: string | null; // its newest shown event (own events and handoffs that name it)
   lastSummary: string | null; // that event's summary; web text, render as text only
+  destination?: CafeBuildingId | null;
+  leg?: CafeLeg | null;
+  trip?: CafeBuildingId[];
 };
 
 // A wall-map pin: the step 11 placement plus its state at this moment. Same order as ReplayBundle.pins.
@@ -180,7 +231,7 @@ export type CafeBubble = {
 };
 
 // The newest shown handoff event with at least one known end. A plain three.js line from each sender character to
-// each receiver character, at desk height, shown while handoffVisible(line, t). An away end is drawn to the door.
+// each receiver character, at desk height, shown while handoffVisible(line, t).
 // Produced by: cafe-3d. Read by: cafe-3d (the line), web-ui (cafeHandoffText in the staff list's caption).
 export type CafeHandoffLine = {
   eventId: string;
@@ -222,7 +273,6 @@ export type CafeTimeline = {
 //   buildCafeTimeline(bundle: ReplayBundle, timeline: ReplayTimeline, speed: number): CafeTimeline
 //   cafeFrameAt(cafe: CafeTimeline, t: number): CafeFrame             -> frames[visibleCount(cafe, t)]
 //   walkProgress(walk: CafeWalk | null, t: number): number            -> 0..1; 0 for null; per animation frame
-//   isOutside(walk: CafeWalk | null, t: number): boolean              -> direction "out" and t >= endMs: hide it
 //   handoffVisible(line: CafeHandoffLine | null, t: number): boolean  -> startMs <= t <= untilMs
 //   characterEvents(cafe, events: ReplayEvent[], role, shownCount): ReplayEvent[]
 //       -> the character's shown events (eventRoles includes it), newest first, at most CAFE_LIMITS.panelEvents
@@ -251,6 +301,7 @@ export type CafeReplayProps = {
   onToggleLighting?: () => void;
   onCharacterMenu?: (request: CafeCharacterMenuRequest) => void;
   appearanceOverrides?: CafeAppearanceOverrides;
+  art?: CafeArtMode;
 };
 
 // The HTML staff list beside the canvas: the canvas's text equivalent. One <button> per character in CAFE_ROLES
@@ -297,12 +348,18 @@ export const CAFE_TEXT = {
 // One staff-list line. "Scout 2: Away (outside)", "Analyst: Working", "Menu agent: Back with results (stopped with
 // an error)", "Checker: Idle (not in this mission yet)". Away always says "(outside)": the text does not follow the
 // walk (the frame is event-granular).
-export function cafeStaffLine(c: Pick<CafeCharacterFrame, "label" | "state" | "errored" | "seen">): string {
+export function cafeStaffLine(
+  c: Pick<CafeCharacterFrame, "label" | "state" | "errored" | "seen" | "destination">,
+): string {
   let line = `${c.label}: ${STATE_LABEL[c.state]}`;
-  if (c.state === "away") line += CAFE_TEXT.outsideSuffix;
+  if (c.state === "away") line += c.destination ? cafeAtBuildingSuffix(c.destination) : CAFE_TEXT.outsideSuffix;
   if (c.errored) line += CAFE_TEXT.erroredSuffix;
   if (!c.seen) line += CAFE_TEXT.notStartedSuffix;
   return line;
+}
+
+export function cafeAtBuildingSuffix(building: CafeBuildingId): string {
+  return ` (at the ${BUILDING_SIGNS[building]} building)`;
 }
 
 // "Handoff: Scouts to Manager." / "Handoff: Manager to Analyst." An unknown end reads "someone".

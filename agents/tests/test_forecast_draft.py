@@ -5,7 +5,7 @@ from cafe_agents import fake_model, llm
 from cafe_agents.business_data import DemoData
 from cafe_agents.drafter import (Draft, DraftInput, Drafter, build_input, clean_paragraph, numbers_accounted_for,
                                  render, template_paragraph)
-from cafe_agents.forecaster import MIN_STAFF, make_forecast, run_forecaster
+from cafe_agents.forecaster import MIN_STAFF, adjust_for_weather, make_forecast, run_forecaster
 from cafe_agents.graph import build_graph
 from cafe_agents.pricer import make_plan
 from cafe_agents.scout import EventLead
@@ -71,6 +71,40 @@ def test_same_event_last_time_is_found_by_name_and_city():
     assert fc.baseline_same_event_last_time.event_name == past.name
     assert fc.baseline_nearest_past_event is None
     assert any(t == "tool_call" for t, *_ in rec.events)        # real MCP calls, logged
+
+
+def weather(rain, hot, available=True):
+    return {"city": "Richmond", "day": "2027-04-10", "available": available, "max_temp_c": hot,
+            "rain_probability_pct": rain, "source": "demo", "note": "made-up demo weather"}
+
+
+def test_the_weather_rule_sits_beside_the_median_and_never_changes_it():
+    sales = {"e1": sale("e1", "A", {"latte": 60, "lemonade": 40}, 20)}
+    fc = make_forecast(lead(), "lead-1", sales, None)
+    rainy = adjust_for_weather(fc, weather(rain=60, hot=20))
+    assert (rainy.cups_change_pct, rainy.cold_drinks_change_pct, rainy.adjusted_total_cups) == (-15, 0, 85)
+    hot = adjust_for_weather(fc, weather(rain=10, hot=27))
+    assert (hot.cups_change_pct, hot.cold_drinks_change_pct, hot.adjusted_total_cups) == (0, 10, 104)
+    both = adjust_for_weather(fc, weather(rain=80, hot=30))
+    assert both.adjusted_total_cups == 88 and len(both.rules_applied) == 2
+    mild = adjust_for_weather(fc, weather(rain=59, hot=26.9))
+    assert mild.adjusted_total_cups == 100 and mild.rules_applied == []
+    none_yet = adjust_for_weather(fc, weather(None, None, available=False))
+    assert none_yet.adjusted_total_cups == 100 and none_yet.rules_applied == []
+    assert adjust_for_weather(fc, None) is None and fc.total_cups == 100
+
+
+def test_the_forecaster_asks_the_weather_tool_through_mcp_and_logs_it():
+    data, rec = DemoData(), Rec()
+    fc = run_forecaster(data, lead(), "lead-1", [data.events[0].id], rec, 4)
+    calls = [f["payload"] for t, _, f in rec.events if t == "tool_call" and f["payload"]["tool"] == "weather_forecast"]
+    assert calls == [{"tool": "weather_forecast", "input": {"city": "Richmond", "day": "2027-04-10"}}]
+    result = [f["payload"] for t, _, f in rec.events if t == "tool_result" and f["payload"]["tool"] == "weather_forecast"]
+    assert isinstance(result[0]["duration_ms"], int)
+    assert fc.weather is not None and fc.weather.source == "demo"
+    assert fc.total_cups == sum(fc.cups_by_drink.values())
+    undated = run_forecaster(data, lead(start_date=None), "lead-1", [data.events[0].id], Rec(), 4)
+    assert undated.weather is None
 
 
 def test_a_different_name_never_claims_to_be_the_same_event():

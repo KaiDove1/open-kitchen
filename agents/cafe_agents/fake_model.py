@@ -104,6 +104,15 @@ def menu_responses() -> list:
             reply("end_turn", [{"type": "text", "text": "Demo run: saved made-up menu prices."}])]
 
 
+def structured_fields(request: dict) -> set[str]:
+    schema = ((request.get("output_config") or {}).get("format") or {}).get("schema") or {}
+    return set(schema.get("properties") or {})
+
+
+def text_reply(text: str) -> SimpleNamespace:
+    return SimpleNamespace(stop_reason="end_turn", usage=_usage(), content=[SimpleNamespace(type="text", text=text)])
+
+
 class FakeClient:
     """Same shape as anthropic.Anthropic() for the one call the scout makes: client.messages.create().
 
@@ -131,19 +140,14 @@ class FakeClient:
         return not url.startswith(BLOCKED_DEMO_SITE)
 
     def _create(self, **kwargs):
-        time.sleep(self.delay_s)   # slow enough to watch the live feed fill in
-        if "tools" not in kwargs and "unsupported_claims" in kwargs.get("system", ""):   # the checker (step 9)
-            text = json.dumps({"unsupported_claims": self.claims})
-            return SimpleNamespace(stop_reason="end_turn", usage=_usage(),
-                                   content=[SimpleNamespace(type="text", text=text)])
-        if "tools" not in kwargs and "one short paragraph" in kwargs.get("system", ""):   # the drafter (step 8)
-            text = "Our quick, friendly drinks service suits a busy crowd that wants something good to sip."
-            return SimpleNamespace(stop_reason="end_turn", usage=_usage(),
-                                   content=[SimpleNamespace(type="text", text=text)])
-        if "tools" not in kwargs:   # the analyst's write-up call (it has no tools)
-            text = '{"reasons": ["Demo: a made-up reason from the fake model."], "risks": []}'
-            return SimpleNamespace(stop_reason="end_turn", usage=_usage(),
-                                   content=[SimpleNamespace(type="text", text=text)])
+        time.sleep(self.delay_s)
+        asked_for = structured_fields(kwargs)
+        if "unsupported_claims" in asked_for:
+            return text_reply(json.dumps({"unsupported_claims": self.claims}))
+        if "reasons" in asked_for:
+            return text_reply(json.dumps({"reasons": ["Demo: a made-up reason from the fake model."], "risks": []}))
+        if "tools" not in kwargs and "one short paragraph" in kwargs.get("system", ""):
+            return text_reply("Our quick, friendly drinks service suits a busy crowd that wants something good to sip.")
         if self.responses:
             return self.responses.pop(0)
         # the scout may send it back for more: the demo has nothing more to find

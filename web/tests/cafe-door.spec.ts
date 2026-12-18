@@ -1,6 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
 import { CAFE_DOOR, CAFE_TEST_IDS } from "../lib/contracts/cafe";
 import { DEMO_BUNDLE } from "../lib/demo/demoBundle";
+import { forcePixelArt, pixelArtByDefault } from "./helpers/art";
+pixelArtByDefault(test);
 
 // Step 12 follow-up: the front door opens and shuts as walkers pass. Demo data only (/demo needs no database).
 test.setTimeout(120_000);
@@ -125,6 +127,7 @@ test("/cafe/room/concepts still renders, and /cafe has no door driver", async ({
 
 test("visual: close-ups of the doorway, open and closed", async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
+  await forcePixelArt(ctx);
   const page = await ctx.newPage();
   await page.goto("/demo?view=cafe");
   await expect(canvas(page)).toBeVisible({ timeout: 40_000 });
