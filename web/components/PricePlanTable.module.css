@@ -1,0 +1,16 @@
+.wrap { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.table th, .table td { text-align: left; padding: 8px; border-bottom: 1px solid #d1d5db; vertical-align: top; }
+.table thead th { font-size: 0.8rem; color: #6b7280; }
+.table tbody th { font-weight: 700; }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.change { font-weight: 700; }
+.chips { list-style: none; display: flex; flex-wrap: wrap; gap: 4px; padding: 0; }
+.chip { border: 1px solid #ca8a04; border-radius: 999px; padding: 0 8px; font-size: 0.8rem; }
+.muted { color: #6b7280; }
+.text { overflow-wrap: anywhere; }
+.details { margin-top: 6px; font-size: 0.85rem; }
+.details summary { cursor: pointer; color: #2563eb; }
+.details summary:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.cites { list-style: none; display: grid; gap: 6px; padding: 0; margin: 6px 0; }
+.warn { font-weight: 700; }

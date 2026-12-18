@@ -13,9 +13,10 @@ Read first: `PLAN.md`, `docs/PROJECT_BRIEF.md`, `docs/ARCHITECTURE.md` (sections
 - Each agent (manager, scouts, menu agent, analyst, pricer, forecaster, drafter, checker) is a character at a desk.
 - Four character states: idle (at the desk), working (animation plus a speech bubble with its current step), away (walks out the door; a ticker shows what it is doing), back with results (returns and pins findings to a wall map).
 - The manager's counter is where approvals happen. The scoreboard hangs on the wall.
-- Clicking a character opens the same detail panel the ops view uses. Both views read the same `events` rows.
+- Clicking a character opens the shared replay panel (`AgentReplayPanel`, built from replay events up to time t). Never the end-state ops panels: they show results early and include private cup counts (D-041). Both views read the same `events` rows.
 - Demos replay a recorded mission at up to 60x. The cafe view must never need a live model call.
-- Style: clean and calm (Japandi: light wood, white, muted greens), simple shapes, not cute-cartoon.
+- Style: pixel retro (Kai's pick: coffee shop room #1), with the scan-line blueprint effect on working agents; see docs/CAFE_VIEW.md. Simple shapes, not cute-cartoon.
+- Step 12 plan: D-041 (cafe view as a toggle on `/ops/[id]/replay`, a pure function of replay time, room in code, no Blender).
 - Agents first, visuals last. The 3D is a skin over agents that already work. Keep it small enough to build in roughly 15 to 20 hours.
 - The owner, Kai, has not yet said how much Blender they know (open question 12). Prefer approaches that need little hand modelling.
 

@@ -1,4 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
+import { pixelArtByDefault } from "./helpers/art";
+pixelArtByDefault(test);
 
 // /cafe/prototype: the four character states, driven by buttons or ?state=. Demo text only.
 const URL = "/cafe/prototype";
@@ -50,7 +52,9 @@ test("go out shows the ticker; done brings the agent back, then idle", async ({ 
   await btn(page, "Go out").click();
   await expect(page.getByText(/Scout is out/)).toBeVisible();
   await btn(page, "Done").click();
-  await expect(page.getByText("Back with 3 findings")).toBeVisible();
+  await expect(page.getByText("State: Back with results")).toBeVisible();
+  await expect(page.getByText("Back with 3 findings")).toHaveCount(0); // still walking in: no label yet
+  await expect(page.getByText("Back with 3 findings")).toBeVisible({ timeout: 15000 }); // seated at the desk
   await expect(page.getByText("State: Idle")).toBeVisible({ timeout: 8000 });
 });
 

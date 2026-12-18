@@ -1,0 +1,33 @@
+{
+  "clean_false_alarms": [],
+  "clean_passed": "10 of 10",
+  "kind": "deterministic code checks, 1 run (the same input always gives the same answer)",
+  "note": "seed claims use words on the code's own list: this layer tests the code, not the model",
+  "seeded_caught": "22 of 22",
+  "seeded_missed": [],
+  "seeded_wrong_kind": [],
+  "seeds": [
+    "business name in the paragraph",
+    "claim: award-winning",
+    "claim: licensed",
+    "claim: organic",
+    "email in the closing",
+    "event name changed",
+    "lead without a source",
+    "link in the paragraph",
+    "missing price line",
+    "missing setup block",
+    "number in the apply line",
+    "number in the paragraph",
+    "numbers_used disagrees",
+    "offer in the paragraph",
+    "paragraph too long",
+    "price lines out of order",
+    "price without evidence",
+    "private word in the paragraph",
+    "template lookalike, wrong city",
+    "wrong day",
+    "wrong price",
+    "wrong year"
+  ]
+}

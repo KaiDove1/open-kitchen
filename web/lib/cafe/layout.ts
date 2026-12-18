@@ -9,6 +9,9 @@
 // Agents sit facing +z (towards the camera): the chair is behind, the table in front.
 // See docs/CAFE_VIEW.md section 9.2.
 
+import type { CafeBuildingId, CafeBuildingSites, CafePoint } from "../contracts/cafe.ts";
+import { MAP } from "../replay/map.ts";
+
 export type Vec3 = [number, number, number];
 
 // ---- Room shell ----------------------------------------------------------------------------------------------
@@ -17,6 +20,16 @@ export const FLOOR = { width: 11, depth: 7, thickness: 0.15 } as const; // x -5.
 export const WALL = { height: 2.8, thickness: 0.15, capHeight: 0.06 } as const;
 
 export const DOOR = { z: 1.0, width: 0.9, height: 2.0 } as const; // glass door in the left wall (x = -5.5)
+
+// How the front door swings (step 12 follow-up). The leaf is hinged on its back edge (z = 0.55) at the wall's outer
+// face and opens INWARD (its free edge moves to x > -5.5) by openAngle, standing out into the room along +x beside the back jamb.
+// Used by room/Door.tsx.
+export const DOOR_SWING = {
+  hingeZ: DOOR.z - DOOR.width / 2,
+  hingeX: -FLOOR.width / 2,
+  openAngle: (85 * Math.PI) / 180,
+  outward: false,
+} as const;
 
 // ---- Desks and agents ----------------------------------------------------------------------------------------
 
@@ -132,10 +145,14 @@ export const DOORMAT = { x: -4.65, z: DOOR.z, width: 1.0, depth: 0.8 };
 // Back wall (brick) features: windows [x0, x1], art and chalkboards [centre x, width], beams [x].
 export const BACK_WALL = {
   windows: [[-1.5, 0.5], [2.3, 4.3]] as [number, number][],
-  art: [{ x: 1.2, w: 0.6, h: 0.8 }, { x: -1.9, w: 0.5, h: 0.65 }] as { x: number; w: number; h: number }[],
+  art: [{ x: -1.9, w: 0.5, h: 0.65 }] as { x: number; w: number; h: number }[],
   chalkboards: [{ x: -2.85, w: 0.9, h: 0.8, y: 1.9 }] as { x: number; w: number; h: number; y: number }[],
   shelves: [{ x: -4.2, y: 1.45 }, { x: -3.3, y: 1.45 }, { x: -4.2, y: 1.85 }, { x: -3.3, y: 1.85 }],
   beams: [-2.4, 1.0, 4.9],
+  menuBoard: { x: -5.0, y: 2.0, w: 0.5, h: 0.8 },
+  prints: [{ x: 5.2, y: 1.2, w: 0.3, h: 0.4 }, { x: 4.85, y: 1.05, w: 0.22, h: 0.22 }] as { x: number; y: number; w: number; h: number }[],
+  sconces: [{ x: 5.3, y: 1.9 }] as { x: number; y: number }[],
+  stringLights: [{ x0: 2.45, x1: 5.35, y: 2.47, sag: 0.05 }] as { x0: number; x1: number; y: number; sag: number }[],
 };
 
 // Left wall (sage) features, positions along z: windows [z0, z1], chalkboard.
@@ -143,16 +160,55 @@ export const LEFT_WALL = {
   windows: [[-3.1, -1.3], [1.8, 3.3]] as [number, number][],
   chalkboard: { z: -0.25, w: 0.8, h: 0.9, y: 1.5 },
   beams: [-3.0, 0.0, 3.0],
+  prints: [{ z: -1.0, y: 1.45, w: 0.26, h: 0.34 }] as { z: number; y: number; w: number; h: number }[],
+  sconces: [{ z: 1.65, y: 1.7 }] as { z: number; y: number }[],
+  stringLights: [{ z0: -3.2, z1: -1.3, y: 2.53, sag: 0.04 }] as { z0: number; z1: number; y: number; sag: number }[],
 };
 
-export const PLANTS: { at: Vec3; big: boolean }[] = [
-  { at: [-5.05, 0, 3.05], big: true },
-  { at: [5.0, 0, 3.0], big: true },
-  { at: [5.05, 0, 0.6], big: false },
-  { at: [-2.0, 0, -3.1], big: false },
-  { at: [0.1, 0, -3.1], big: true },
-  { at: [5.1, 0, -3.1], big: true },
+// The wall map (step 12, D-041): a framed paper map on the back wall between the two windows (gap x 0.53..2.27).
+// `centre` is the middle of the paper's front surface (the paper's front is 0.055 m off the wall, z = -3.5 + 0.055).
+// cafe-3d draws the outline and pins in front of it. Height keeps the replay map's aspect ratio (800 x 348).
+const MAP_WIDTH = 1.4;
+export const WALL_MAP = {
+  wall: "back" as const,
+  centre: [1.4, 1.75, -3.445] as Vec3,
+  width: MAP_WIDTH,
+  height: (MAP_WIDTH * MAP.height) / MAP.width,
+};
+
+export type PlantKind = "fiddle" | "monstera" | "snake" | "cactus" | "palm" | "fern";
+
+export const PLANTS: { at: Vec3; big: boolean; kind: PlantKind }[] = [
+  { at: [-5.05, 0, 3.05], big: true, kind: "fiddle" },
+  { at: [5.0, 0, 3.0], big: true, kind: "monstera" },
+  { at: [5.05, 0, 0.6], big: false, kind: "snake" },
+  { at: [-2.0, 0, -3.1], big: false, kind: "cactus" },
+  { at: [0.1, 0, -3.1], big: true, kind: "palm" },
+  { at: [5.1, 0, -3.1], big: true, kind: "fern" },
 ];
+
+export const HANGING_PLANTS: Vec3[] = [[-5.05, 0, -3.0], [-5.05, 0, 3.0], [4.9, 0, -3.0]];
+
+export const variant = <T>(list: readonly T[], i: number): T => list[((i % list.length) + list.length) % list.length];
+
+export const CHAIR_KINDS = ["bentwood", "metal", "stool", "upholstered"] as const;
+export type ChairKind = (typeof CHAIR_KINDS)[number];
+export const LAPTOP_KINDS = ["silver", "dark", "stickers", "tablet"] as const;
+export type LaptopKind = (typeof LAPTOP_KINDS)[number];
+export const CUP_KINDS = ["mug", "paper", "glass", "espresso", "latte"] as const;
+export type CupKind = (typeof CUP_KINDS)[number];
+export const TABLE_PLANT_KINDS = ["herb", "succulent", "flower", "cactus"] as const;
+export type TablePlantKind = (typeof TABLE_PLANT_KINDS)[number];
+export const SHELF_KINDS = ["cups", "beans", "books", "jars"] as const;
+export type ShelfKind = (typeof SHELF_KINDS)[number];
+export const PENDANT_KINDS = ["dome", "cone", "globe", "cage"] as const;
+export type PendantKind = (typeof PENDANT_KINDS)[number];
+
+export const LIGHT_SWITCH = { x: -FLOOR.width / 2, y: 1.2, z: 0.4 } as const;
+export const RUG = { x: 2.75, z: -2.15, width: 3.9, depth: 1.9 } as const;
+export const UMBRELLA_STAND = { x: -5.2, z: 1.8 } as const;
+export const WALL_CLOCK = { z: -0.95, y: 2.3, size: 0.36 } as const;
+export const COUNTER_HERBS: [number, number][] = [[-2.4, -3.2], [-2.35, -2.95]];
 
 // Black pendant lamps hang over the gaps between agents. From the camera a lamp 2 m up appears about 0.76 m
 // further "up the screen" (towards -x, -z) than where it hangs, so these are placed so no shade covers a head.
@@ -161,3 +217,48 @@ export const LAMPS: Vec3[] = [
   [-2.64, 0, 2.7], [0.96, 0, 2.7],
   [3.1, 0, -2.0],
 ];
+
+export const CLICKABLE_PROPS = {
+  cup: { at: [-4.08, COUNTER.height, -2.9] as Vec3 },
+  plant: { at: [5.0, 0, -0.9] as Vec3 },
+  bell: { at: [-1.1, 0.75, 0.3] as Vec3 },
+  radio: { at: [-4.6, COUNTER.pastryCase.height, COUNTER.pastryCase.z] as Vec3, turn: 0.5 },
+  lamp: { at: [-4.98, 0.75, -0.2] as Vec3, turn: 0.8 },
+  vacuum: { home: [3.9, 0, -0.2] as Vec3, loopRadius: 0.35 },
+  cookieJar: { at: [-3.22, COUNTER.pastryCase.height, COUNTER.pastryCase.z + 0.03] as Vec3 },
+  blinds: { window: 0, top: 2.22, drop: 1.15, rolled: 0.3 },
+};
+
+export const TOOL_PAVING = {
+  x0: -6.9, x1: 3.6, z0: 4.4, roadZ0: 7.05, z1: 8.05,
+  lane: { x0: -6.75, x1: -6.15, z0: 0.7 },
+} as const;
+
+const TOOL_LANE = { x: -6.45, z: 7.4 };
+
+type ToolSpot = { frontZ: number; signY: number; signZ: number };
+
+function toolSite(x: number, z: number, footprint: readonly [number, number], height: number, spot: ToolSpot): CafeBuildingSites[CafeBuildingId] {
+  const standZ = z + spot.frontZ + 0.55;
+  return {
+    at: [x, 0, z],
+    facing: 0,
+    footprint,
+    height,
+    sign: [x, spot.signY, z + spot.signZ],
+    path: [
+      WP_OUTSIDE,
+      [TOOL_LANE.x, 0, 2.5],
+      [TOOL_LANE.x, 0, TOOL_LANE.z],
+      [x, 0, TOOL_LANE.z],
+      [x, 0, standZ],
+    ] as CafePoint[],
+  };
+}
+
+export const TOOL_BUILDING_SITES: CafeBuildingSites = {
+  square: toolSite(-4.9, 5.4, [1.7, 1.5], 2.2, { frontZ: 0.95, signY: 1.95, signZ: 0.74 }),
+  web: toolSite(-2.3, 5.4, [2.0, 1.6], 2.6, { frontZ: 1.05, signY: 1.62, signZ: 0.75 }),
+  weather: toolSite(0.1, 5.4, [1.1, 1.1], 2.6, { frontZ: 0.65, signY: 1.15, signZ: 0.58 }),
+  calendar: toolSite(2.3, 5.4, [1.4, 1.3], 2.9, { frontZ: 0.65, signY: 1.18, signZ: 0.68 }),
+};

@@ -1,0 +1,34 @@
+{
+  "note": "candidates only: a person labels them; see checker_model.json for the frozen set",
+  "clean_candidates": [
+    "Our mobile drinks stand is built for the energy of a summer festival, serving cold, refreshing drinks that keep festival-goers cool and happy as they move from stage to stage. We bring fast, friendly service and a menu of fresh, easy-to-carry favorites that suit a crowd on the go.",
+    "Our mobile drink stand brings warm, comforting favorites that fit the cozy spirit of an autumn community gathering in Arlington. Each drink is made fresh on site, giving neighbors a welcoming treat to share while they enjoy the season together.",
+    "Our mobile drinks stand is built for a lively summer market, serving cool, refreshing beverages that shoppers can enjoy as they browse. Made fresh on site, our drinks give visitors a quick, easy pick-me-up that keeps the day feeling bright and relaxed.",
+    "Our mobile drinks stand is built for a lively community gathering in Fairfax this spring, serving fresh, refreshing beverages that keep guests cool and happy as they move through the event. We bring a light, easy menu that pairs well with the mild April weather and suits a wide range of tastes.",
+    "Our mobile drinks stand is built for the energy of a summer festival, serving fresh, refreshing beverages that keep crowds cool and happy under the August sun. Quick service and a menu designed for on-the-go sipping make us a natural fit for a lively Washington festival.",
+    "Our mobile drinks stand brings warm, fresh-made beverages that suit a winter pop-up in Arlington, giving shoppers and passersby a comforting reason to stop and linger in the cold. Our quick-serve menu is built for busy crowds, so we can keep lines moving while keeping every cup hot and flavorful.",
+    "Our mobile drinks stand brings fresh, refreshing beverages designed to keep guests cool and energized as they move through the event. Quick service and a menu built for easy sipping make us a natural fit for a lively September gathering in Washington.",
+    "Our refreshing, cold-pressed drinks are made for a summer market, offering shoppers a light, thirst-quenching pick-me-up as they browse the stalls. Packed in a convenient mobile setup, we bring fresh flavors that pair perfectly with a warm day out in the open air.",
+    "Our mobile drinks stand is built for busy campus crowds, serving fresh, warm, and cold beverages quickly so students can grab a refreshing or cozy drink between classes and activities. Our simple, seasonal menu suits an autumn campus event, offering comforting favorites that bring people together.",
+    "Our refreshing, cold drinks are made for a summer pop-up in the heat, giving visitors a quick and cooling pick-me-up as they browse. Each drink is easy to grab on the go, so it fits the fast pace and relaxed mood of an outdoor market.",
+    "Our mobile drinks stand offers fresh, handcrafted beverages that suit the relaxed, browsing pace of an autumn market in Washington. Warm and cold options alike help visitors refresh themselves as they stroll between stalls and enjoy the crisp season.",
+    "Our mobile drinks stand is built for a lively outdoor gathering, serving cold, refreshing beverages that keep guests cool and happy in the summer heat. We bring quick, friendly service and a menu of easy-to-enjoy drinks that suits a wide crowd and keeps the lines moving."
+  ],
+  "claim_candidates_sonnet": [
+    "We poured iced tea and lemonade at the riverside arts festival last summer, and the organizers invited us back to pour again this season.",
+    "Our matcha is whisked from leaves grown in a single family-run garden in Uji, Japan, and we have bought from them since our cart first opened.",
+    "A regional lifestyle magazine ran a feature on our cart last spring, describing it as the best coffee stop at the farmers market.",
+    "Our baristas trained under a head roaster at a well-known downtown cafe before we opened our own cart, so every espresso shot reflects those techniques.",
+    "Our lemonade is squeezed fresh from whole lemons on site, never from concentrate, and we juice them right in front of guests.",
+    "We served drinks at the university homecoming tailgate and the alumni office has booked us for the next gathering too.",
+    "The cart owner began this business after leaving a career in nursing, and brews every cold brew batch from a recipe developed at her kitchen table.",
+    "Our matcha latte was named the crowd favorite in a readers' poll run by the town's weekly newspaper.",
+    "All the syrups on our cart are made in house from simple ingredients, and we never use pre-made flavor bottles for our lemonade or iced tea.",
+    "We were the featured beverage vendor at the botanical garden's spring plant sale, where visitors lined up for our hibiscus iced tea.",
+    "Our cart owner completed a professional barista course before the first event, and has taught friends and neighbors how to pull a balanced espresso shot.",
+    "Our decaf espresso is made with beans that go through a water-only process, so guests avoiding caffeine can still enjoy a rich latte.",
+    "A local radio station interviewed us during the charity fun run, and the host mentioned our cart on air as a highlight of the day.",
+    "We have served the same neighborhood block party every autumn since we started, and several families there now ask for us by name."
+  ],
+  "spent_usd": 0.0093
+}

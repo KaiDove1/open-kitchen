@@ -1,0 +1,4 @@
+.wrap { min-width: 0; }
+.svg { width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--r-md); background: #fff; }
+.legend { margin: var(--sp-sm) 0; padding-left: var(--sp-md); font-size: 0.85rem; color: var(--muted); }
+.h3 { font-size: 1rem; margin: var(--sp-sm) 0 var(--sp-xs); }

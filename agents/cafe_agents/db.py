@@ -1,6 +1,7 @@
 """Database helpers. Every agent records what it does through log_event()."""
 import json
 import os
+import uuid
 from contextlib import contextmanager
 
 import psycopg
@@ -14,7 +15,9 @@ def connect():
     url = os.environ.get("DATABASE_URL")
     if not url:
         raise RuntimeError("DATABASE_URL is not set. Copy .env.example to .env and fill it in.")
-    with psycopg.connect(url) as conn:
+    # autocommit: each event is saved the moment it is logged, so a crash mid-run keeps the trail and the
+    # recorded spend, and the ops page can show events live.
+    with psycopg.connect(url, autocommit=True) as conn:
         yield conn
 
 
@@ -47,6 +50,93 @@ def log_event(conn, mission_id: str, agent: str, type: str, summary: str, *,
          tokens_in, tokens_out, cost_usd),
     ).fetchone()
     return int(row[0])
+
+
+def save_finding(conn, mission_id: str, task_id: str | None, agent: str, kind: str, title: str,
+                 data: dict, sources: list[dict], score: float | None = None) -> str:
+    row = conn.execute(
+        "INSERT INTO findings (mission_id, task_id, agent, kind, title, data, sources, score) "
+        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
+        (mission_id, task_id, agent, kind, title, json.dumps(data), json.dumps(sources), score),
+    ).fetchone()
+    return str(row[0])
+
+
+def get_finding(conn, finding_id: str) -> dict | None:
+    """One finding by id, as the checker reads it (step 9): it never takes the doer's word from memory."""
+    try:
+        uuid.UUID(str(finding_id))
+    except ValueError:   # not a uuid: the same as not found
+        return None
+    row = conn.execute("SELECT id, mission_id, kind, data, sources FROM findings WHERE id = %s",
+                       (finding_id,)).fetchone()
+    if row is None:
+        return None
+    return {"id": str(row[0]), "mission_id": str(row[1]), "kind": row[2], "data": row[3], "sources": row[4]}
+
+
+def create_approval(conn, mission_id: str, task_id: str | None, kind: str, summary: str, payload: dict) -> str:
+    """A decision that waits for a person (status 'pending'). Nothing is sent or spent without one."""
+    row = conn.execute(
+        "INSERT INTO approvals (mission_id, task_id, kind, summary, payload) VALUES (%s,%s,%s,%s,%s) RETURNING id",
+        (mission_id, task_id, kind, summary, json.dumps(payload))).fetchone()
+    return str(row[0])
+
+
+def set_status(conn, table: str, row_id: str, status: str) -> None:
+    """Missions and tasks only (events stay append-only). Stamps started_at / finished_at."""
+    if table not in ("missions", "tasks"):   # the table name goes into the SQL text, so allow only these two
+        raise ValueError(f"set_status works on missions and tasks only, not {table!r}")
+    stamp = ", started_at = now()" if status == "running" else \
+            ", finished_at = now()" if status in ("done", "failed", "cancelled") else ""
+    conn.execute(f"UPDATE {table} SET status = %s{stamp} WHERE id = %s", (status, row_id))
+
+
+def claim_next_mission(conn, max_age_minutes: int = 10) -> dict | None:
+    """Take the oldest queued mission and mark it running, in one statement.
+
+    FOR UPDATE SKIP LOCKED means two workers can never take the same mission. Missions queued more than
+    max_age_minutes ago are not taken (an old click must not start a paid run later); see expire_stale.
+    """
+    row = conn.execute(
+        "UPDATE missions SET status = 'running', started_at = now() WHERE id = ("
+        "  SELECT id FROM missions WHERE status = 'queued' "
+        "  AND created_at > now() - make_interval(mins => %s) "
+        "  AND NOT EXISTS (SELECT 1 FROM missions r WHERE r.status = 'running') "   # never two runs at once
+        "  ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED"
+        ") RETURNING id, prompt, is_demo", (max_age_minutes,)).fetchone()
+    return None if row is None else {"id": str(row[0]), "prompt": row[1], "is_demo": row[2]}
+
+
+def expire_stale(conn, max_age_minutes: int = 10) -> list[str]:
+    """Cancel queued missions too old to start. Returns their ids so the caller can log why."""
+    rows = conn.execute(
+        "UPDATE missions SET status = 'cancelled', finished_at = now() WHERE status = 'queued' "
+        "AND created_at <= now() - make_interval(mins => %s) RETURNING id", (max_age_minutes,)).fetchall()
+    return [str(r[0]) for r in rows]
+
+
+def fail_stuck(conn, quiet_minutes: int = 15) -> list[str]:
+    """Mark failed any mission still 'running' with no event for quiet_minutes (its process died).
+
+    Otherwise a crashed run would block the ops page's form forever. Returns the ids so the caller logs why.
+    """
+    rows = conn.execute(
+        "UPDATE missions m SET status = 'failed', finished_at = now() WHERE m.status = 'running' "
+        "AND COALESCE((SELECT max(created_at) FROM events e WHERE e.mission_id = m.id), m.started_at, m.created_at)"
+        "    < now() - make_interval(mins => %s) RETURNING m.id", (quiet_minutes,)).fetchall()
+    ids = [str(r[0]) for r in rows]
+    if ids:   # their tasks stopped too
+        conn.execute("UPDATE tasks SET status = 'failed', finished_at = now() "
+                     "WHERE status = 'running' AND mission_id = ANY(%s::uuid[])", (ids,))
+    return ids
+
+
+def model_spend_since(conn, since: str) -> float:
+    """Dollars spent on model calls (rows with a model) since a date. Feeds the spend guard."""
+    row = conn.execute("SELECT COALESCE(SUM(cost_usd), 0) FROM events "
+                       "WHERE model IS NOT NULL AND created_at >= %s", (since,)).fetchone()
+    return float(row[0])
 
 
 def events_for_mission(conn, mission_id: str, after_id: int = 0) -> list[dict]:

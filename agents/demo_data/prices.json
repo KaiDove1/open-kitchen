@@ -1,0 +1,47 @@
+{
+ "_note": "FABRICATED demo data from make_demo.py (seed 2026). Not real business data.",
+ "rows": [
+  {
+   "drink": "latte",
+   "current_price": 4.5,
+   "cost_per_cup": 1.1,
+   "target_margin": 0.7,
+   "since": "2025-03-01"
+  },
+  {
+   "drink": "cold brew",
+   "current_price": 4.75,
+   "cost_per_cup": 1.0,
+   "target_margin": 0.7,
+   "since": "2025-03-01"
+  },
+  {
+   "drink": "matcha latte",
+   "current_price": 5.25,
+   "cost_per_cup": 1.7,
+   "target_margin": 0.7,
+   "since": "2025-03-01"
+  },
+  {
+   "drink": "iced tea",
+   "current_price": 3.5,
+   "cost_per_cup": 0.6,
+   "target_margin": 0.7,
+   "since": "2025-03-01"
+  },
+  {
+   "drink": "hot chocolate",
+   "current_price": 4.0,
+   "cost_per_cup": 0.9,
+   "target_margin": 0.7,
+   "since": "2025-03-01"
+  },
+  {
+   "drink": "lemonade",
+   "current_price": 4.0,
+   "cost_per_cup": 0.8,
+   "target_margin": 0.7,
+   "since": "2025-03-01"
+  }
+ ]
+}

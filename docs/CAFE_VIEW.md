@@ -107,25 +107,24 @@ Asset list:
 | Animations | Universal Animation Library (one shared file, retargeted to all characters) | CC0 |
 
 ## 4. Character animation for the four states
-Clips needed: `Idle` (standing), `Sit_Idle`, a seated "working" clip (typing or talking), `Walk`, and one short
-gesture (wave or nod) for "back with results". The free library lists sitting, locomotion and emotes. A typing clip is not
-confirmed; if missing, "working" is `Sit_Idle` plus a speech bubble and a glowing monitor, which reads fine.
+Decided in D-041: no glTF characters and no animation clips tonight. A character is the code-built `Figure` (four simple
+shapes), the same one `/cafe` uses. There is no mixer, no `Walk` clip and no `SkeletonUtils`. If glTF characters come later,
+this section is the place to bring clips back.
 
-| State | Clip | Where |
+| State | What is drawn | Where |
 | --- | --- | --- |
-| idle | `Sit_Idle` | at its desk |
-| working | seated working clip | at its desk, speech bubble with the current step |
-| away | `Walk` to the door, then hidden | outside; a ticker line shows what it is doing |
-| back with results | `Walk` in, gesture at the wall map, then `Sit_Idle` | pins settle on the map |
+| idle | pixel figure, standing at its seat | at its desk |
+| working | blueprint figure (see-through blue shapes, white edges) | at its desk, speech bubble with the current step |
+| away | the figure slides along its route to the door (`layout.ts` route, `walk.ts`), then is hidden | outside; the bubble stays at the door as a ticker |
+| back with results | blueprint figure slides back in, turns pixel when it reaches the seat | pins are already on the wall map |
 
-How it works in R3F:
-- `useGLTF(url)` loads a model (supports Draco and Meshopt compression). `useAnimations(clips, ref)` returns `actions` by name.
-- Each character is a copy made with three.js `SkeletonUtils.clone`. A plain `.clone()` breaks skinned meshes.
-- Blend between clips with `actions.Walk.reset().fadeIn(0.3).play()` and `actions.Sit_Idle.fadeOut(0.3)`
-  (three.js `AnimationAction`). 0.3 seconds is enough to hide the switch.
-- Walking out and back is a fixed path, not physics: each desk has 3-4 waypoints (desk, aisle, door). In `useFrame`
-  move along the line at a set speed, turn to face the next point, play `Walk`. At the door, fade out; reverse to return.
-- Animation speed follows replay speed (`mixer.timeScale`), capped so a 60x walk does not look silly (see section 5).
+How it works in R3F (`web/app/cafe/CafeReplay.tsx`):
+- Each of the 10 characters is one group with two bodies (pixel and blueprint). Each animation frame the group is moved
+  and one body is shown (`visible`), so React is not re-rendered.
+- Walking is a fixed path, not physics: the seat plus the layout route. `walkProgress(walk, t)` gives 0..1, then
+  `pointAlongPath` gives the spot and heading. At progress 1 on a walk out the character is outside and is hidden.
+- The busy bodies are drawn as blueprint only (no hidden pixel copy), share one pair of materials, and cast no shadow.
+- Walk speed follows replay speed through the rule in section 5 (2.5 s of real time, capped), not a mixer time scale.
 
 ## 5. Events to states
 One small, pure TypeScript module: `cafeState = reduce(events)`. It takes `events` rows in `id` order and returns each
@@ -138,25 +137,28 @@ character's state, bubble text, ticker lines, pins, lines and counter status. It
 | `thought` | unchanged | bubble shows `summary` (short) |
 | `tool_call` | unchanged | bubble "Searching ...", or a ticker line if away |
 | `tool_result` | unchanged | ticker or bubble updates |
-| `finding` | unchanged | pin drops on the wall map at once (outlined if the agent is still away) |
-| `handoff` | sender: idle; receiver: working | a curved line from sender to receiver desk for ~2 s |
+| `finding` | unchanged | bubble shows `summary`; the pin appears on the wall map (pins come from the bundle's `pins`, placed by `placePin`) |
+| `handoff` | sender: idle; receiver: working (anyone away stays away) | a straight line from each sender to each receiver at chest height for 2 s of real time |
 | `approval_requested` | manager: working at the counter | counter lights up; badge with the approval summary |
 | `approval_decided` | manager: idle | counter turns green (approved) or red (rejected) |
-| `task_finished` | away: walk back, then **back with results**, then idle; others: idle | outlined pins turn solid; scoreboard ticks |
-| `mission_finished` | everyone idle | banner shows done; scoreboard updates |
-| `error` | idle | red bubble, for example "I found nothing I trust" |
+| `task_finished` | away: walk back, then **back with results** (until its next change); others: idle | scoreboard ticks (later) |
+| `mission_finished` | everyone away walks back in; everyone else idle | banner shows done; scoreboard updates (later) |
+| `error` | idle, or stays away if it is away (red mark either way) | red bubble, for example "I found nothing I trust" |
 
-Data the view needs (agree before step 6, run `design-critic` first):
-- Three scouts share `agent = 'scout'`. The view needs one character per scout: key by `task_id`, or log
-  `agent` as `scout_1`, `scout_2`, `scout_3`.
-- `handoff` payload needs `to_agent`. A pin-worthy `finding` needs a place (lat and lng, or city).
-- "Goes outside" should be a fixed list of task kinds in the module, not guessed from text.
+Data the view needs (settled in D-041; `web/lib/contracts/cafe.ts` and `replay.ts` hold the exact shapes):
+- Three scouts share `agent = 'scout'`. The view keys them by `taskId`: scouts are numbered 1, 2, 3 by the order each
+  distinct taskId first appears; a missing taskId is scout 1; a 4th or later task uses seat 3.
+- Handoffs: the replay route sends `handoffFrom` and `handoffTo` (only when they are known agent names). "scout" means every
+  scout seen so far. All handoff events have `agent = 'manager'`; the line comes from `from` and `to`, not from `agent`.
+- "Goes outside" is a fixed list in the module (`OUTSIDE_AGENTS`: scout and menu), never guessed from text.
+- `owner` events and unknown agents have no character (an `approval_decided` still sets the manager idle).
 
 Replay at 1x to 60x (uses the step 11 replay clock):
 - The clock says "show every event up to time T". The view runs `reduce` on those events. Seeking backwards is the same call.
-- Walks have a real-time cap: at most 2.5 seconds, and shorter if the next state change is sooner. At 60x a fast scout
-  may skip the walk and fade out at its desk.
-- Bubbles change at most every 0.3 seconds of real time, so text stays readable.
+- Walks have a real-time cap: at most 2.5 seconds (`CAFE_TIMING.walkRealMs` x speed in replay time), and shorter if the next
+  state change of that character is sooner. At 60x a fast scout may skip the walk (length 0: it just appears outside or at its seat).
+- The bubble shows the newest shown event of any character, in the same event-granular way as the frame (the 0.3 s
+  rate limit from the first plan was dropped: the frame changes only when an event is shown).
 - No model calls: the view reads stored rows only, as `docs/DEMO.md` requires.
 
 ## 6. Performance, size and not looking like a toy
@@ -374,7 +376,7 @@ Findings from building it:
 - Blueprint opacity is 45%, not the 25% the old `/styles` card used: over cream walls 25% looked grey, not blue.
 
 Limits and next steps (not built):
-- The door effect only exists in the prototype. `/cafe` does not draw agents walking out yet.
+- The scan-line and door-light effects only exist in the prototype. The real door swing is in the replay (9.8, front door); `/cafe` does not draw agents walking out.
 - Replay at 60x: states can change faster than the 0.8 s switch. Then the line restarts often; check it on a recorded mission at 12.7.
 - The sweep direction is fixed for the fixed three-quarter camera (screen left to right is (1, 0, -1) on the floor plan).
 - Assets: none downloaded. Everything in the prototype is boxes and cylinders in code (own work).
@@ -445,6 +447,175 @@ Details:
 - The draw-call figures below were measured with the circle; the floor now has fewer objects (1 instead of 3), so they are a little lower. Re-measure.
 - `/cafe` composes the room itself (floor swapped) instead of mounting `CafeRoom` whole. That list must match `room/CafeRoom.tsx`. `?floor=boxes` mounts `CafeRoom` itself.
 
+### 9.7 Coffee-shop room and grey floor (2026-12-17)
+- `cafe-builder` rebuilt the room as a coffee shop from Kai's reference picture, drawn with instanced blocks
+  (`web/app/cafe/room/Blocks.tsx`, colours in `room/colours.ts`).
+- The floor is light grey polished tile: `floor #bcc1c6`, `floorAlt #b6bbc1` (close on purpose, not a checkerboard), 1 m tiles
+  (11 x 7 = 77, one instanced draw call, `InstancedFloor.tsx`). The values live in the `pixel` entry of `artStyles.ts`.
+  The pixel light was turned down (sun 2.6 to 2.0, sky 0.8 to 0.6) so grey does not wash out to white.
+- Blueprint has two looks, real and pixel (see the note on `?bp=real|pixel` above). The realistic one is the default.
+- The `/styles` picker is removed. `artStyles.ts` keeps only `pixel` and `blueprint`. The unused `outlines`, `orthographic`
+  fields and the `toon`/`lambert` material cases were left in place (`PrototypeCanvas` still names `outlines`).
+
+### 9.8 Replay in the cafe: D-041 rules (2026-12-17)
+The cafe view is the "Cafe view" side of a toggle on `/ops/[id]/replay` (dev only). It is a picture of one pure function of
+replay time. Files: `web/lib/cafe/cafeTimeline.ts` (the function), `web/lib/cafe/wallMap.ts` (map to wall),
+`web/app/cafe/CafeReplayView.tsx` (what the page imports; loads the canvas with `next/dynamic`, `ssr: false`, wrapped in
+`React.memo`), `web/app/cafe/CafeReplay.tsx` (the canvas). It reads stored rows only: no model call, no download, no package.
+- `buildCafeTimeline(bundle, timeline, speed)` replays the events once and keeps one `CafeFrame` per prefix. `cafeFrameAt(cafe, t)`
+  is `frames[visibleCount]`, the same object between events, so React re-renders only when an event is shown.
+- Between events only the walk and the handoff line move. The canvas reads `tRef` each animation frame (`placementAt`,
+  `legProgress`, `handoffVisible`) and sets positions directly. No character is hidden: away characters stand at their
+  building. Right-click is handled in one place per view: the canvas wrapper's `onContextMenu` blocks the browser menu,
+  and the character's own handler opens the character menu.
+- Readings of D-041 (also in `cafe.ts`): an error while away keeps the character away (red mark); its own later `task_finished` brings
+  it back, still marked errored; the mission end (the `mission_finished` event, else the last event of a finished, untruncated
+  bundle) brings back anyone still away and sets everyone else idle; "back with results" lasts until that character's next change.
+- Return-walk rule (2026-12-17): a handoff that names a character as SENDER while it is back with results (or still walking in)
+  does not cut its walk or change its state. The scout to manager handoff is logged right after the last `task_finished`, and
+  used to leave the walk-in only milliseconds long. The character stays back with results through that handoff and becomes idle
+  at its next own change or at the mission end. Walk-in length = min(`walkRealMs` x speed, replay ms until that character's next
+  own state change, `durationMs` - start). A return at the mission end can still be instant, because t never passes `durationMs`.
+- One addition of cafe-3d: a walk may not run past the end of the replay. If no later change cuts it short, it ends at
+  `durationMs` (a jump when the event is the last one), so the last frame always shows everyone seated.
+- Wall map: `WALL_MAP` (layout.ts) is the paper; the outline is one `LineSegments` and the pins are one `InstancedMesh` of flat
+  discs (hidden and off-map pins have scale 0; a faded pin mixes towards the land colour; an approximate pin is drawn smaller).
+  The map can only be read in the HTML `ReplayMap` of the ops view.
+- Handoffs: one plain three.js `Line` per sender-receiver pair at chest height; an away end is drawn to the door.
+- Text equivalent: the canvas wrapper has `role="img"` and `CAFE_TEXT.canvasLabel`; the page's HTML staff list says the same in words.
+- Draw-call budget: under 150 at `busiestMs` (about 90 on `/cafe`; 88 measured at the busiest moment of the seeded mission). Busy bodies are blueprint-only (two draw calls per part: faces and
+  edges), cast no shadow, and an outside character is hidden. Measured 2026-12-17 (headless Chrome, software GL, same counter as /cafe?stats, shadow pass included) on a made-up 16-event mission at its busiest moment (manager working, 3 scouts and the menu agent walking): about 89 draw calls (web-qa later measured 88 on the seeded mission), 67 geometries; the plain room with no replay shows 56.
+- Front door (follow-up of 2026-12-17, Kai: a door animation for when they open and close the door). The glass door in the
+  left wall now has a hinged leaf. `doorOpenness(characters, t, reducedMotion = false)` in `cafeTimeline.ts` gives 0 (shut)
+  to 1 (open), a pure function of replay time like `walkProgress`. It is measured in metres along each walker's route, not in
+  ms: `d = |progress x routeLength - doorAt|`, where `doorAt` is the route distance to the door plane (distance to `WP_DOOR`
+  + 0.5 m). Value 1 within 0.3 m (`CAFE_DOOR.fullOpenMetres`), smoothstep down to 0 at 0.8 m (`easeMetres` 0.5), and the
+  door shows the largest value over all characters. So it is right at every speed and when scrubbing back, needs no timer,
+  ignores a 0 ms walk (a jump) and a walk at progress 0 or 1, and is shut at the start and end of the replay. `CafeReplay`
+  runs it in `useFrame`, writes the number to a ref that `CafeRoom` (`doorOpen` prop) turns into the leaf's rotation, and
+  rewrites `data-door` ("open" or "closed") on the canvas wrapper only when it flips. No React render per frame.
+  The leaf swings INWARD (`DOOR_SWING` in `layout.ts`: hinge at x -5.5, z 0.55, 85 degrees, `outward: false`). The first plan
+  swung it outward, but the camera looks from the room side and the outward leaf hid behind the wall. Opened, the leaf lies
+  out into the room along +x beside the doorway's back jamb (z about 0.5), clear of the walking lane (z 1.0), the door table and the doormat.
+  Reduced motion (read once from `matchMedia`): the value is only 0 or 1, so the door snaps with no swing. Judge the look at
+  1x or 5x; at 20x the door is open only 0.15 to 0.6 s real per pass. Measured on `/demo?view=cafe&stats`: `data-door` went
+  open then closed, and the busiest draw count was 90 (budget 150).
+- Not in tonight's scope: counter light, scoreboard, a realistic blueprint overlay, glTF characters, clips.
+
+### 9.9 Varied staff, night lighting, hover and menu (2026-12-17, follow-up 2, cafe-3d B)
+Kai's asks: less copy-paste, a light switch from day to night, hover then click or right-click a character for a menu.
+Files: `web/lib/cafe/appearance.ts`, `figureSpec.ts`, `web/app/cafe/CafeFigure.tsx`, `CafeLights.tsx`, `CafeReplay.tsx`.
+- **Appearance.** `CAFE_APPEARANCE` (typed `CafeAppearanceTable`) is one fixed entry per role: skin tone, hair style and colour,
+  outfit colour, accessory and build. No role shares an entry and nothing is random, so a role always looks the same.
+  Colours come from `cafeCharacterColor` in `theme.ts`. `CafeReplay` draws `mergeCafeAppearance(CAFE_APPEARANCE, appearanceOverrides ?? {})`
+  inside a `useMemo` on the overrides prop, so a look change re-renders only when that prop changes, never per frame.
+- **The figure.** `figureSpec(appearance, style)` turns an appearance into a `PersonSpec`; `buildPerson` (from `characterStyles.ts`)
+  makes the boxes and spheres; `mergePerson` joins them into ONE geometry with vertex colours. So a pixel figure is one mesh
+  (one draw call, plus one in the shadow pass) and a blueprint figure is one mesh plus one edge-lines object. That is fewer visible
+  parts than the old four-part `Figure`, well inside the "at most 3 more" limit. Geometries are cached by look, so the hidden
+  pixel and blueprint copies share one. `build` scales width and height (slim, medium, broad, tall).
+- **Kai's style pick.** `CAFE_CHARACTER_STYLE_PICK` (in `cafeLook.ts`) is null: today's proportions (`TODAY` in `figureSpec.ts`).
+  When Kai names a number 1..10 from `/cafe/characters/concepts`, web-architect sets that one line and `figureSpec` uses the first
+  person of that style as the proportions (head, body, legs, shapes), still with each role's colours, hair, accessory and build.
+  Styles 8 (animals) and 9 (robots) keep their body shape but not their ears, tails, snouts or visors, because the table has no field for them.
+- **Night.** `CafeLights` always renders three lights: a hemisphere light, the one shadow-casting sun, and a warm point light with no
+  shadow. By day the point light has intensity 0 and the other two use the style's values; at night the sun and sky go dim and
+  warm (`nightLight`) and the point light comes on (`lampGlow`). The count never changes, so three.js does not recompile shaders
+  on a toggle, and no new light casts a shadow. The background becomes `cafeLightingColor.nightBackground`.
+  The wrapper carries `data-lighting="day|night"`. `CafeRoom` gets `lighting` and `onLightSwitch={onToggleLighting}`.
+  Default when the page passes nothing is day.
+- **Hover.** Moving over a visible character shows a small HTML label (`CAFE_MENU_TEST_IDS.hoverLabel`) with its name next to the
+  pointer and sets the wrapper's cursor to pointer. It is set from pointer events directly on the DOM node: no React render.
+  The label is hidden when the pointer leaves. Hovering the light switch is not handled here (the room owns that mesh).
+- **Click and right-click.** Left click and right-click on a visible character call `onSelect(role)` then
+  `onCharacterMenu({ role, clientX, clientY, opener })` with opener `canvas-click` or `canvas-right-click`. `preventDefault` on the
+  browser's context menu runs only when the click hits a visible character. A hidden (outside) character ignores the event and does not
+  block what is behind it. A drag to turn the camera is not a click.
+- **Draw calls (2026-12-17, headless Chrome, software GL, `/demo?view=cafe&stats`).** Busiest moment of the seeded mission (7 busy):
+  41. Whole `/demo` run at 5x: peak 42 in day and 42 in night. Before this change the same moment read 88. Budget 150, aim 125.
+- **Not yet.** `/cafe` (`CafeView` / `CafeCanvas`) still shows the old staff and day lighting only; it waits for web-ui's
+  `useCafeLighting`, `LightSwitchButton` and `useCafeLooks` (cafe-3d C part 2).
+
+### 9.10 Art toggle and tool buildings (2026-12-17, follow-up 3, D-045)
+Kai's asks: a toggle between the line-art look and the pixel cafe (line is the default on `/demo`), and four buildings
+outside (Square, Web, Weather, Calendar). When an agent calls a tool, the agent walks to that tool's building.
+
+- **Itinerary** (`web/lib/cafe/cafeTimeline.ts`). One trip per task. Only a `tool_call` moves anyone, and only when
+  `toolBuilding(event.tool)` is not null (the save tools map to null). The trip visits the task's distinct buildings in
+  first-use order, never revisits one, and walks home on the character's `task_finished` or at the mission end. A scout's
+  or menu agent's trip starts at `task_started` with `OUTSIDE_AGENT_BUILDING` (web) as the first stop. Everyone else leaves
+  the seat on their first mapped `tool_call`. While at a building the state is "away", so the staff line reads
+  "(at the Square building)" (`cafeAtBuildingSuffix`). The tool name comes from the `tool` column, never from summary text.
+- **Legs.** Each move is a `CafeLeg` (`from`, `to`, `startMs`, `endMs`) and the frame keeps the newest one in `leg`, the
+  buildings visited so far in `trip` and the current building in `destination`. A leg lasts `min(2500 ms x speed, replay
+  ms until that character's next change)`, the same rule as before; a leg's start counts as a change, so a quick call
+  shortens the walk before it. At 20x (the demo default) legs between two calls a fraction of a second apart are jumps.
+  Legs that touch the seat also fill `walk` (`out` or `in`, same start and end as the leg), so `doorOpenness` still works:
+  it now measures along the whole route to the building (`legLength`), so the door opens when the walker passes it.
+  A building-to-building leg leaves `walk` alone.
+- **Routes** (`web/lib/cafe/tripRoute.ts`). `legPath(role, from, to)`: seat route + the site's `path` (cafe-builder,
+  `TOOL_BUILDING_SITES`), reversed for the way home. Between two buildings the shared start of the two paths is cut so
+  the walker goes straight down the lane. `web/lib/cafe/placement.ts` `placementAt(character, t)` is the one pure
+  function both canvases use for position, heading, `moving` and `atSeat`. Nobody is hidden any more: at a building the
+  character stands in front of it, and its bubble, selection ring and handoff-line end follow it.
+- **Signs.** `web/app/cafe/BuildingLabels.tsx`: four HTML chips with `BUILDING_SIGNS[id]`, projected every animation frame
+  from `TOOL_BUILDING_SITES[id].sign`. Not drei `Text` (it loads a font from a CDN). Test ids `cafe-sign-<id>`.
+  Three looks: pixel (paper chip), line day, line night (dark chip, mono, lower case).
+- **Swap.** `CafeReplayView` picks the canvas from `art` (`"line"` = `LineReplay`, anything else = `CafeReplay`), both
+  loaded with `next/dynamic` and `ssr: false`, with a `key` so only one WebGL context is alive. Each canvas wrapper
+  carries `data-testid=cafe-replay-canvas`, `data-lighting` and `data-art="line|pixel"`.
+- **Line-art replay canvas** (`web/app/cafe/line/LineReplay.tsx`). Same props as the pixel one. Reuses `LineRoom` (now with
+  `withTools`, so the buildings and paving go through the same line renderer, no extra draw call) and `LineAgents` (now
+  with a `drive` function: `LineReplay` drives it from the real `CafeFrame` and `placementAt`; the prototype's demo loop
+  stays for `/cafe/line` only). Night is the dark dot style. Click and right-click on an agent call `onSelect` and
+  `onCharacterMenu` exactly as pixel does (an invisible hit box per agent). The wall map shows its outline and one dot per
+  shown pin (faded pins are greyed); handoff lines are drawn; the bubble is an HTML chip that follows the agent's head.
+  Not in the line view: the door swing (the door is a static box), the animated clickable props (bell, radio, vacuum), the
+  red error mark above a head (the bubble border and the staff list show it). The light switch and the hotspot hover names
+  (counter, pastry case, door, map, table, switch) work; the switch flips day and night.
+- **Camera.** `web/lib/cafe/cameraFrame.ts`. Pixel: target `[-1.5, 0.8, 2.4]`, start `[13.2, 17.1, 19.8]`, fov 30, distance 13 to 40.
+  Line (orthographic, so no distance): target `[-2.2, 0.9, 2.0]`, fit width 18.4 m, height 12.2 m, zoom 22 to 140. Both show the whole room
+  and all four buildings on `/demo` at 738 x 518.
+- **/cafe.** `CafeCanvas` uses `useCafeArtMode` (and `?art=`) and `CafeArtButton`. In line mode it mounts `LineReplay` on a
+  static frame (`web/lib/cafe/staticFrame.ts`, the `?agent=&state=` of the old page); in pixel mode the buildings come from
+  `CafeRoom` and the signs from `BuildingLabels`.
+- **Off-screen.** Both canvases set `frameloop="never"` while their wrapper is out of view (`useOnScreen`).
+- **Draw calls** (headless Chrome, software GL, `/demo?view=cafe&stats`, 1x, busiest moment at 24017 ms): pixel 60 day and 60
+  night (budget 150); line 40 day and 19 night (budget 80).
+- **Known limits.** Each leg takes up to 2.5 s of real time, so at 20x and 60x a walk that fits no gap is a jump. Since D-049
+  the pricer reads through logged MCP calls (`price_history`, `drink_costs`), so in a new mission it walks to the Square
+  building. The demo bundle was recorded before D-049, so it has no pricer tool events, and no demo event uses
+  `weather_forecast`: on `/demo` the pricer stays seated and the Weather building is only visited in the unit tests.
+
+
+### 9.11 Line mode: camera turn, a living /cafe, idle sway (2026-12-17)
+
+Kai said line mode felt static next to pixel. Three causes, three fixes.
+
+1. Camera turn. `OrbitControls` had `enableRotate={false}`, so line mode only zoomed. It now turns within limits set in
+   `LINE_CAMERA` (`web/lib/cafe/cameraFrame.ts`): polar 0.75 to 1.2 rad (polar = angle down from straight up), azimuth
+   0.4 to 1.55 rad (azimuth = angle around the room). The start view is polar 1.06, azimuth 0.99, inside both. The room
+   has walls only on its -x and -z sides, so any azimuth between 0 and pi/2 shows them from the inside; the limits stop short
+   of both edges so a wall is never seen edge-on. A little more turn than pixel (0.5 to 0.9) because an orthographic
+   camera (no perspective, no depth shrink) does not distort at wide angles. The low limit stops tool buildings hiding desks.
+   Pan stays off. `Fit` runs in a layout effect that depends only on camera and canvas size, so a drag is never undone.
+   Click and right-click still work: r3f drops a click when the pointer moved more than 2 px, and the wrapper blocks the browser menu.
+   The `/cafe/line` prototype uses the same limits.
+2. /cafe line mode moves. It used one still frame with the clock stopped at 0. It now plays a looping made-up day
+   (`web/lib/cafe/idleDay.ts`): 23 events through the real `buildTimeline` and `buildCafeTimeline`, so the real walking code
+   runs. Scouts go to Web and back, the analyst visits Square then Calendar, the forecaster visits Weather, the drafter and
+   pricer work at their desks, two pins land on the wall map, and two handoff lines show. It is built at speed 2 (walks take
+   5 s) and the clock runs at 1x, then loops after a 2 s tail. `useIdleDay` (`web/app/cafe/useIdleDay.ts`) keeps the clock
+   in a ref and sets React state only when the number of shown events changes. Free, client-only, no /api call.
+   With `prefers-reduced-motion` the loop does not start and the room stays at frame 0.
+   Pixel /cafe is unchanged: it shows living idle staff already, and its page tests read `?agent=&state=`, which a scripted
+   day would replace. A later step can point pixel at the same frames.
+3. Idle life. `agentSway` (`web/lib/cafe/idleMotion.ts`, pure and tested) gives each agent a small lift, nod and roll:
+   a walk bob, a typing nod while working, a slow sway when idle. `LineAgents` applies it to the agent group's transform,
+   so it adds no draw calls, and skips it under `prefers-reduced-motion`.
+
+Measured: /cafe line draw calls 39 to 42 (budget under 80).
+
 ## Sources
 - Blender glTF exporter options for 5.2: https://github.com/KhronosGroup/glTF-Blender-IO/blob/blender-v5.2-release/addons/io_scene_gltf2/__init__.py
 - npm registry (`npm view`), 2026-12-16: https://www.npmjs.com/package/three, https://www.npmjs.com/package/@react-three/fiber,
@@ -457,13 +628,3 @@ Details:
 - Blender 5.2 LTS: https://www.blender.org/releases/5-2/
 - three.js `AnimationAction` and `SkeletonUtils`: https://threejs.org/docs/
 - Asset pages: linked in section 3 tables. Poly Pizza licence mix: https://app.cinevva.com/guides/free-3d-model-sites
-
-### 9.6 Coffee-shop room and grey floor (2026-12-17)
-- `cafe-builder` rebuilt the room as a coffee shop from Kai's reference picture, drawn with instanced blocks
-  (`web/app/cafe/room/Blocks.tsx`, colours in `room/colours.ts`).
-- The floor is light grey polished tile: `floor #bcc1c6`, `floorAlt #b6bbc1` (close on purpose, not a checkerboard), 1 m tiles
-  (11 x 7 = 77, one instanced draw call, `InstancedFloor.tsx`). The values live in the `pixel` entry of `artStyles.ts`.
-  The pixel light was turned down (sun 2.6 to 2.0, sky 0.8 to 0.6) so grey does not wash out to white.
-- Blueprint has two looks, real and pixel (see the note on `?bp=real|pixel` above). The realistic one is the default.
-- The `/styles` picker is removed. `artStyles.ts` keeps only `pixel` and `blueprint`. The unused `outlines`, `orthographic`
-  fields and the `toon`/`lambert` material cases were left in place (`PrototypeCanvas` still names `outlines`).

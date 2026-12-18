@@ -8,7 +8,7 @@ export default defineConfig({
   workers: 1, // each 3D page holds a WebGL context; parallel browsers run out of them
   fullyParallel: false,
   reporter: "list",
-  use: { baseURL: "http://127.0.0.1:3000" },
+  use: { baseURL: process.env.PW_BASE_URL ?? "http://127.0.0.1:3000" },
   projects: [
     {
       name: "functional",
@@ -16,7 +16,7 @@ export default defineConfig({
       testIgnore: /.*\.perf\.spec\.ts/,
     },
     {
-      // Kai runs this by hand on his laptop: npx playwright test --project=perf
+      // Kai runs this by hand on his laptop: npm run test:perf
       name: "perf",
       use: { ...devices["Desktop Chrome"], headless: false },
       testMatch: /.*\.perf\.spec\.ts/,

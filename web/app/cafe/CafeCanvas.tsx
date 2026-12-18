@@ -1,11 +1,27 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Canvas, useThree, useFrame } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import { getArtStyle } from "@/app/styles/artStyles";
-import { Lights, StyleProvider } from "@/app/styles/CornerScene";
+import { StyleProvider } from "@/app/styles/CornerScene";
+import CafeArtButton from "@/components/CafeArtButton";
+import LightSwitchButton from "@/components/LightSwitchButton";
+import { useCafeArtMode } from "@/components/useCafeArtMode";
+import { useCafeLighting } from "@/components/useCafeLighting";
+import { useCafeLooks } from "@/components/useCafeLooks";
+import { CAFE_ROLES, CAFE_TEST_IDS } from "@/lib/contracts/cafe";
+import type { CafeHoverPoint, CafeRole } from "@/lib/contracts/cafe";
+import { CAFE_ART, CAFE_CHARACTER_STYLE_PICK, CAFE_LIGHTING, CAFE_LIGHTING_TEXT, mergeCafeAppearance, parseCafeArtParam } from "@/lib/contracts/cafeLook";
+import type { CafeCharacterLook } from "@/lib/contracts/cafeLook";
+import { CAFE_MENU_TEST_IDS } from "@/lib/contracts/cafeMenu";
+import { CAFE_APPEARANCE } from "@/lib/cafe/appearance";
+import { PIXEL_CAMERA } from "@/lib/cafe/cameraFrame";
+import { cafeLightingColor } from "@/lib/theme";
+import { BuildingLabelLayer, BuildingLabelProjector } from "./BuildingLabels";
+import IdleLineReplay from "./IdleLineReplay";
+import { CafeLights } from "./CafeLights";
 import { CHARACTER_STATES, STATE_LABEL } from "@/lib/cafe/characterState";
 import { DESKS, type AgentRole } from "@/lib/cafe/layout";
 import { CafeRoom } from "./room/CafeRoom";
@@ -26,7 +42,12 @@ function readQuery() {
   const q = new URLSearchParams(window.location.search);
   const state = CHARACTER_STATES.find((s) => s === q.get("state")) ?? "working";
   const agent = (q.get("agent") ?? "scout_1") as AgentRole;
-  return { states: { [agent]: state } as StaffStates, boxes: q.get("floor") === "boxes", stats: q.has("stats") };
+  return {
+    states: { [agent]: state } as StaffStates,
+    boxes: q.get("floor") === "boxes",
+    stats: q.has("stats"),
+    art: parseCafeArtParam(q.get(CAFE_ART.param)),
+  };
 }
 
 // Writes renderer.info into a plain element, once a second, so the count can be read without devtools.
@@ -46,7 +67,31 @@ function Stats() {
 export default function CafeCanvas() {
   const [query] = useState(readQuery);
   const { states, boxes } = query;
+  const [art, toggleArt] = useCafeArtMode(query.art);
+  const labelLayer = useRef<HTMLDivElement>(null);
   const bubbleRef = useRef<HTMLDivElement>(null);
+  const hoverRef = useRef<HTMLDivElement>(null);
+  const [lighting, toggleLighting] = useCafeLighting();
+  const { overrides } = useCafeLooks();
+  const looks = useMemo(() => {
+    const table = mergeCafeAppearance(CAFE_APPEARANCE, overrides);
+    return Object.fromEntries(
+      CAFE_ROLES.map((role) => [role, { role, style: CAFE_CHARACTER_STYLE_PICK, appearance: table[role] }]),
+    ) as Record<CafeRole, CafeCharacterLook>;
+  }, [overrides]);
+  const onLightSwitchHover = useCallback((point: CafeHoverPoint | null) => {
+    const el = hoverRef.current;
+    const box = el?.parentElement?.getBoundingClientRect();
+    if (!el || !box) return;
+    if (point) {
+      el.textContent = CAFE_LIGHTING_TEXT.switchHover;
+      el.style.transform = `translate(${point.clientX - box.left + 14}px, ${point.clientY - box.top + 14}px)`;
+      el.style.display = "block";
+    } else {
+      el.style.display = "none";
+    }
+  }, []);
+  const background = lighting === "night" ? cafeLightingColor.nightBackground : PIXEL.background;
 
   // Two materials for the busy agents (each agent clones them): see-through blue faces and white edge lines.
   const base = useMemo(
@@ -66,8 +111,21 @@ export default function CafeCanvas() {
     : "Nobody is working right now.";
   const who = ["manager", ...DESKS.map((d) => d.role)].map(roleName).join(", ");
 
+  if (art === "line") {
+    return (
+      <div style={{ position: "relative", height: "100%" }}>
+        <h1 style={srOnly}>The cafe</h1>
+        <IdleLineReplay showStats={query.stats} lighting={lighting} onToggleLighting={toggleLighting} />
+        <div style={{ position: "absolute", top: 8, right: 8, display: "flex", gap: 8 }}>
+          <CafeArtButton mode={art} onToggle={toggleArt} />
+          <LightSwitchButton mode={lighting} onToggle={toggleLighting} />
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div style={{ position: "relative", height: "100%" }}>
+    <div data-testid={CAFE_TEST_IDS.canvas} style={{ position: "relative", height: "100%" }} {...{ [CAFE_LIGHTING.testAttr]: lighting, [CAFE_ART.testAttr]: "pixel" }}>
       <h1 style={srOnly}>The cafe</h1>
       <Canvas
         role="img"
@@ -75,23 +133,29 @@ export default function CafeCanvas() {
         shadows
         dpr={PIXEL_SCALE}
         gl={{ antialias: false }}
-        camera={{ position: [9, 9, 11], fov: 30 }}
+        camera={{ position: PIXEL_CAMERA.position, fov: PIXEL_CAMERA.fov }}
         style={{ imageRendering: "pixelated" }}
         onCreated={({ gl }) => { gl.localClippingEnabled = true; }}
       >
-        <color attach="background" args={[PIXEL.background]} />
+        <color attach="background" args={[background]} />
         <StyleProvider style={PIXEL}>
-          <Lights />
-          <CafeRoom floor={boxes ? undefined : <InstancedFloor style={PIXEL} />} />
-          <Staff states={states} base={base} bubbleRef={bubbleRef} />
+          <CafeLights style={PIXEL} lighting={lighting} />
+          <CafeRoom
+            floor={boxes ? undefined : <InstancedFloor style={PIXEL} />}
+            lighting={lighting}
+            onLightSwitch={toggleLighting}
+            onLightSwitchHover={onLightSwitchHover}
+          />
+          <Staff states={states} base={base} bubbleRef={bubbleRef} looks={looks} />
         </StyleProvider>
+        <BuildingLabelProjector layer={labelLayer} />
         {query.stats && <Stats />}
         {/* Fixed three-quarter view: small zoom and a little turn only, no free spinning. */}
         <OrbitControls
-          target={[-0.5, 0.8, -0.3]}
+          target={PIXEL_CAMERA.target}
           enablePan={false}
-          minDistance={13}
-          maxDistance={20}
+          minDistance={PIXEL_CAMERA.minDistance}
+          maxDistance={PIXEL_CAMERA.maxDistance}
           minPolarAngle={Math.PI / 4}
           maxPolarAngle={1.15}
           minAzimuthAngle={0.5}
@@ -100,7 +164,13 @@ export default function CafeCanvas() {
       </Canvas>
       <p style={srOnly}>Staff shown: {who}. {status}</p>
       {/* Plain HTML over the canvas, so text stays crisp and never pixelated. */}
+      <BuildingLabelLayer layer={labelLayer} look="pixel" />
       <div ref={bubbleRef} style={bubbleStyle}>{BUBBLE_TEXT}</div>
+      <div ref={hoverRef} data-testid={CAFE_MENU_TEST_IDS.hoverLabel} style={hoverStyle} />
+      <div style={{ position: "absolute", top: 8, right: 8, display: "flex", gap: 8 }}>
+        <CafeArtButton mode={art} onToggle={toggleArt} />
+        <LightSwitchButton mode={lighting} onToggle={toggleLighting} />
+      </div>
       {query.stats && <div id="cafe-stats" style={statsStyle} />}
     </div>
   );
@@ -110,6 +180,11 @@ const bubbleStyle: CSSProperties = {
   position: "absolute", top: 0, left: 0, pointerEvents: "none", opacity: 0, whiteSpace: "nowrap",
   padding: "4px 10px", background: "#ffffff", color: "#2d1e2f", borderRadius: 6,
   fontFamily: "var(--font-geist-sans), sans-serif", fontSize: 13, boxShadow: "0 1px 3px #0005",
+};
+const hoverStyle: CSSProperties = {
+  position: "absolute", top: 0, left: 0, display: "none", pointerEvents: "none", whiteSpace: "nowrap",
+  padding: "2px 8px", background: "#ffffff", color: "#2d1e2f", borderRadius: 4,
+  fontFamily: "var(--font-geist-sans), sans-serif", fontSize: 12, boxShadow: "0 1px 3px #0005",
 };
 const statsStyle: CSSProperties = {
   position: "absolute", left: 8, bottom: 8, padding: "4px 8px", background: "#000a", color: "#fff",

@@ -12,6 +12,8 @@ Read them in this order before doing anything:
 
 ## Working rules
 - Owner: Kai Dove, who must be able to explain every piece in a job interview. Prefer small, readable code.
+- No comments in code (Kai's rule, 2026-12-17). New and changed code carries no comments: names say what it does,
+  and the why goes in `docs/` (decisions, CAFE_VIEW, WEB, MODELS). Tell every subagent that writes code.
   After each step, explain what you built in plain words (use the `tech-tutor` subagent), then update the
   agent map (use the `agent-visualizer` subagent; link and Mermaid copy in `docs/AGENT_MAP.md`), and add the step
   to the build journal (use the `documenter` subagent: `docs/BUILD_JOURNAL.md`, `docs/DECISIONS.md`, Google Doc

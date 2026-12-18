@@ -1,0 +1,275 @@
+{
+ "_note": "FABRICATED demo data from make_demo.py (seed 2026). Not real business data.",
+ "rows": [
+  {
+   "id": "demo-001",
+   "name": "Willow Street Fair",
+   "event_type": "city_event",
+   "city": "Richmond",
+   "date": "2025-03-14",
+   "attendance": 4250,
+   "profit_band": "high"
+  },
+  {
+   "id": "demo-002",
+   "name": "Driftwood Festival",
+   "event_type": "festival",
+   "city": "Richmond",
+   "date": "2025-04-08",
+   "attendance": null,
+   "profit_band": "low"
+  },
+  {
+   "id": "demo-003",
+   "name": "Willow Street Fair",
+   "event_type": "city_event",
+   "city": "Washington DC",
+   "date": "2025-04-21",
+   "attendance": null,
+   "profit_band": "high"
+  },
+  {
+   "id": "demo-004",
+   "name": "Marigold Campus Day",
+   "event_type": "university",
+   "city": "Arlington",
+   "date": "2025-05-11",
+   "attendance": 2550,
+   "profit_band": "high"
+  },
+  {
+   "id": "demo-005",
+   "name": "Tinbox Gathering",
+   "event_type": "other",
+   "city": "Charlottesville",
+   "date": "2025-05-23",
+   "attendance": 2150,
+   "profit_band": "mid"
+  },
+  {
+   "id": "demo-006",
+   "name": "Fernbrook Campus Day",
+   "event_type": "university",
+   "city": "Charlottesville",
+   "date": "2025-06-16",
+   "attendance": 2650,
+   "profit_band": "mid"
+  },
+  {
+   "id": "demo-007",
+   "name": "Willow Pop-up",
+   "event_type": "brand_popup",
+   "city": "Washington DC",
+   "date": "2025-07-10",
+   "attendance": 3800,
+   "profit_band": "high"
+  },
+  {
+   "id": "demo-008",
+   "name": "Driftwood Pop-up",
+   "event_type": "brand_popup",
+   "city": "Washington DC",
+   "date": "2025-07-23",
+   "attendance": 1950,
+   "profit_band": "high"
+  },
+  {
+   "id": "demo-009",
+   "name": "Lantern Festival",
+   "event_type": "festival",
+   "city": "Harrisonburg",
+   "date": "2025-08-17",
+   "attendance": 1100,
+   "profit_band": "low"
+  },
+  {
+   "id": "demo-010",
+   "name": "Marigold Gathering",
+   "event_type": "other",
+   "city": "Washington DC",
+   "date": "2025-08-30",
+   "attendance": 5950,
+   "profit_band": "mid"
+  },
+  {
+   "id": "demo-011",
+   "name": "Driftwood Gathering",
+   "event_type": "other",
+   "city": "Washington DC",
+   "date": "2025-09-12",
+   "attendance": 3750,
+   "profit_band": "mid"
+  },
+  {
+   "id": "demo-012",
+   "name": "Fernbrook Gathering",
+   "event_type": "other",
+   "city": "Harrisonburg",
+   "date": "2025-10-04",
+   "attendance": 3500,
+   "profit_band": "high"
+  },
+  {
+   "id": "demo-013",
+   "name": "Juniper Pop-up",
+   "event_type": "brand_popup",
+   "city": "Arlington",
+   "date": "2025-10-26",
+   "attendance": 350,
+   "profit_band": "low"
+  },
+  {
+   "id": "demo-014",
+   "name": "Driftwood Gathering",
+   "event_type": "other",
+   "city": "Harrisonburg",
+   "date": "2025-11-09",
+   "attendance": 2600,
+   "profit_band": "mid"
+  },
+  {
+   "id": "demo-015",
+   "name": "Driftwood Gathering",
+   "event_type": "other",
+   "city": "Washington DC",
+   "date": "2025-11-27",
+   "attendance": 5550,
+   "profit_band": "high"
+  },
+  {
+   "id": "demo-016",
+   "name": "Lantern Festival",
+   "event_type": "festival",
+   "city": "Arlington",
+   "date": "2025-12-20",
+   "attendance": 5450,
+   "profit_band": "low"
+  },
+  {
+   "id": "demo-017",
+   "name": "Fernbrook Gathering",
+   "event_type": "other",
+   "city": "Washington DC",
+   "date": "2026-01-13",
+   "attendance": 1450,
+   "profit_band": "high"
+  },
+  {
+   "id": "demo-018",
+   "name": "Fernbrook Market",
+   "event_type": "farmers_market",
+   "city": "Washington DC",
+   "date": "2026-02-07",
+   "attendance": 1500,
+   "profit_band": "high"
+  },
+  {
+   "id": "demo-019",
+   "name": "Lantern Pop-up",
+   "event_type": "brand_popup",
+   "city": "Charlottesville",
+   "date": "2026-02-21",
+   "attendance": null,
+   "profit_band": "low"
+  },
+  {
+   "id": "demo-020",
+   "name": "Willow Campus Day",
+   "event_type": "university",
+   "city": "Harrisonburg",
+   "date": "2026-03-09",
+   "attendance": null,
+   "profit_band": "mid"
+  },
+  {
+   "id": "demo-021",
+   "name": "Lantern Campus Day",
+   "event_type": "university",
+   "city": "Arlington",
+   "date": "2026-03-30",
+   "attendance": 3950,
+   "profit_band": "high"
+  },
+  {
+   "id": "demo-022",
+   "name": "Juniper Festival",
+   "event_type": "festival",
+   "city": "Washington DC",
+   "date": "2026-04-13",
+   "attendance": 4100,
+   "profit_band": "mid"
+  },
+  {
+   "id": "demo-023",
+   "name": "Copperleaf Pop-up",
+   "event_type": "brand_popup",
+   "city": "Richmond",
+   "date": "2026-04-25",
+   "attendance": 4050,
+   "profit_band": "mid"
+  },
+  {
+   "id": "demo-024",
+   "name": "Copperleaf Pop-up",
+   "event_type": "brand_popup",
+   "city": "Harrisonburg",
+   "date": "2026-05-18",
+   "attendance": 2700,
+   "profit_band": "low"
+  },
+  {
+   "id": "demo-025",
+   "name": "Willow Pop-up",
+   "event_type": "brand_popup",
+   "city": "Charlottesville",
+   "date": "2026-05-31",
+   "attendance": 4400,
+   "profit_band": "mid"
+  },
+  {
+   "id": "demo-026",
+   "name": "Driftwood Market",
+   "event_type": "farmers_market",
+   "city": "Arlington",
+   "date": "2026-06-10",
+   "attendance": 3150,
+   "profit_band": "mid"
+  },
+  {
+   "id": "demo-027",
+   "name": "Driftwood Pop-up",
+   "event_type": "brand_popup",
+   "city": "Harrisonburg",
+   "date": "2026-06-23",
+   "attendance": 1350,
+   "profit_band": "mid"
+  },
+  {
+   "id": "demo-028",
+   "name": "Tinbox Pop-up",
+   "event_type": "brand_popup",
+   "city": "Washington DC",
+   "date": "2026-07-09",
+   "attendance": 4600,
+   "profit_band": "low"
+  },
+  {
+   "id": "demo-029",
+   "name": "Juniper Market",
+   "event_type": "farmers_market",
+   "city": "Richmond",
+   "date": "2026-07-31",
+   "attendance": null,
+   "profit_band": "low"
+  },
+  {
+   "id": "demo-030",
+   "name": "Juniper Gathering",
+   "event_type": "other",
+   "city": "Washington DC",
+   "date": "2026-08-24",
+   "attendance": 5900,
+   "profit_band": "low"
+  }
+ ]
+}

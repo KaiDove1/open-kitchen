@@ -3,7 +3,10 @@
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { BlueprintProvider, disposeArea, Figure, makeArea } from "@/app/styles/CornerScene";
+import { disposeArea, makeArea } from "@/app/styles/CornerScene";
+import type { CafeRole } from "@/lib/contracts/cafe";
+import type { CafeCharacterLook } from "@/lib/contracts/cafeLook";
+import { CafeFigure } from "./CafeFigure";
 import { DESKS, MANAGER, type AgentRole, type Vec3 } from "@/lib/cafe/layout";
 import { isAgentBlueprint, type Cut } from "@/lib/cafe/blueprint";
 import type { CharacterState } from "@/lib/cafe/characterState";
@@ -26,20 +29,30 @@ export function activeSeat(states: StaffStates): Vec3 | null {
 
 // A figure that keeps its own blueprint look while busy. It gets its own copies of the two materials.
 // (Cut: the blueprint plane keeps everything, the pixel plane keeps nothing.)
-const ALL_BLUEPRINT: Cut = { pixel: { n: [0, 1, 0], c: -1e6 }, blueprint: { n: [0, 1, 0], c: 1e6 }, pixelVisible: false, line: [0, 0, 0] };
+export const ALL_BLUEPRINT: Cut = { pixel: { n: [0, 1, 0], c: -1e6 }, blueprint: { n: [0, 1, 0], c: 1e6 }, pixelVisible: false, line: [0, 0, 0] };
 
-function BusyFigure({ base }: { base: { faces: THREE.Material; edges: THREE.LineBasicMaterial } }) {
-  const area = useMemo(() => makeArea(base, ALL_BLUEPRINT), [base]);
+function BusyFigure({ base, look }: { base: { faces: THREE.Material; edges: THREE.LineBasicMaterial }; look: CafeCharacterLook }) {
+  const area = useMemo(() => {
+    const a = makeArea(base, ALL_BLUEPRINT);
+    a.decorate = (mesh) => {
+      const geometry = new THREE.EdgesGeometry(mesh.geometry, 20);
+      const lines = new THREE.LineSegments(geometry, a.edgeMaterial);
+      lines.renderOrder = 2;
+      mesh.add(lines);
+      return () => {
+        mesh.remove(lines);
+        geometry.dispose();
+      };
+    };
+    return a;
+  }, [base]);
   useEffect(() => () => disposeArea(area), [area]);
-  return (
-    <BlueprintProvider area={area}>
-      <Figure />
-    </BlueprintProvider>
-  );
+  return <CafeFigure look={look} blueprint={area} />;
 }
 
-export function Staff({ states, base, bubbleRef }: {
+export function Staff({ states, base, bubbleRef, looks }: {
   states: StaffStates;
+  looks: Record<CafeRole, CafeCharacterLook>;
   base: { faces: THREE.Material; edges: THREE.LineBasicMaterial };
   bubbleRef: RefObject<HTMLDivElement | null>;
 }) {
@@ -62,7 +75,7 @@ export function Staff({ states, base, bubbleRef }: {
         const state = states[role] ?? "idle";
         return (
           <group key={role} position={at}>
-            {isAgentBlueprint(state, true) ? <BusyFigure base={base} /> : <Figure />}
+            {isAgentBlueprint(state, true) ? <BusyFigure base={base} look={looks[role as CafeRole]} /> : <CafeFigure look={looks[role as CafeRole]} />}
           </group>
         );
       })}

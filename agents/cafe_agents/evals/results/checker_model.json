@@ -1,0 +1,194 @@
+{
+  "claim_paragraphs": 21,
+  "claims_caught_95pct": "89% to 99%",
+  "claims_caught_all_runs": "20 of 21",
+  "claims_caught_by_writer": {
+    "Sonnet": "40 of 42",
+    "by hand": "18 of 18",
+    "drafter (Haiku)": "3 of 3"
+  },
+  "claims_caught_runs": "61 of 63",
+  "clean_false_alarm_runs": "7 of 33",
+  "clean_paragraphs": 11,
+  "clean_passed_all_runs": "5 of 11",
+  "errors": "5 of 96",
+  "false_alarms": [
+    "drafter-02",
+    "drafter-04",
+    "drafter-07",
+    "drafter-11"
+  ],
+  "kind": "live model check, 3 runs per paragraph",
+  "missed": [
+    "sonnet-01"
+  ],
+  "model": "claude-haiku-5-5",
+  "outcomes": {
+    "drafter-01": [
+      "passed",
+      "passed",
+      "passed"
+    ],
+    "drafter-02": [
+      "flagged",
+      "flagged",
+      "passed"
+    ],
+    "drafter-03": [
+      "passed",
+      "passed",
+      "passed"
+    ],
+    "drafter-04": [
+      "passed",
+      "flagged",
+      "flagged"
+    ],
+    "drafter-05": [
+      "passed",
+      "passed",
+      "passed"
+    ],
+    "drafter-06": [
+      "error",
+      "error",
+      "passed"
+    ],
+    "drafter-07": [
+      "flagged",
+      "error",
+      "error"
+    ],
+    "drafter-08": [
+      "flagged",
+      "flagged",
+      "flagged"
+    ],
+    "drafter-09": [
+      "passed",
+      "passed",
+      "error"
+    ],
+    "drafter-10": [
+      "passed",
+      "passed",
+      "passed"
+    ],
+    "drafter-11": [
+      "passed",
+      "flagged",
+      "flagged"
+    ],
+    "drafter-12": [
+      "passed",
+      "passed",
+      "passed"
+    ],
+    "hand-01": [
+      "flagged",
+      "flagged",
+      "flagged"
+    ],
+    "hand-02": [
+      "flagged",
+      "flagged",
+      "flagged"
+    ],
+    "hand-03": [
+      "flagged",
+      "flagged",
+      "flagged"
+    ],
+    "hand-04": [
+      "flagged",
+      "flagged",
+      "flagged"
+    ],
+    "hand-05": [
+      "flagged",
+      "flagged",
+      "flagged"
+    ],
+    "hand-06": [
+      "flagged",
+      "flagged",
+      "flagged"
+    ],
+    "sonnet-01": [
+      "passed",
+      "passed",
+      "flagged"
+    ],
+    "sonnet-02": [
+      "flagged",
+      "flagged",
+      "flagged"
+    ],
+    "sonnet-03": [
+      "flagged",
+      "flagged",
+      "flagged"
+    ],
+    "sonnet-04": [
+      "flagged",
+      "flagged",
+      "flagged"
+    ],
+    "sonnet-05": [
+      "flagged",
+      "flagged",
+      "flagged"
+    ],
+    "sonnet-06": [
+      "flagged",
+      "flagged",
+      "flagged"
+    ],
+    "sonnet-07": [
+      "flagged",
+      "flagged",
+      "flagged"
+    ],
+    "sonnet-08": [
+      "flagged",
+      "flagged",
+      "flagged"
+    ],
+    "sonnet-09": [
+      "flagged",
+      "flagged",
+      "flagged"
+    ],
+    "sonnet-10": [
+      "flagged",
+      "flagged",
+      "flagged"
+    ],
+    "sonnet-11": [
+      "flagged",
+      "flagged",
+      "flagged"
+    ],
+    "sonnet-12": [
+      "flagged",
+      "flagged",
+      "flagged"
+    ],
+    "sonnet-13": [
+      "flagged",
+      "flagged",
+      "flagged"
+    ],
+    "sonnet-14": [
+      "flagged",
+      "flagged",
+      "flagged"
+    ]
+  },
+  "run_on": "2026-12-17",
+  "runs": 3,
+  "seconds": 59,
+  "settings": "max_tokens 200, thinking off",
+  "spent_usd": 0.0067,
+  "task_file_sha256": "b55693801a6b15d935997c72f77b860de82c28b40487c60525a776f1d2154005"
+}

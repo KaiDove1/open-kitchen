@@ -14,7 +14,7 @@ Read first, every time: `docs/WEB.md` (ownership, order, rules), the hand-off no
 - One test per "done when" check of the current step, plus: each page loads with no console errors, links work, demo mode shows data.
 - Accessibility basics: headings in order, buttons and links have names, keyboard focus is visible.
 - Cafe view: check the budget (draw calls, model sizes, frame rate) where the browser can measure it.
-- Run the tests against the dev server on http://localhost:3000.
+- Run the tests against the dev server on http://127.0.0.1:3000 (as in docs/WEB.md).
 
 ## Rules
 - **Never fix app code.** For each failure write `Request for <owner>: <page or file> - what happens - what should happen - how to reproduce`, using the ownership table in `docs/WEB.md`.

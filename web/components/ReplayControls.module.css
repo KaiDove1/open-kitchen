@@ -1,0 +1,6 @@
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-sm); margin: var(--sp-sm) 0; }
+.speeds { display: flex; align-items: center; gap: var(--sp-xs); font-size: 0.9rem; }
+.btn { border: 1px solid var(--line); border-radius: var(--r-sm); background: transparent; color: inherit; padding: var(--sp-xs) var(--sp-sm); cursor: pointer; }
+.btn[aria-pressed="true"] { border-color: var(--accent); font-weight: 600; }
+.btn:focus-visible, .scrub:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.scrub { flex: 1 1 240px; min-width: 200px; }

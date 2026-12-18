@@ -1,0 +1,142 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DEMO_MODE: "true"
+
+jobs:
+  python:
+    name: Python tests and checker eval (${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.13"]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: open_kitchen
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d open_kitchen"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: agents/requirements*.txt
+      - name: Install
+        run: pip install -r agents/requirements.txt -r agents/requirements-dev.txt
+      - name: Unit tests
+        working-directory: agents
+        run: python -m pytest -q
+      - name: Checker code-layer eval
+        working-directory: agents
+        run: |
+          python - <<'PY'
+          from cafe_agents.evals.checker_eval import code_layer
+          r = code_layer()
+          print(r["seeded_caught"], "seeded caught,", r["clean_passed"], "clean passed")
+          bad = r["seeded_missed"] + r["seeded_wrong_kind"] + r["clean_false_alarms"]
+          if bad:
+              raise SystemExit("Checker code layer failed: " + "; ".join(bad))
+          PY
+      - name: Apply the schema and check the database
+        env:
+          DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/open_kitchen
+        run: |
+          python agents/scripts/apply_schema.py
+          python agents/scripts/apply_schema.py
+          python agents/scripts/check_db.py
+
+  web:
+    name: Web typecheck, lint, unit tests, build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - name: Unit tests
+        env:
+          PRIVATE_NAME_PATTERN: "fictional[[:space:]]*bean"
+        run: npm run test:unit
+      - run: npm run build
+
+  browser:
+    name: Browser tests (no database)
+    needs: web
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    env:
+      DATABASE_URL: postgres://none@127.0.0.1:1/none
+      PLAYWRIGHT_HTML_OPEN: never
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Production check of the public demo
+        run: |
+          npx next start -H 127.0.0.1 -p 3100 > prod-server.log 2>&1 &
+          echo $! > prod-server.pid
+          timeout 120 bash -c 'until curl -sf -o /dev/null http://127.0.0.1:3100/demo; do sleep 2; done'
+          DEMO_PROD_URL=http://127.0.0.1:3100 npx playwright test --project=functional --reporter=list,html tests/demo-production.spec.ts tests/dev-only-production.spec.ts
+          kill "$(cat prod-server.pid)"
+      - name: Start the dev server
+        run: |
+          npm run dev > dev-server.log 2>&1 &
+          timeout 180 bash -c 'until curl -sf -o /dev/null http://127.0.0.1:3000/demo; do sleep 2; done'
+      - name: Demo and cafe specs
+        run: >-
+          npx playwright test --project=functional --reporter=list,html
+          tests/demo.spec.ts
+          tests/cafe-door.spec.ts
+          tests/cafe-prototype.spec.ts
+          tests/cafe-room.spec.ts
+          tests/cafe-switch-click.spec.ts
+          tests/cafe-art.spec.ts
+      - name: Upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            web/playwright-report/
+            web/test-results/
+            web/*-server.log
+          retention-days: 14

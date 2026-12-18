@@ -1,0 +1,20 @@
+{
+  "events": 30,
+  "events_compared": {
+    "average of earlier": 25,
+    "forecaster": 25,
+    "nearest past event": 25,
+    "same event last time": 1
+  },
+  "forecast": 25,
+  "forecaster_beat_nearest_event": "19 of 25",
+  "kind": "pipeline check on random demo data (not accuracy)",
+  "leak_guard": "held-out event never in its own forecast; only earlier events visible (checked every event)",
+  "mean_abs_error_cups_per_drink": {
+    "average of earlier": 10.6,
+    "forecaster": 12.0,
+    "nearest past event": 14.8,
+    "same event last time": 12.8
+  },
+  "skipped_too_little_history": 5
+}

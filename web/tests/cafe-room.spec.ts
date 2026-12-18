@@ -1,6 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
 import { DESKS } from "../lib/cafe/layout";
 import { activeSeat } from "../app/cafe/Staff";
+import { pixelArtByDefault } from "./helpers/art";
+pixelArtByDefault(test);
 
 // /cafe: the furnished room. Demo text only. Needs WebGL (software rendering is fine, but slow to load).
 const IGNORED = [/GL Driver Message/, /THREE\.Clock/, /PCFSoftShadowMap/, /React DevTools/];
