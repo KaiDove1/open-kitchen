@@ -10,6 +10,7 @@ import {
   cafeStaffTestId,
   type CafeRole,
 } from "../lib/contracts/cafe";
+import { cafeStatusPill } from "../components/cafeStatus";
 import { buildTimeline, visibleCount } from "../lib/replay/timeline";
 import { buildCafeTimeline, cafeFrameAt, characterEvents } from "../lib/cafe/cafeTimeline";
 import { REPLAY_DEFAULT_SPEED } from "../lib/contracts/replay";
@@ -331,7 +332,7 @@ test("clicking a staff button opens the panel with only the events up to t; Clos
   await expect(staff(page, "scout_1")).toHaveAttribute("aria-pressed", "true");
   await expect(staff(page, "manager")).toHaveAttribute("aria-pressed", "false");
   await expect(panel.getByRole("heading", { level: 2, name: "Scout 1" })).toBeVisible();
-  await expect(panel).toContainText(cafeStaffLine(frame.characters.find((c) => c.role === "scout_1")!));
+  await expect(panel).toContainText(cafeStatusPill(frame.characters.find((c) => c.role === "scout_1")!).text);
   await expect(panel).toContainText(CAFE_TEXT.panelNote);
   const expected = characterEvents(cafe, bundle.events, "scout_1", shown);
   expect(expected.map((e) => e.summary)).toEqual(["Test cafe: scout leaves for Richmond"]);
@@ -551,6 +552,20 @@ async function shot(page: Page, t: number): Promise<Buffer> {
 }
 
 test("the picture: the scout leaves the room, the pin shows on the wall map, the scout walks back in", async ({ page }) => {
+  await page.addInitScript(() => {
+    const RealDate = Date;
+    const fixed = new RealDate(2026, 5, 15, 10, 10, 0).getTime();
+    class FixedDate extends RealDate {
+      constructor(...args: unknown[]) {
+        if (args.length === 0) super(fixed);
+        else super(...(args as [number]));
+      }
+      static now() {
+        return fixed;
+      }
+    }
+    window.Date = FixedDate as DateConstructor;
+  });
   await openCafe(page);
   await expect(page.locator("canvas")).toHaveCount(1, { timeout: 40_000 });
   await page.waitForTimeout(1500);

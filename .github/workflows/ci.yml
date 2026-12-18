@@ -130,6 +130,9 @@ jobs:
           tests/cafe-room.spec.ts
           tests/cafe-switch-click.spec.ts
           tests/cafe-art.spec.ts
+          tests/cafe-street.spec.ts
+          tests/cafe-clock.spec.ts
+          tests/cafe-toolbar.spec.ts
       - name: Upload the Playwright report
         if: failure()
         uses: actions/upload-artifact@v4
