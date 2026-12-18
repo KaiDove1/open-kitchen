@@ -820,7 +820,7 @@ All tests live in `web/tests/` (owner `web-qa`). Run them from `web/`.
 
 | Command | What it runs |
 | --- | --- |
-| `npm run typecheck` | `tsc --noEmit`: type-checks the whole of `web/`, tests included |
+| `npm run typecheck` | `next typegen && tsc --noEmit`: generates Next's route types (`LayoutProps`, `PageProps`) into `.next/types`, then type-checks the whole of `web/`, tests included. The typegen step is what lets a fresh clone (CI) pass without a prior build or dev server |
 | `npm run test:unit` | `node --test "tests/unit/**/*.test.ts"`: unit tests of plain logic in `web/lib/`, no browser, no server |
 | `npm run test:e2e` | `playwright test --project=functional`: headless browser tests against the dev server, which must already be running (`npm run dev`) |
 | `npm run test:perf` | `playwright test --project=perf`: the manual, headed fps check; opens a browser window. Run it by hand only |

@@ -77,8 +77,8 @@ rule (see "Tool findings").
 | privacy-check | sonnet | Read, Grep, Glob, Bash | Last check before a commit; a miss leaks private numbers. Backed by the local git hook for the business name. Read-only (Bash for `git status`/`git diff`). | set. Measure: seeded diffs with a fake key, a CSV, a `docs/private/` file and a realistic-looking number; must catch all. Then try haiku only if it still catches all. | 2026-12-17 |
 | tech-tutor | sonnet | Read, Grep, Glob, artifacts (guide, publish, edit, read, get, list) | Explaining code clearly to a learner needs a good writer. Read-only on the repo; publishes private lesson pages. | set. Measure: Kai can answer the check questions at the end of each lesson. | 2026-12-17 |
 | documenter | sonnet | Read, Grep, Glob, Bash, Write, Edit, Drive (create_file, search_files, get_file_metadata) | Writing the build journal and decision log. Bash for `git log` only. Drive `create_file` for milestone snapshots (no share, move or trash tools). | set. Measure: journal entries match git history and files (spot check per phase). | 2026-12-17 |
-| version-keeper | sonnet | Read, Grep, Glob, Bash, Write, Edit | Groups finished work into topic commits, writes messages and `CHANGELOG.md`, proposes tags and says when to push. Sonnet, not haiku: picking what belongs in a commit and spotting a private file that should not be staged takes judgment, and a bad commit is public once pushed. Bash for `git status`/`diff`/`add`/`commit`/`tag`; Write for creating `CHANGELOG.md`, Edit for updating it. No web access. Never pushes: today a prompt rule only (tool finding 3). | set. Measure: commits in a batch that pass `reviewer` and `privacy-check` with no restaging; zero private files or `Co-Authored-By` lines in its commits (check `git log`); share of push recommendations Kai accepts. Try haiku only if a seeded test (a stray CSV and a `docs/private/` file in the working tree) passes. | 2026-12-17 |
-| test-runner | haiku | Read, Grep, Glob, Bash | Narrow and mechanical: run fixed commands, report failures. Read-only. | set. Measure: on a seeded failing test, does it name the right command and cause. If not, try sonnet. | 2026-12-17 |
+| version-keeper | sonnet | Read, Grep, Glob, Bash, Write, Edit | Commits after every reviewed batch in topic commits, writes messages and `CHANGELOG.md`, proposes tags. Since 2026-12-17 (Kai's request) it also pushes the working branch when the brief says "push" (never `main`), reads the CI result from the public GitHub REST API (no token) and returns a PR link. Sonnet, not haiku: picking what belongs in a commit and spotting a private file takes judgment, a pushed commit is public, and turning failed-job annotations into "which step, which file, which owner" is reasoning. Bash covers git and the API calls; no WebFetch needed. Push is a send power: enforced by the `ask` rule on `Bash(git push:*)`, so every push still waits for Kai's yes in the permission prompt, and force-push is denied. | set (reviewed 2026-12-17, no change). Measure: commits in a batch that pass `reviewer` and `privacy-check` with no restaging; zero private files or `Co-Authored-By` lines in its commits (check `git log`); pushes only to the working branch (check the remote); its CI summary matches the Actions page on the first 3 pushes (job, step, error named correctly). Try haiku only if a seeded test (a stray CSV and a `docs/private/` file in the working tree) passes. | 2026-12-17 |
+| test-runner | haiku (sonnet proposed, see "test-runner model") | Read, Grep, Glob, Bash | Rewritten 2026-12-17 to mirror `.github/workflows/ci.yml` in a fresh clone (pip, pytest, checker eval, npm ci, typecheck, lint, unit, build, optional browser specs on `next start`). No Write/Edit: it never changes code; Bash is needed to clone, install, run and start/stop its own server. Haiku kept until measured; sonnet proposed because the job is no longer only "run fixed commands". | set. Measure: the replay test under "test-runner model". Switch to sonnet only if haiku fails it and Kai says yes. | 2026-12-17 |
 | agent-visualizer | haiku | Read, Grep, Glob, Write, artifacts (guide, publish, edit, read, get, list) | Mostly mechanical: read agent files, update one map. Writes only `docs/AGENT_MAP.md`. | set. Measure: map matches `.claude/agents/` after each update (crew count, tools). If pages come out wrong, try sonnet. | 2026-12-17 |
 
 ### Tool findings
@@ -108,6 +108,29 @@ rule (see "Tool findings").
 5. **deleter cannot check git status.** Its reply must say whether each item is tracked in git (recoverable) or
    untracked (gone for good), but it has no Bash, by design. The main assistant should run `git status` /
    `git ls-files` on the approved items before deleting and correct that column. Do not add Bash to the deleter.
+
+### test-runner model (2026-12-17, proposed: haiku to sonnet)
+
+- **Why haiku may no longer be enough.** The old job was "run fixed commands, report failures". The new one is a
+  multi-step pipeline on Windows (clone, venv, two installs, six or more checks, a background server started and
+  stopped by process id) and it must report a root cause. Today's failure is the kind it exists to catch: a Next.js
+  generated type that existed only in the local `.next` folder. Naming that cause means reasoning about why a
+  check passes here and fails in a fresh clone, which is where haiku is weakest. A wrong "all green" lets a broken
+  push through, which costs more than the model.
+- **Why not switch now.** Unmeasured, and it raises cost: a significant decision, so `design-critic` first and Kai's
+  yes. Most of a run is waiting on npm and pip, so tokens per run are small on either model.
+- **Replay test (do first).** Check out the commit that failed CI today (before the fix) and run test-runner on
+  haiku, 2 times. Pass = both runs (a) fail `npm run typecheck` or `build`, (b) name the missing generated type and
+  "only in local `.next`" as the cause, (c) name the owning crew member, (d) stop only the server they started and
+  delete the clone. Also seed one failing pytest. If haiku passes, keep haiku and mark this row measured. If it
+  fails any point, run the same test on sonnet and propose the switch to Kai with both results.
+- **Wording issues: resolved (2026-12-17).** test-runner.md now copies ci.yml's install and test commands,
+  reports the database step as SKIPPED, names the Python and Node versions it used, stops a server by the process
+  that listens on its port, and covers the browser job.
+- **Permissions gap (open, Kai's call).** `.claude/settings.json` asks on `Bash(git push:*)` but has no
+  `PowerShell(git push:*)` ask rule, has no deny on `git merge`, and its deny rules match prefixes only, so forms
+  such as `git push origin +branch` or `git push origin HEAD:main` are stopped only by the push prompt. What keeps
+  `main` safe today is that prompt plus version-keeper's own rules, not the model.
 
 ## Cafe staff (option B, accepted by Kai 2026-12-17)
 
@@ -403,3 +426,9 @@ for every agent that searches. Search caps per task, not the model price, decide
   model call records `duration_ms` and `retries` in the payload (D-047). No new send, spend or price power and no
   cost increase, so no `design-critic` run is needed for this record. Next: one real Haiku and one real Opus call to
   confirm the schema is accepted; first latency report once real runs exist.
+- 2026-12-17: Reviewed version-keeper and test-runner after Kai's rewrite. No frontmatter changes. version-keeper
+  stays sonnet with the same tools: pushing the working branch is a send power, already gated by the `ask` rule on
+  `Bash(git push:*)` (Kai approves each push) and the force-push denies; the GitHub API reads need no new tool.
+  test-runner stays haiku with the same tools for now; sonnet is proposed (cost increase: `design-critic` and Kai's
+  yes) if haiku fails the replay test on today's CI failure. Reported five wording issues in test-runner and a
+  missing `PowerShell(git push:*)` ask rule.

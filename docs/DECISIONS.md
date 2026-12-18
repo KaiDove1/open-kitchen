@@ -770,7 +770,8 @@ Status is **made** unless marked **proposed** (waiting for Kai).
   - **python** (Ubuntu, Python 3.11 and 3.13): `python -m pytest` in `agents/`; the checker's code-layer eval
     (`checker_eval.code_layer()`), failing on any missed seed, wrong kind or false alarm; then `apply_schema.py`
     twice (it must be safe to rerun) and `check_db.py` against a `postgres:17` service container.
-  - **web** (Node 24): `npm ci`, `typecheck`, `lint`, `test:unit`, `build`.
+  - **web** (Node 24): `npm ci`, `typecheck` (runs `next typegen` first, because a fresh checkout has no
+    `.next` folder and so no generated route types such as `LayoutProps`), `lint`, `test:unit`, `build`.
   - **browser** (after web passes): Playwright Chromium. First `demo-production.spec.ts` and `dev-only-production.spec.ts` against `next start` on
     port 3100 with a dummy `DATABASE_URL` (the public `/demo` must work with no database, and `/ops` and every
     dev-only design page must 404). `cafe-props` and `cafe-line` stay local for now: they read the three.js scene
