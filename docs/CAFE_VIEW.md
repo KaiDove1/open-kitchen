@@ -588,6 +588,34 @@ outside (Square, Web, Weather, Calendar). When an agent calls a tool, the agent 
   `weather_forecast`: on `/demo` the pricer stays seated and the Weather building is only visited in the unit tests.
 
 
+### 9.11 Line mode: camera turn, a living /cafe, idle sway (2026-12-17)
+
+Kai said line mode felt static next to pixel. Three causes, three fixes.
+
+1. Camera turn. `OrbitControls` had `enableRotate={false}`, so line mode only zoomed. It now turns within limits set in
+   `LINE_CAMERA` (`web/lib/cafe/cameraFrame.ts`): polar 0.75 to 1.2 rad (polar = angle down from straight up), azimuth
+   0.4 to 1.55 rad (azimuth = angle around the room). The start view is polar 1.06, azimuth 0.99, inside both. The room
+   has walls only on its -x and -z sides, so any azimuth between 0 and pi/2 shows them from the inside; the limits stop short
+   of both edges so a wall is never seen edge-on. A little more turn than pixel (0.5 to 0.9) because an orthographic
+   camera (no perspective, no depth shrink) does not distort at wide angles. The low limit stops tool buildings hiding desks.
+   Pan stays off. `Fit` runs in a layout effect that depends only on camera and canvas size, so a drag is never undone.
+   Click and right-click still work: r3f drops a click when the pointer moved more than 2 px, and the wrapper blocks the browser menu.
+   The `/cafe/line` prototype uses the same limits.
+2. /cafe line mode moves. It used one still frame with the clock stopped at 0. It now plays a looping made-up day
+   (`web/lib/cafe/idleDay.ts`): 23 events through the real `buildTimeline` and `buildCafeTimeline`, so the real walking code
+   runs. Scouts go to Web and back, the analyst visits Square then Calendar, the forecaster visits Weather, the drafter and
+   pricer work at their desks, two pins land on the wall map, and two handoff lines show. It is built at speed 2 (walks take
+   5 s) and the clock runs at 1x, then loops after a 2 s tail. `useIdleDay` (`web/app/cafe/useIdleDay.ts`) keeps the clock
+   in a ref and sets React state only when the number of shown events changes. Free, client-only, no /api call.
+   With `prefers-reduced-motion` the loop does not start and the room stays at frame 0.
+   Pixel /cafe is unchanged: it shows living idle staff already, and its page tests read `?agent=&state=`, which a scripted
+   day would replace. A later step can point pixel at the same frames.
+3. Idle life. `agentSway` (`web/lib/cafe/idleMotion.ts`, pure and tested) gives each agent a small lift, nod and roll:
+   a walk bob, a typing nod while working, a slow sway when idle. `LineAgents` applies it to the agent group's transform,
+   so it adds no draw calls, and skips it under `prefers-reduced-motion`.
+
+Measured: /cafe line draw calls 39 to 42 (budget under 80).
+
 ## Sources
 - Blender glTF exporter options for 5.2: https://github.com/KhronosGroup/glTF-Blender-IO/blob/blender-v5.2-release/addons/io_scene_gltf2/__init__.py
 - npm registry (`npm view`), 2026-12-16: https://www.npmjs.com/package/three, https://www.npmjs.com/package/@react-three/fiber,

@@ -12,4 +12,8 @@ export const LINE_CAMERA = {
   fitHeightMetres: 12.2,
   minZoom: 22,
   maxZoom: 140,
+  minPolarAngle: 0.75,
+  maxPolarAngle: 1.2,
+  minAzimuthAngle: 0.4,
+  maxAzimuthAngle: 1.55,
 };

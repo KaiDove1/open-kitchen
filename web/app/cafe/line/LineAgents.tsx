@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { DESKS, MANAGER } from "@/lib/cafe/layout";
 import type { CharacterState } from "@/lib/cafe/characterState";
 import { LINE_STYLE, type LineMode } from "@/lib/cafe/lineStyle";
+import { agentSway, STILL } from "@/lib/cafe/idleMotion";
 import { lineFrame, type LineAgentFrame } from "@/lib/cafe/lineTimeline";
 import type { FloorPoint } from "@/lib/cafe/walk";
 import { buildAgentGeometry, type AgentGeometry } from "./agentGeometry";
@@ -79,12 +80,17 @@ function stepAgent(a: {
   speed: number;
   mode: LineMode;
   hovered: boolean;
+  reduced: boolean;
   drive?: AgentDrive;
 }) {
-  const { spec, group, parts, ringLine, registry, seconds, mode, hovered } = a;
+  const { spec, group, parts, ringLine, registry, seconds, mode, hovered, reduced } = a;
   const frame = a.drive ? a.drive(spec, seconds) : lineFrame(spec.role, seconds * a.speed, spec.path);
   group.position.set(frame.point.x, 0, frame.point.z);
   group.rotation.y = frame.walking ? frame.point.heading : 0;
+  const sway = reduced ? STILL : agentSway(frame.state, frame.walking, seconds, spec.node * 1.7);
+  group.position.y = sway.lift;
+  group.rotation.x = sway.nod;
+  group.rotation.z = sway.roll;
   const live = registry.current[spec.role];
   if (live) {
     live.state = frame.state;
@@ -204,8 +210,9 @@ function Agent({
     register(registry, spec.role, { role: spec.role, node: spec.node, object: group, state: "idle", walking: false });
   }, [registry, spec, group]);
 
+  const reduced = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches, []);
   useFrame(({ clock }) => {
-    stepAgent({ spec, group, parts, ringLine, registry, seconds: clock.elapsedTime, speed, mode, hovered, drive });
+    stepAgent({ spec, group, parts, ringLine, registry, seconds: clock.elapsedTime, speed, mode, hovered, reduced, drive });
   });
 
   useEffect(() => {

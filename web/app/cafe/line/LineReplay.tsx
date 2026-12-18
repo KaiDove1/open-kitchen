@@ -262,7 +262,10 @@ export default function LineReplay({
         {showStats && <Stats />}
         <OrbitControls
           target={LINE_CAMERA.target}
-          enableRotate={false}
+          minPolarAngle={LINE_CAMERA.minPolarAngle}
+          maxPolarAngle={LINE_CAMERA.maxPolarAngle}
+          minAzimuthAngle={LINE_CAMERA.minAzimuthAngle}
+          maxAzimuthAngle={LINE_CAMERA.maxAzimuthAngle}
           enablePan={false}
           minZoom={LINE_CAMERA.minZoom}
           maxZoom={LINE_CAMERA.maxZoom}

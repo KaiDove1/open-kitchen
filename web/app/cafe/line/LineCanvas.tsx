@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import type { OrthographicCamera } from "three";
+import { LINE_CAMERA } from "@/lib/cafe/cameraFrame";
 import { LINE_STYLE, type LineMode } from "@/lib/cafe/lineStyle";
 import { LineAgents, type AgentLive } from "./LineAgents";
 import { LabelLayer, LabelProjector } from "./LineLabels";
@@ -75,7 +76,16 @@ export default function LineCanvas({ mode, onToggle, speed }: { mode: LineMode; 
         <LineAgents mode={mode} hovered={hovered} onHover={setHovered} registry={registry} speed={speed} />
         <LabelProjector mode={mode} hovered={hovered} registry={registry} />
         <Stats />
-        <OrbitControls target={TARGET} enableRotate={false} enablePan={false} minZoom={30} maxZoom={140} />
+        <OrbitControls
+          target={TARGET}
+          enablePan={false}
+          minZoom={30}
+          maxZoom={140}
+          minPolarAngle={LINE_CAMERA.minPolarAngle}
+          maxPolarAngle={LINE_CAMERA.maxPolarAngle}
+          minAzimuthAngle={LINE_CAMERA.minAzimuthAngle}
+          maxAzimuthAngle={LINE_CAMERA.maxAzimuthAngle}
+        />
       </Canvas>
       <LabelLayer mode={mode} />
     </div>

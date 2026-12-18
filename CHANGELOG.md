@@ -2,6 +2,14 @@
 
 Newest first.
 
+## 2026-12-18: a living line-art cafe, CI green, safer pushes
+
+- The line-art camera can be dragged to turn the view, within limits that never show the open back of the room.
+- `/cafe` in line-art plays a looping made-up day of about 31 s: scouts walk to the Web building and back, the analyst visits Square and Calendar, the forecaster visits Weather, and the others work at their desks. Nothing loops when the computer asks for reduced motion.
+- Line-art robots nod while working, sway while idle and bob while walking.
+- CI now passes on GitHub: the web typecheck runs `next typegen` first, because a fresh checkout has no generated route types.
+- version-keeper commits after each reviewed batch, pushes only the working branch, checks the GitHub run and gives a pull-request link. test-runner runs the CI checks in a fresh clone. Project settings now block merges, pushes to `main` and every kind of forced push, and ask before any push.
+
 ## 2026-12-17 (late night): two cafe looks, tool buildings, agents walk to their tools
 
 - A "Pixel art" button next to the light switch swaps the cafe between the new line-art look (the default) and the pixel look. The choice is saved in the browser, and `?art=line` or `?art=pixel` picks one. It works on `/demo`, the private replay and `/cafe` (D-045).

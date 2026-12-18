@@ -18,11 +18,10 @@ import type { CafeCharacterLook } from "@/lib/contracts/cafeLook";
 import { CAFE_MENU_TEST_IDS } from "@/lib/contracts/cafeMenu";
 import { CAFE_APPEARANCE } from "@/lib/cafe/appearance";
 import { PIXEL_CAMERA } from "@/lib/cafe/cameraFrame";
-import { staticCafeFrame } from "@/lib/cafe/staticFrame";
 import { cafeLightingColor } from "@/lib/theme";
 import { BuildingLabelLayer, BuildingLabelProjector } from "./BuildingLabels";
+import IdleLineReplay from "./IdleLineReplay";
 import { CafeLights } from "./CafeLights";
-import LineReplay from "./line/LineReplay";
 import { CHARACTER_STATES, STATE_LABEL } from "@/lib/cafe/characterState";
 import { DESKS, type AgentRole } from "@/lib/cafe/layout";
 import { CafeRoom } from "./room/CafeRoom";
@@ -50,9 +49,6 @@ function readQuery() {
     art: parseCafeArtParam(q.get(CAFE_ART.param)),
   };
 }
-
-const NO_SELECT = () => {};
-const TIME_ZERO = { current: 0 };
 
 // Writes renderer.info into a plain element, once a second, so the count can be read without devtools.
 function Stats() {
@@ -115,26 +111,11 @@ export default function CafeCanvas() {
     : "Nobody is working right now.";
   const who = ["manager", ...DESKS.map((d) => d.role)].map(roleName).join(", ");
 
-  const lineFrame = useMemo(() => {
-    const first = (Object.keys(states) as AgentRole[]).find((r) => states[r] === "working");
-    return staticCafeFrame(states, first ? { role: first, text: BUBBLE_TEXT } : null);
-  }, [states]);
-
   if (art === "line") {
     return (
       <div style={{ position: "relative", height: "100%" }}>
         <h1 style={srOnly}>The cafe</h1>
-        <LineReplay
-          frame={lineFrame}
-          tRef={TIME_ZERO}
-          speed={1}
-          selected={null}
-          onSelect={NO_SELECT}
-          showStats={query.stats}
-          lighting={lighting}
-          onToggleLighting={toggleLighting}
-          art="line"
-        />
+        <IdleLineReplay showStats={query.stats} lighting={lighting} onToggleLighting={toggleLighting} />
         <div style={{ position: "absolute", top: 8, right: 8, display: "flex", gap: 8 }}>
           <CafeArtButton mode={art} onToggle={toggleArt} />
           <LightSwitchButton mode={lighting} onToggle={toggleLighting} />
