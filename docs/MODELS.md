@@ -127,10 +127,10 @@ rule (see "Tool findings").
 - **Wording issues: resolved (2026-12-17).** test-runner.md now copies ci.yml's install and test commands,
   reports the database step as SKIPPED, names the Python and Node versions it used, stops a server by the process
   that listens on its port, and covers the browser job.
-- **Permissions gap (open, Kai's call).** `.claude/settings.json` asks on `Bash(git push:*)` but has no
-  `PowerShell(git push:*)` ask rule, has no deny on `git merge`, and its deny rules match prefixes only, so forms
-  such as `git push origin +branch` or `git push origin HEAD:main` are stopped only by the push prompt. What keeps
-  `main` safe today is that prompt plus version-keeper's own rules, not the model.
+- **Permissions gap: closed (Kai, 2026-12-18).** `.claude/settings.json` now asks on every `git push` in Bash
+  and PowerShell, and denies `git merge`, pushes naming `main` (`origin main`, `HEAD:main`, `-u`/`--set-upstream
+  origin main`), `+refspec`, `--mirror`, `--delete`/`-d`, `--all` and `--force-if-includes`, besides the force
+  flags already denied. Deny rules match prefixes, so the push prompt stays the last gate for unusual spellings.
 
 ## Cafe staff (option B, accepted by Kai 2026-12-17)
 
