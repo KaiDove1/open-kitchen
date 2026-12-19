@@ -31,6 +31,7 @@ import { CHARACTER_STATES, STATE_LABEL } from "@/lib/cafe/characterState";
 import { DESKS, type AgentRole } from "@/lib/cafe/layout";
 import { CafeRoom } from "./room/CafeRoom";
 import { InstancedFloor } from "./InstancedFloor";
+import { SunGlow } from "./SunGlow";
 import { Staff, type StaffStates } from "./Staff";
 
 const PIXEL = getArtStyle("pixel");
@@ -203,6 +204,7 @@ export default function CafeCanvas() {
             onLightSwitchHover={onLightSwitchHover}
           />
           <Staff states={states} base={base} bubbleRef={bubbleRef} looks={looks} />
+          <SunGlow style="pixel" night={lighting === "night"} />
         </StyleProvider>
         <BuildingLabelProjector layer={labelLayer} />
         {query.stats && <Stats />}

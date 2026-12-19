@@ -23,6 +23,7 @@ import { HOTSPOTS } from "./hotspots";
 import { LineClock } from "./LineClock";
 import { LineAgents, type AgentDrive, type AgentPick, type AgentRegistry } from "./LineAgents";
 import { LineRoom } from "./LineRoom";
+import { SunGlow } from "../SunGlow";
 import { dotTexture } from "./lineGeometry";
 
 const NIGHT = LINE_STYLE.night;
@@ -182,7 +183,7 @@ export default function LineReplay({
     const c = latest.current.frame.characters.find((x) => x.role === spec.role);
     if (!c) return { state: "idle", point: { x: spec.path[0].x, z: spec.path[0].z, heading: 0 }, walking: false };
     const place = placementAt(c, tRef.current);
-    return { state: c.state, point: { x: place.x, z: place.z, heading: place.heading }, walking: place.moving };
+    return { state: c.state, point: { x: place.x, z: place.z, heading: place.heading }, walking: place.moving, destination: c.destination ?? null };
   }, [tRef]);
 
   const labelFor = useCallback((id: string | null): string | null => {
@@ -260,6 +261,7 @@ export default function LineReplay({
           onMove={onMove}
           tint={tint}
         />
+        <SunGlow style="line" night={mode === "night"} />
         <LineClock mode={mode} />
         <Pins pins={frame.pins} mode={mode} />
         <Handoff latest={latest} tRef={tRef} registry={registry} mode={mode} />
