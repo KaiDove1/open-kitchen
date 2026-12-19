@@ -7,7 +7,8 @@ import { DEMO_TEST_IDS } from "../../lib/contracts/demo";
 
 const ALLOWED_PATHS = ["/demo", "/demo?view=cafe"];
 const TARGET = "/demo?view=cafe";
-const MAX_CLIP_SECONDS = 20;
+const MAX_CLIP_SECONDS = 25;
+const CAFE_TOOLBAR_TEST_ID = "cafe-toolbar";
 const MARKER_DIR = join(process.cwd(), "demo-capture", ".raw");
 
 test("record the demo cafe view for the daily post", async ({ page }) => {
@@ -32,10 +33,10 @@ test("record the demo cafe view for the daily post", async ({ page }) => {
   await page.evaluate(
     (testId) =>
       new Promise<void>((done) => {
-        const canvas = document.querySelector(`[data-testid="${testId}"]`);
-        if (!canvas) return done();
+        const room = document.querySelector(`[data-testid="${testId}"]`)?.parentElement;
+        if (!room) return done();
         const from = window.scrollY;
-        const to = from + canvas.getBoundingClientRect().top - 12;
+        const to = from + room.getBoundingClientRect().top - 12;
         const started = performance.now();
         const step = (now: number) => {
           const t = Math.min((now - started) / 1500, 1);
@@ -45,12 +46,24 @@ test("record the demo cafe view for the daily post", async ({ page }) => {
         };
         requestAnimationFrame(step);
       }),
-    CAFE_TEST_IDS.canvas,
+    CAFE_TOOLBAR_TEST_ID,
   );
   await page.waitForTimeout(500);
 
   const box = await page.getByTestId(CAFE_TEST_IDS.canvas).boundingBox();
   if (!box) throw new Error("canvas has no box");
+  const room = await page.getByTestId(CAFE_TOOLBAR_TEST_ID).locator("xpath=..").boundingBox();
+  if (!room) throw new Error("cafe wrapper has no box");
+  const view = page.viewportSize();
+  let crop: { x: number; y: number; w: number; h: number } | null = null;
+  if (view) {
+    const clampStart = (value: number, size: number) => Math.min(Math.max(Math.floor(value / 2) * 2, 0), size - 2);
+    const x0 = clampStart(room.x, view.width);
+    const y0 = clampStart(room.y, view.height);
+    const w0 = Math.min(Math.ceil((room.x + room.width) / 2) * 2, view.width) - x0;
+    const h0 = Math.min(Math.ceil((room.y + room.height) / 2) * 2, view.height) - y0;
+    if (w0 >= 2 && h0 >= 2) crop = { x: x0, y: y0, w: w0, h: h0 };
+  }
   const x = box.x + box.width * 0.5;
   const y = Math.min(box.y + box.height * 0.8, 680);
 
@@ -76,6 +89,6 @@ test("record the demo cafe view for the daily post", async ({ page }) => {
 
   const motionSeconds = (Date.now() - motionStartedAt) / 1000;
   const clipSeconds = Math.min(MAX_CLIP_SECONDS, Math.ceil((motionSeconds + 0.5) * 10) / 10);
-  writeFileSync(join(MARKER_DIR, "start.json"), JSON.stringify({ startMs: motionStartedAt - pageOpenedAt, clipSeconds }));
+  writeFileSync(join(MARKER_DIR, "start.json"), JSON.stringify({ startMs: motionStartedAt - pageOpenedAt, clipSeconds, crop }));
   expect(blocked).toEqual([]);
 });

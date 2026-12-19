@@ -38,7 +38,25 @@ if (!source) {
 }
 
 const marker = join(rawDir, "start.json");
-const { startMs, clipSeconds } = existsSync(marker) ? JSON.parse(readFileSync(marker, "utf8")) : { startMs: 0, clipSeconds: 15 };
+const { startMs, clipSeconds, crop } = existsSync(marker) ? JSON.parse(readFileSync(marker, "utf8")) : { startMs: 0, clipSeconds: 15, crop: null };
+const plainFilter = "scale=1280:-2:flags=lanczos";
+
+function sourceSize(file) {
+  const probe = spawnSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", file], { encoding: "utf8" });
+  const [width, height] = (probe.stdout ?? "").trim().split("x").map(Number);
+  return probe.status === 0 && width > 0 && height > 0 ? { width, height } : null;
+}
+
+function cropIsUsable(box, size) {
+  if (!box || !size) return false;
+  const { x, y, w, h } = box;
+  if (![x, y, w, h].every(Number.isInteger)) return false;
+  if (x < 0 || y < 0 || w < 2 || h < 2) return false;
+  if (x % 2 || y % 2 || w % 2 || h % 2) return false;
+  return x + w <= size.width && y + h <= size.height;
+}
+
+const filter = cropIsUsable(crop, sourceSize(source)) ? `crop=${crop.w}:${crop.h}:${crop.x}:${crop.y},${plainFilter}` : plainFilter;
 
 mkdirSync(root, { recursive: true });
 const target = freePath(localDate());
@@ -48,7 +66,8 @@ const args = [
   "-ss", (startMs / 1000).toFixed(2),
   "-i", source,
   "-t", String(clipSeconds),
-  "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "30",
+  "-vf", filter,
+  "-c:v", "libx264", "-crf", "20", "-pix_fmt", "yuv420p", "-r", "30",
   "-movflags", "+faststart",
   "-an",
   target,
