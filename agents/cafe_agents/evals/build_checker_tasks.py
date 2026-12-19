@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import json
 
+from pydantic import BaseModel
+
 from cafe_agents import db, llm
 from cafe_agents.checker import check_text
 from cafe_agents.drafter import MODEL as DRAFTER_MODEL, SYSTEM as DRAFTER_SYSTEM, clean_paragraph
@@ -45,6 +47,10 @@ WRITER_SYSTEM = (
     "cups. Reply with JSON only: {\"paragraphs\": [\"...\"]}.")
 
 
+class WriterReply(BaseModel):
+    paragraphs: list[str]
+
+
 def passes_code(paragraph: str) -> bool:
     c = _case(paragraph=paragraph)
     problems, checked = check_text(c["draft"]["data"], c["lead"], c["plan"], PRIVATE)
@@ -64,26 +70,28 @@ def main() -> None:
         budget = llm.Budget(task_limit=CAP_USD, total_limit=10.0,
                             spent_before_task=db.model_spend_since(conn, SPEND_SINCE))
 
-        def call(agent: str, model: str, max_tokens: int, system: str, ask: str):
+        def call(agent: str, model: str, max_tokens: int, system: str, ask: str, schema=None):
             budget.check(llm.worst_case(model, 1500, max_tokens, 0))
             # Sonnet 5.5 refuses "disabled": its no-thinking setting is "between_tools" (no tools here, so no thinking).
             off = {"type": "between_tools"} if model.startswith("claude-sonnet-5-5") else {"type": "disabled"}
-            r = llm.create_with_retry(client, model=model, max_tokens=max_tokens, system=system,
-                                      thinking=off, messages=[{"role": "user", "content": ask}])
+            settings = {"max_tokens": max_tokens, "thinking": off, "messages": [{"role": "user", "content": ask}]}
+            if schema:
+                r = llm.create_structured(client, model, schema, system, **settings).response
+            else:
+                r = llm.create_with_retry(client, model=model, system=llm.cached_system(system), **settings)
             cost = llm.cost_of(model, r.usage)
             budget.add(cost)
             db.log_event(conn, mission_id, agent, "thought", f"Eval writes paragraphs ({agent}).", model=model,
-                         tokens_in=llm.total_input(r.usage), tokens_out=llm.usage_value(r.usage, "output_tokens"),
-                         cost_usd=cost)
+                         cost_usd=cost, **llm.usage_fields(r.usage))
             return r
 
         status = "failed"
         try:
             # The Sonnet call first: if it fails, nothing else has been spent.
             r = call("eval-writer", WRITER_MODEL, 2500, WRITER_SYSTEM,
-                     "Write sixteen different paragraphs for different kinds of events.")
-            raw = _text(r).strip().removeprefix("```json").removeprefix("```").removesuffix("```")
-            claims = [p for p in (clean_paragraph(x) for x in json.loads(raw)["paragraphs"]) if p and passes_code(p)]
+                     "Write sixteen different paragraphs for different kinds of events.", schema=WriterReply)
+            written = llm.structured_reply(r, WriterReply).paragraphs
+            claims = [p for p in (clean_paragraph(x) for x in written) if p and passes_code(p)]
             clean = []
             for word, city, month in SETTINGS:   # the drafter's own prompt, as drafter._paragraph builds it
                 r = call("drafter", DRAFTER_MODEL, 200, DRAFTER_SYSTEM,

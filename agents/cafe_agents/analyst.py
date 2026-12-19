@@ -213,16 +213,14 @@ class Analyst:
         text = json.dumps(data).replace("<", "\\u003c").replace(">", "\\u003e")
         try:
             self.budget.check(llm.worst_case(MODEL, 2000, MAX_TOKENS, 0))
-            timed = llm.create_timed(
-                self.client, model=MODEL, max_tokens=MAX_TOKENS, system=SYSTEM, thinking={"type": "disabled"},
-                output_config={"format": llm.json_format(AnalystWords)},
+            timed = llm.create_structured(
+                self.client, MODEL, AnalystWords, SYSTEM, max_tokens=MAX_TOKENS, thinking={"type": "disabled"},
                 messages=[{"role": "user", "content": f"<event_data>\n{text}\n</event_data>"}])
             response = timed.response
             cost = llm.cost_of(MODEL, response.usage)
             self.budget.add(cost)
-            self.rec.log("thought", f"Analyst writes up {lead.name}.", model=MODEL,
-                         tokens_in=llm.total_input(response.usage),
-                         tokens_out=llm.usage_value(response.usage, "output_tokens"), cost_usd=cost,
+            self.rec.log("thought", f"Analyst writes up {lead.name}.", model=MODEL, cost_usd=cost,
+                         **llm.usage_fields(response.usage),
                          payload=timed.latency(stop_reason=response.stop_reason))
             words = llm.structured_reply(response, AnalystWords)
             return result.model_copy(update={

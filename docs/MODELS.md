@@ -434,6 +434,39 @@ $0.04 to $0.10, mostly web searches ($0.01 each, 3 to 12 per run). One run befor
 search results are re-sent every turn and the prompt passed 100K tokens, where Haiku costs 5x. Caching is required
 for every agent that searches. Search caps per task, not the model price, decide the cost.
 
+### Structured outputs and prompt-cache accounting (2026-12-19)
+
+Already there before this change:
+- The analyst (`AnalystWords`) and the checker's claim check (`ClaimReply`) asked for schema-enforced JSON through
+  `output_config.format` (`llm.json_format`, built with `anthropic.transform_schema`, SDK 2.22.0), and
+  `llm.structured_reply` validated the reply with Pydantic.
+- The scout loop set top-level `cache_control` (automatic caching of tools, system prompt and messages), and
+  `llm.cost_of` priced cache writes at 1.25x and cache reads at 0.10x of the input price for every model.
+
+New:
+- `llm.create_structured` is the one way to ask for JSON. A model listed in `llm.PRICES` on an SDK that has
+  `transform_schema` gets `output_config.format`; if the API rejects that request (HTTP 400, not billed), or the model
+  or SDK cannot do it, the call is sent again with the schema written into the system prompt, and the same Pydantic
+  check still decides. The event payload says which path ran (`"structured": "schema"` or `"prompt"`).
+  `json_part` strips a code fence that the prompt path may add.
+- The eval writer in `evals/build_checker_tasks.py` was the last call that parsed free JSON
+  (`json.loads` on stripped text); it now uses `create_structured` with a `WriterReply` schema.
+- The analyst, checker, drafter and eval system prompts are sent as a text block with `cache_control`
+  (`llm.cached_system`). Prompts shorter than the model's cache minimum (512 tokens on the 5.5 models) are not cached:
+  the API ignores the marker without an error, and the usage fields show zero.
+- Cache reads are now priced per model: 0.05x of the input price on Sonnet 5.5 and Opus 5.5 (the Claude API
+  skill's pricing notes, matching the Prices table above), 0.10x otherwise. Before this, Sonnet and Opus cache reads
+  were over-counted 2x, which was safe for the spend guard but wrong for the record.
+- `events` has two new columns, `cache_read_tokens` and `cache_write_tokens`, added by
+  `db/migrations/003_event_cache_tokens.sql` (`apply_schema.py` runs `db/migrations/*.sql` in name order after
+  `schema.sql`). Every model call logs them through `log_event` via `llm.usage_fields`. `tokens_in` keeps its old
+  meaning: the whole prompt, cached or not.
+- `python -m cafe_agents.cache_report` (from `agents/`) prints, per mission, model calls, input tokens, tokens read
+  from and written to the cache, and the share of input read from cache. Rows logged before the migration count 0.
+- Tests: `agents/tests/test_structured_and_cache.py`, fake clients only, no live calls.
+
+Nothing here has been measured live: no claim about cache hit rates or savings until `cache_report` shows real runs.
+
 ## Docs to fix (reported, not edited)
 
 - `docs/ARCHITECTURE.md` section 1: the Checker row ("mid or strong") should now say plain code plus one Haiku 5.5

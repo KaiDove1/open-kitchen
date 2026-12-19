@@ -300,22 +300,20 @@ class Checker:
                            problems=problems, checked=checked)
 
     def _claim_check(self, paragraph: str) -> list[Problem]:
-        output_format = {"format": llm.json_format(ClaimReply)}
         if self.model == HAIKU_MODEL:
-            settings = {"max_tokens": MAX_TOKENS, "thinking": {"type": "disabled"}, "output_config": output_format}
+            settings = {"max_tokens": MAX_TOKENS, "thinking": {"type": "disabled"}}
         else:
-            settings = {"max_tokens": OPUS_MAX_TOKENS, "output_config": {"effort": "low", **output_format}}
+            settings = {"max_tokens": OPUS_MAX_TOKENS, "output_config": {"effort": "low"}}
         try:
             self.budget.check(llm.worst_case(self.model, 1000, settings["max_tokens"], 0))
-            timed = llm.create_timed(
-                self.client, model=self.model, system=SYSTEM, **settings,
+            timed = llm.create_structured(
+                self.client, self.model, ClaimReply, SYSTEM, **settings,
                 messages=[{"role": "user", "content": f"<paragraph>\n{paragraph.replace('<', ' ').replace('>', ' ')}\n</paragraph>"}])
             response = timed.response
             cost = llm.cost_of(self.model, response.usage)
             self.budget.add(cost)
             self.rec.log("thought", "Checker asks the model about claims in the paragraph.", model=self.model,
-                         tokens_in=llm.total_input(response.usage),
-                         tokens_out=llm.usage_value(response.usage, "output_tokens"), cost_usd=cost,
+                         cost_usd=cost, **llm.usage_fields(response.usage),
                          payload=timed.latency(stop_reason=response.stop_reason))
             claims = llm.structured_reply(response, ClaimReply).unsupported_claims
             if claims:

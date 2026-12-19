@@ -48,13 +48,15 @@ def create_task(conn, mission_id: str, agent: str, kind: str, input: dict | None
 
 def log_event(conn, mission_id: str, agent: str, type: str, summary: str, *,
               task_id: str | None = None, payload: dict | None = None, model: str | None = None,
-              tokens_in: int = 0, tokens_out: int = 0, cost_usd: float = 0.0) -> int:
+              tokens_in: int = 0, tokens_out: int = 0, cost_usd: float = 0.0,
+              cache_read_tokens: int = 0, cache_write_tokens: int = 0) -> int:
     """Append one step to the event log. The log is append-only so missions can be replayed."""
     row = conn.execute(
         "INSERT INTO events (mission_id, task_id, agent, type, summary, payload, model, "
-        "tokens_in, tokens_out, cost_usd) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
+        "tokens_in, tokens_out, cost_usd, cache_read_tokens, cache_write_tokens) "
+        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
         (mission_id, task_id, agent, type, summary, json.dumps(payload or {}), model,
-         tokens_in, tokens_out, cost_usd),
+         tokens_in, tokens_out, cost_usd, cache_read_tokens, cache_write_tokens),
     ).fetchone()
     return int(row[0])
 
