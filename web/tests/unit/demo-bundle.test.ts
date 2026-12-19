@@ -29,13 +29,37 @@ test("bundle: the mission is a free, ended demo mission", () => {
   assert.ok(DEMO_ENDED_STATUSES.includes(m.status));
 });
 
-test("bundle: 174 events, 7 pins, not truncated, done, owner decided", () => {
-  assert.equal(DEMO_BUNDLE.events.length, 174);
+test("bundle: 185 events, 7 pins, not truncated, done, owner decided", () => {
+  assert.equal(DEMO_BUNDLE.events.length, 185);
   assert.equal(DEMO_BUNDLE.pins.length, 7);
-  assert.equal(DEMO_BUNDLE.totalEvents, 174);
+  assert.equal(DEMO_BUNDLE.totalEvents, 185);
   assert.equal(DEMO_BUNDLE.truncated, false);
   assert.equal(DEMO_BUNDLE.mission.status, "done");
   assert.equal(demoOwnerDecided(DEMO_BUNDLE.events), true);
+});
+
+test("bundle: the checker fails a draft with a reason, the drafter revises, the checker passes the revision, then the approval is requested", () => {
+  const events = DEMO_BUNDLE.events;
+  const at = (agent: string, type: string, text: string) => events.findIndex((e) => e.agent === agent && e.type === type && e.summary.startsWith(text));
+  const failed = at("checker", "finding", "Check of attempt 1 found a problem in the paragraph: back to the drafter");
+  const reason = events.findIndex((e, i) => i < failed && e.agent === "checker" && e.type === "thought" && /plan prices it at/.test(e.summary));
+  const sentBack = events.findIndex((e) => e.type === "handoff" && e.handoffFrom === "checker" && e.handoffTo === "drafter");
+  const revised = at("drafter", "task_started", "Drafter is writing the application again (attempt 2)");
+  const revisedDone = events.findIndex((e, i) => i > revised && e.agent === "drafter" && e.type === "task_finished");
+  const handedBack = events.findIndex((e) => e.type === "handoff" && e.handoffFrom === "drafter" && e.handoffTo === "checker" && e.summary.includes("attempt 2"));
+  const passed = at("checker", "finding", "Check of attempt 2 passed");
+  const requested = events.findIndex((e) => e.type === "approval_requested");
+  const finished = events.findIndex((e) => e.type === "mission_finished");
+  const order = [reason, failed, sentBack, revised, revisedDone, handedBack, passed, requested, finished];
+  order.forEach((n) => assert.ok(n >= 0));
+  assert.deepEqual([...order].sort((a, b) => a - b), order);
+  assert.equal(new Set(order).size, order.length);
+  assert.equal(events.filter((e) => e.agent === "checker" && e.type === "finding" && e.summary.includes("passed")).length, 1);
+  assert.equal(events.filter((e) => e.agent === "drafter" && e.type === "task_started").length, 2);
+  const ids = events.map((e) => BigInt(e.id));
+  ids.forEach((id, i) => i > 0 && assert.ok(id > ids[i - 1]));
+  const times = events.map((e) => Date.parse(e.createdAt));
+  times.forEach((t, i) => i > 0 && assert.ok(t >= times[i - 1]));
 });
 
 test("demoStatusNote: waiting, done with the owner event, done without it", () => {
