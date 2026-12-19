@@ -134,7 +134,7 @@ ${threadHtml}
 ${blocked ? "" : thread.map((_, i) => copyCard(`Thread post ${i + 2}`, "Post it as a reply to the one before.", `thread${i}`, "Copy")).join("")}
 ${blocked ? "" : copyCard("Reply", "Put the link in a reply, not the main post.", "replyText", "Copy reply")}
 ${altText && !blocked ? `<div class="card"><h2>Video alt text</h2><p id="altText">${escape(altText)}</p><button type="button" data-copy="altText">Copy alt text</button></div>` : ""}
-${blocked ? "" : `<div class="card"><h2>Post it</h2><ol><li>Copy the post into X.</li>${hasClip ? `<li>Attach the video: <code>${escape(path.relative(root, clip).replace(/\\/g, "/"))}</code></li><li>Paste the alt text on the video.</li>` : ""}<li>Post, then reply with the code link.</li></ol></div>`}
+${blocked ? "" : `<div class="card"><h2>Post it</h2><ol><li>Copy the post into X.</li>${hasClip ? `<li>Attach the video. Its full path:<br><code id="clipPath">${escape(clip)}</code><br><button type="button" data-copy="clipPath">Copy video path</button></li><li>Paste the alt text on the video.</li>` : ""}<li>Post, then reply with the code link.</li></ol></div>`}
 </aside>
 <p class="note">${hasClip ? "The video uses the project's made-up demo data. " : ""}Drafted by the x-poster agent for ${escape(date)} from that day's commits.</p>
 </div>
