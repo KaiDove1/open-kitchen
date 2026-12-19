@@ -168,7 +168,7 @@ test.describe("draw calls", () => {
     expect(grey).toBeGreaterThan(0);
     expect(grey).toBeLessThanOrEqual(48);
     expect(colour).toBe(grey);
-    expect(night).toBeLessThanOrEqual(21);
+    expect(night).toBeLessThanOrEqual(22);
     expect(night).toBeLessThanOrEqual(grey);
     expect(pixel).toBeLessThanOrEqual(64);
   });
@@ -194,7 +194,7 @@ test.describe("draw calls", () => {
     expect(grey).toBeGreaterThan(0);
     expect(grey).toBeLessThanOrEqual(56);
     expect(colour).toBeLessThanOrEqual(56);
-    expect(night).toBeLessThanOrEqual(27);
+    expect(night).toBeLessThanOrEqual(28);
     expect(pixel).toBeLessThanOrEqual(62);
   });
 });

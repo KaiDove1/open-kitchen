@@ -689,7 +689,8 @@ Run C (robots, colour, clock, toolbar).
   after web-qa found the clock at `z -0.95, y 2.25, size 0.5` read as a pale blob behind the pergola beam in pixel.
   The pixel clock has a dark rim, dark hands and a red second hand. `new Date()` in `useClockAttr`, `LineClock` and
   `RoomProps` is deliberate (Kai asked for a real clock); tests pin time with Playwright's `page.clock`, and the
-  `cafe-look.test.ts` guard against clock reads covers only the look source.
+  `cafe-look.test.ts` guard against clock reads covers only the look source. Superseded by 9.16: the clock now sits on
+  the left wall by the door and shows Eastern Time.
 - /cafe toolbar: a black header with the art, tint and light buttons. The click menu shows a role dot from
   `cafeRoleColor[role]` and a status pill from the idle-day frame (`cafeStatusPill(character)`).
 
@@ -800,8 +801,55 @@ change. Renderer only, no new state.
   once in `app/cafe/neonColours.ts` (`NEON_COLOURS`, building to `THREE.Color`; not the room's `NEON`, which maps a
   building to a colour name). One shared glow canvas texture (`app/cafe/glowTexture.ts`) serves the plug glows and the
   sun. The per-frame plug light update does not allocate.
+- **Energy cord (2026-12-19).** While a robot is plugged in, a glowing tube runs from a socket on the building facade to
+  the robot's back at chest height, in the building's neon colour. Maths in `lib/cafe/plugCord.ts` (unit-tested): ends,
+  a quadratic curve that sags and bows sideways by `out` (0.1 m), and `stepCord` for the 0.3 s shoot-out and 0.25 s
+  retract. `app/cafe/PlugCords.tsx` draws ALL cords as one instanced mesh with a custom shader: the tube is built on the
+  GPU from per-instance start, control and end points, so no geometry is rebuilt per frame. Bright dashes (0.3 m) scroll
+  from the building to the robot, and the plug-in pulse brightens the cord briefly. Reduced motion: no scrolling, a steady
+  glow, and the cord appears and vanishes at once. Numbers in `PLUG.cord`: radius 0.1, `pixelRadius` 0.26, `socketY` 1.4.
+  The per-frame update does not allocate: it walks `CAFE_ROLES`, caches the dock per building and rewrites the ends only
+  when a robot's position changes. At most one cord per role (`CAFE_ROLES.length`).
+- **Draw calls for the cord.** One mesh, front faces only (double-sided transparent meshes cost two calls), 0 calls when
+  nobody is plugged. Measured +1 only while a robot is plugged in. The `/cafe` idle-day night ceiling in
+  `tests/cafe-toolbar.spec.ts` went from 27 to 28 (measured 28). The `/demo` busiest-moment night ceiling went from 21 to 22
+  so a plugged-in moment there cannot fail CI (measured 21; nobody is plugged in at that moment).
+- **Cord route (2026-12-19, rework).** The cord now starts on the building facade (`TOOL_STREET.frontX`, 1.4 m up, at the
+  dock's z) and hangs in an arc to the robot's back at chest height. Depth test is on, so the robot's body hides the plug
+  end. Colour is the neon colour scaled by gain, dash and core, capped per channel, never mixed to white. Alpha is
+  near solid (blending is normal day and night), so it shows as a coloured line over the line-night dots. The ground
+  pool and aura are always drawn at `PLUG.cord.glowKeep` (35%); they only show while a robot is plugged, so the cord
+  stays the brightest thing at the dock. Pixel uses `pixelRadius`.
+- **Facing assumption.** `socketPoint` and the facade plate assume every site faces PI/2 (toward the street).
+- **Known limit.** In pixel the cord is still hard to tell from the neon-lit robots and the green Web building.
 - **Line loop destination.** The line-art cafe loop (`lineTimeline.ts`) sends its one scout (`scout_2`) to the Web
   building. The destination is the constant `LINE_DESTINATION`, not read from data.
+
+### 9.16 Eastern Time clock by the door, a matcha cart, chair legs (2026-12-19, cafe-builder)
+Kai asked for the clock to come out of the door glass and to replace the framed picture by the door, to show both
+hands and digits in Eastern Time, and for a matcha set behind the manager.
+- **Place.** `WALL_CLOCK` (`layout.ts`) is on the left wall (`wall "left"`, `z -0.975`, `y 1.8`, `size 0.42`) where
+  the framed print was; `LEFT_WALL.prints` is empty. A dark digit panel sits under the face (`panel`). The size
+  leaves about 0.065 m to the window and to the chalkboard.
+- **Ticking.** The clock checks every 1 s in both motion modes and reads Eastern Time once per tick
+  (`easternClock`, then `cafeClockHandsFrom` and `cafeClockTextFrom`). Under reduced motion the second hand is hidden,
+  the hands and digits repaint only when the minute text changes, and the click spin does nothing, so the digits
+  never lag the real minute.
+- **Eastern Time.** `easternClock(date)` in `lib/contracts/cafe.ts` uses one module-level `Intl.DateTimeFormat` with
+  `America/New_York` and returns hours, minutes, seconds and `EST`/`EDT`. The hands, the digits and `data-clock`
+  all use it, so the clock shows Eastern Time whatever the viewer's zone. `data-clock-zone` holds `EST` or `EDT`.
+- **Digits.** `lib/cafe/clockDigits.ts` holds the seven-segment layout and `litSegments(text)`. Pixel merges the 28
+  segments and the colon into the clock face geometry and rewrites only their vertex colours when the minute text
+  changes; line draws lit segments in the same `lineSegments`. No draw call added, no per-frame text or texture.
+- **Matcha cart.** `room/matcha.ts`, placed by `MATCHA_STATION` (x -3.95, z -2.4, 1.4 x 0.55 m) behind the manager:
+  tray, matcha-green bowl, whisk on its stand, scoop, tin, iron kettle and a lower shelf. Items are scaled one by one
+  so they read in pixel; whisk and scoop are still below one art pixel at the default camera. Merged into the room
+  meshes. `cafe-matcha.test.ts` checks it clears the manager and every walk path.
+- **Chair legs.** The upholstered chair's legs were 0.2 m under a seat starting at 0.37 m; they now reach the seat.
+- **Facade sockets.** Each tool building has a dark plate with a neon inset at every dock, 1.4 m up on the facade,
+  where the cord in 9.15 starts.
+- **Tests.** `cafe-clock.spec` pins UTC instants (10:10 EDT in June, 10:10 EST in January) and checks a Tokyo browser
+  still shows Eastern Time.
 
 ## Sources
 - Blender glTF exporter options for 5.2: https://github.com/KhronosGroup/glTF-Blender-IO/blob/blender-v5.2-release/addons/io_scene_gltf2/__init__.py

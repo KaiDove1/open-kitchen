@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CAFE_ROBOT_ANTENNAS, CAFE_ROBOT_GEAR, CAFE_ROBOT_HEADS, CAFE_ROBOT_LOOKS } from "../../lib/contracts/cafeLook.ts";
-import { CAFE_CLOCK, cafeClockHands, cafeClockText } from "../../lib/contracts/cafe.ts";
+import { CAFE_CLOCK, cafeClockHands, cafeClockText, easternClock } from "../../lib/contracts/cafe.ts";
+import { SEGMENT_COUNT, litSegments } from "../../lib/cafe/clockDigits.ts";
 import { cafeRoleColor } from "../../lib/theme.ts";
 import { LINE_STYLE } from "../../lib/cafe/lineStyle.ts";
-import { WALL_CLOCK } from "../../lib/cafe/layout.ts";
+import { FLOOR, WALL_CLOCK } from "../../lib/cafe/layout.ts";
 
 const ROLES = ["manager", "scout_1", "scout_2", "scout_3", "menu", "analyst", "pricer", "forecaster", "drafter", "checker"] as const;
 
@@ -83,39 +84,63 @@ test("role colours: every pair differs by Delta-E 76 of at least 15", () => {
 
 const deg = (rad: number) => (rad * 180) / Math.PI;
 
-test("clock: 15:30:45 gives hour 105.375, minute 184.5 and second 270 degrees", () => {
-  const h = cafeClockHands(new Date(2026, 5, 1, 15, 30, 45));
+const easternSummer = (hour: number, minute = 0, second = 0) => new Date(Date.UTC(2026, 5, 1, hour + 4, minute, second));
+const easternWinter = (hour: number, minute = 0, second = 0) => new Date(Date.UTC(2026, 11, 1, hour + 5, minute, second));
+
+test("clock: 15:30:45 Eastern gives hour 105.375, minute 184.5 and second 270 degrees", () => {
+  const h = cafeClockHands(easternSummer(15, 30, 45));
   assert.ok(Math.abs(deg(h.hour) - 105.375) < 1e-9);
   assert.ok(Math.abs(deg(h.minute) - 184.5) < 1e-9);
   assert.ok(Math.abs(deg(h.second!) - 270) < 1e-9);
 });
 
-test("clock: noon and midnight put every hand at 0", () => {
+test("clock: noon and midnight Eastern put every hand at 0", () => {
   for (const hour of [12, 0]) {
-    const h = cafeClockHands(new Date(2026, 5, 1, hour, 0, 0));
+    const h = cafeClockHands(easternSummer(hour));
     assert.deepEqual([h.hour, h.minute, h.second], [0, 0, 0]);
   }
 });
 
 test("clock: reduced motion drops the second hand and holds the hands for a whole minute", () => {
-  const first = cafeClockHands(new Date(2026, 5, 1, 10, 10, 0), true);
+  const first = cafeClockHands(easternSummer(10, 10, 0), true);
   assert.equal(first.second, null);
-  for (let s = 0; s < 60; s++) assert.deepEqual(cafeClockHands(new Date(2026, 5, 1, 10, 10, s), true), first);
+  for (let s = 0; s < 60; s++) assert.deepEqual(cafeClockHands(easternSummer(10, 10, s), true), first);
 });
 
-test("clock: the text is HH:MM, 24 hours, zero padded", () => {
-  assert.equal(cafeClockText(new Date(2026, 5, 1, 9, 5, 59)), "09:05");
-  assert.equal(cafeClockText(new Date(2026, 5, 1, 0, 0, 0)), "00:00");
-  assert.equal(cafeClockText(new Date(2026, 5, 1, 23, 59, 0)), "23:59");
+test("clock: the text is HH:MM, 24 hours, zero padded, in Eastern Time", () => {
+  assert.equal(cafeClockText(easternSummer(9, 5, 59)), "09:05");
+  assert.equal(cafeClockText(easternSummer(0, 0, 0)), "00:00");
+  assert.equal(cafeClockText(easternSummer(23, 59, 0)), "23:59");
+  assert.equal(cafeClockText(easternWinter(7, 45, 0)), "07:45");
+});
+
+test("clock: easternClock names EDT in summer and EST in winter, whatever the viewer's zone", () => {
+  assert.deepEqual(easternClock(easternSummer(10, 10, 30)), { hours: 10, minutes: 10, seconds: 30, zone: "EDT" });
+  assert.deepEqual(easternClock(easternWinter(10, 10, 30)), { hours: 10, minutes: 10, seconds: 30, zone: "EST" });
+});
+
+test("clock: easternClock switches zone and hour exactly at the spring and autumn changes", () => {
+  const at = (iso: string) => easternClock(new Date(iso));
+  assert.deepEqual(at("2026-03-08T06:59:59Z"), { hours: 1, minutes: 59, seconds: 59, zone: "EST" });
+  assert.deepEqual(at("2026-03-08T07:00:00Z"), { hours: 3, minutes: 0, seconds: 0, zone: "EDT" });
+  assert.deepEqual(at("2026-11-01T05:59:59Z"), { hours: 1, minutes: 59, seconds: 59, zone: "EDT" });
+  assert.deepEqual(at("2026-11-01T06:00:00Z"), { hours: 1, minutes: 0, seconds: 0, zone: "EST" });
+});
+
+test("clock: the digits light the right segments", () => {
+  const lit = (text: string) => litSegments(text).map((on) => (on ? 1 : 0)).join("");
+  assert.equal(litSegments("12:34").length, SEGMENT_COUNT);
+  assert.equal(lit("88:88"), "1".repeat(SEGMENT_COUNT));
+  assert.equal(lit("10:10").slice(0, 14), "01100001111110");
 });
 
 test("clock: the timings and the wall clock size follow the plan", () => {
   assert.equal(CAFE_CLOCK.tickMs, 1000);
-  assert.equal(CAFE_CLOCK.reducedTickMs, 60000);
   assert.equal(CAFE_CLOCK.testAttr, "data-clock");
-  assert.ok(WALL_CLOCK.size >= 0.5 && WALL_CLOCK.size <= 0.8);
+  assert.ok(WALL_CLOCK.size >= 0.4 && WALL_CLOCK.size <= 0.8);
+  assert.equal(CAFE_CLOCK.zoneAttr, "data-clock-zone");
+  assert.equal(CAFE_CLOCK.timeZone, "America/New_York");
   assert.ok(WALL_CLOCK.y + WALL_CLOCK.size / 2 <= 2.58);
-  assert.ok(WALL_CLOCK.y - WALL_CLOCK.size / 2 > 0.9);
-  assert.ok(Math.abs(WALL_CLOCK.z) + WALL_CLOCK.size / 2 < 3.5);
-  assert.ok(Math.abs(WALL_CLOCK.z) - WALL_CLOCK.size / 2 > 0);
+  assert.ok(WALL_CLOCK.panel.y - WALL_CLOCK.panel.height / 2 > 0.9);
+  assert.ok(Math.abs(WALL_CLOCK.z) + WALL_CLOCK.panel.width / 2 < FLOOR.depth / 2);
 });

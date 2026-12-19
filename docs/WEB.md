@@ -724,7 +724,7 @@ black header. No new route, no package, no schema change, no new event, no new d
 Contracts (web-architect, done; all additive, so no crew member's code breaks before it updates):
 | Piece | File | Produced by | Read by |
 | --- | --- | --- | --- |
-| `CAFE_CLOCK` (`tickMs` 1000, `reducedTickMs` 60000, `testAttr` "data-clock"), `CafeClockHands`, `cafeClockHands(date, reducedMotion = false)`, `cafeClockText(date)` | `web/lib/contracts/cafe.ts` | web-architect | cafe-builder (pixel `WallClock`), cafe-3d (line hands, `data-clock`), web-qa |
+| `CAFE_CLOCK` (`tickMs` 1000, `testAttr` "data-clock", `zoneAttr` "data-clock-zone", `timeZone` "America/New_York"), `CafeClockHands`, `cafeClockHands(date, reducedMotion = false)`, `cafeClockText(date)` | `web/lib/contracts/cafe.ts` | web-architect | cafe-builder (pixel `WallClock`), cafe-3d (line hands, `data-clock`), web-qa |
 | `CAFE_ROBOT_HEADS`, `CAFE_ROBOT_ANTENNAS`, `CAFE_ROBOT_GEAR`, `CafeRobotHead`, `CafeRobotAntenna`, `CafeRobotGear`, `CafeRobotLook`, `CafeRobotLookTable`, `CAFE_ROBOT_LOOKS` (one fixed look per role) | `web/lib/contracts/cafeLook.ts` | web-architect | cafe-3d (`agentGeometry.ts`), web-qa |
 | `cafeRoleColor` (one colour per role, `satisfies Record<CafeRole, string>`) | `web/lib/theme.ts` | web-architect | cafe-3d (line robots in the Colour tint), web-qa. web-ui may later show it as a dot in the staff list; not in this follow-up |
 
@@ -844,8 +844,8 @@ faces +x, so both default cameras see it) and comes alive.
   spot is clear of the beam and below the wood rail (2.58); it has a dark rim, dark hands and a red second hand.
 - The shell's `clock()` keeps its frame, face and four ticks and loses its two fixed hands (they would show behind
   the live ones in pixel and be wrong in line).
-- Pixel (cafe-builder, `WallClock`): in `useFrame`, recompute only when `CAFE_CLOCK.tickMs` (reduced motion:
-  `reducedTickMs`) has passed since the last time, set the hands from `cafeClockHands(new Date(), reduced)` with
+- Pixel (cafe-builder, `WallClock`): in `useFrame`, recompute only when `CAFE_CLOCK.tickMs` has passed since the last time
+  (reduced motion: repaint only when the minute text changes; see CAFE_VIEW 9.16), read `easternClock(new Date())` once and set the hands from `cafeClockHandsFrom(eastern, reduced)` with
   `rotation.z = -angle`. Add a thin second hand (+1 draw call; hidden under reduced motion). The click spin adds one
   full turn to the minute hand and ends on the real time; no spin under reduced motion. Read the media query once on
   mount.

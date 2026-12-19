@@ -2,6 +2,13 @@
 
 Newest first.
 
+## 2026-12-19: wall clock by the door, a matcha cart and energy cords
+
+- The wall clock moved to the frame by the door and now shows Eastern Time digits.
+- A matcha cart stands behind the manager, the armchair legs are fixed, and each tool building has a facade socket.
+- Glowing energy cords run from each building's socket into a plugged-in robot.
+- New unit and browser tests cover the clock face, the matcha set and the cords; the cafe view and web docs are updated.
+
 ## 2026-12-18 (late): a daily X post and demo clip drafter
 
 - A new build-crew agent, x-poster, drafts one X post a day and a 15-20 s demo clip of the cafe. Kai posts by hand.
