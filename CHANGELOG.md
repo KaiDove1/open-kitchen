@@ -10,6 +10,8 @@ Newest first.
 - A private preview page shows the day's post, clip, reply and alt text for Kai to check; the clip is now cropped to the cafe and capped at 25 s.
 - Daily posts are numbered (Day N) in the first-person voice, saying "small matcha business"; the preview page shows the full video path with a copy button.
 - The clock tests now fast-forward the timers instead of replaying every frame, so the 8 specs take seconds and no longer hit the 90 s limit on CI.
+- The four tool buildings are spaced out along the street with street decor, the Square building has a roof logo, the Web building is new, and a phone pole stands by the post box.
+- Robots light up in their building's neon colour while docked, and the Weather sun now glows.
 
 ## 2026-12-18 (evening): a street of buildings, coloured robots, a clock and a new toolbar
 

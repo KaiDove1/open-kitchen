@@ -724,9 +724,11 @@ It is a placeholder for a future phone tool: no agent visits it. The plan is in 
 
 - **Site.** It replaces the last west backdrop building. Position `[-11.8, 0, -4.5]`, facing pi/2, footprint `[1.2, 1.6]`
   (x -12.4 to -11.2, z -5.3 to -3.7).
-- **Pole.** A futuristic telephone pole at x -11.4, z -5.0. It has a thicker shaft, glowing lime bands at y 1.2 and 2.2, a
-  crossarm with three glowing nubs at y 2.7, and a tilted holo dish up to about 3.08 m. Cables run to Square's roof corner,
-  at least 2.4 m up.
+- **Pole.** A futuristic telephone pole. It first stood at x -11.4, z -5.0. By Kai's choice on 2026-12-18 it moved to beside
+  the red post box at the cafe's front-door corner, at `TELEPHONE_POLE` (x -6.5, z 4.1) in `layout.ts`, with two cables to the
+  cafe roof edge (x -5.55). It has a thicker shaft, glowing lime bands at y 1.2 and 2.2, a crossarm with three glowing nubs
+  at y 2.7, and a tilted holo dish up to about 3.08 m. `TELEPHONE_POLE_HALF` (x 1, z 0.4) is its footprint half-size
+  (shaft, crossarm and cable start), used by the street test.
 - **Booth.** Glass, at z -4.6 to -3.7, with a handset and a holo screen inside.
 - **Slot and sign.** One slot (the site's stand) at `[-10.6, 0, -3.95]`, set with the new optional `slotZ` on `ToolSpot`.
   `docks` is `{}` and `BUILDING_VISITORS.phone` is `[]`, so no agent walks there. The sign is at z -3.95. The accent is
@@ -742,6 +744,64 @@ web-qa results for follow-ups 4 and 5 (headless, software GL, busiest moment). T
 - `/cafe`: line 52, night 21 to 24, pixel 58.
 - Test ceilings: `/demo` grey 48 and pixel 64; `/cafe` line 56, night 26, pixel 62.
 - New specs: `cafe-street`, `cafe-clock` and `cafe-toolbar`, all on the CI list.
+
+### 9.14b Street respacing, decor and building changes (2026-12-18, cafe-builder)
+
+Section 9.13 and 9.14 give the first street numbers; these replace them where they differ.
+- **Respacing.** Each building has a `TOOL_SPOTS` entry (centre z, reach, sign height and reach) and a `DOCK_ZS` entry (dock
+  z values in `BUILDING_VISITORS` order) in `layout.ts`: Square z -2.2 (docks -1.4, -2.2, -3.0), Web 0.8 (2.0, 1.2, 0.4, -0.4),
+  Weather 3.35 (3.35), Calendar 5.65 (5.65), Phone -4.8 (slot z -4.25, no docks). `BUILDING_SCALE` (1.35) moved from
+  `toolBuildings.ts` to `layout.ts`. `TOOL_STREET.z1` changed from 6.5 to 7.2 (the road and near pavement run further
+  south). The gaps are limited by the 9 m walk cap: a path from the door to any dock must stay within it, so the buildings
+  cannot be spread further.
+- **Street decor.** `STREET_DECOR` in `layout.ts` is the list (kind, position, optional turn): trees, lamp posts, a bike rack,
+  bollards, a bin and a bench on the far and near strips. `web/app/cafe/room/streetDecor.ts` has one small maker per kind and
+  places every item. Kinds: tree, planter, bench, bikeRack, bollards, lampPost, bin.
+- **Square.** The logo now sits on the roof (`squareLogo` in `toolBuildings.ts`); the old `squareMark` is removed.
+- **Web.** Redesigned as a data centre: a cooler block with a neon trim in the Web accent on the front.
+- **Weather.** The sun is a mount on the building: `WEATHER_SUN_LOCAL` (x, y, radius) in the building's own units and
+  `WEATHER_SUN` (world position, scaled by `BUILDING_SCALE`) in `layout.ts`. cafe-3d's sun glow (9.15) reads `WEATHER_SUN`.
+- **Neon docks.** Each dock pad has a neon strip in its building's colour. The names are the `NEON` map in
+  `room/colours.ts`: `neonSquare`, `neonWeb`, `neonWeather`, `neonCalendar`, `neonPhone`, each set to that building's
+  `cafeBuildingAccent`.
+- **Imports.** `room/colours.ts` imports `lib/contracts/cafe.ts` and `lib/theme.ts` by relative path, because the
+  plain Node unit runner cannot resolve the `@/` alias from that file.
+- **Night draw-call ceilings.** The line night ceilings in `tests/cafe-toolbar.spec.ts` went from 20 to 21 (`/demo` at
+  its busiest) and from 26 to 27 (`/cafe` over the idle day) on 2026-12-18. The plug-in glow adds two instanced meshes
+  (ground pools and upright auras) and the sun one merged mesh; merging the pools and auras would need hand-written
+  billboard shaders to save one call.
+
+### 9.15 Plugged in: neon at the dock, and a lit sun (2026-12-18, follow-up 7)
+
+Kai: bots at a building should look "plugged in", lit in that building's colour; the Weather sun should glow. No camera
+change. Renderer only, no new state.
+- **Rule.** A robot is plugged in when its state is `away`, it is not walking, and it has a `destination` building
+  (`plugBuilding` in `web/lib/cafe/plugGlow.ts`, unit-tested). It then lights in THAT building's accent
+  (`cafeBuildingAccent`, brightened by `neonColour`: same hue, more saturation and lightness). An `away` robot with no
+  destination (outside) keeps the old accent glow. Working at the desk is unchanged.
+- **Short pulse.** On plugging in, `trackPlug` gives a pulse that fades from 1 to 0 over 0.7 s (flash towards white,
+  bigger glow).
+- **Line.** Day: the body becomes a flat neon-coloured copy of the solid (a second mesh, hidden otherwise, so vertex
+  colours never shift the hue), dark neon edges, the back-face halo in neon. Night: dots turn neon and 1.4x bigger.
+  Both: one instanced mesh of soft ground pools and one of soft upright auras behind each plugged robot
+  (`app/cafe/PlugGlows.tsx`, 2 draw calls total, 0 when nobody is plugged). Day uses normal blending, night additive.
+- **Pixel.** The blueprint look is swapped for a neon solid (same figure, vertex colours times the neon colour plus
+  emissive) while plugged. The same pools and auras. Five fixed point lights, one per building, with intensity from
+  the number of robots docked there (`app/cafe/PlugLights.tsx`; the count never changes, so no shader recompiles).
+- **Sun.** `app/cafe/SunGlow.tsx` at `WEATHER_SUN`: a bright disc over the room's sun, a soft halo on the wall, a warm
+  pool on the ground (all three are one merged mesh with per-vertex colour and alpha, so 1 draw call; the disc uses the texture's solid centre). Pixel adds one warm point light. Night is brighter. Numbers in `lib/cafe/sunGlow.ts`.
+- **Where it is mounted.** `LineAgents` (line, both pages), `CafeReplay` (pixel `/demo`), `SunGlow` also in
+  `CafeCanvas` pixel (the `/cafe` desk view, where robots do not walk, so only the sun shows there).
+- **Draw calls (web-qa spec, headless).** `/demo` peak: line day 52, line night 24, pixel 64 (day and night).
+  `/cafe`: line 47, pixel 61. Budgets: line 80, pixel 150.
+- **Test.** `cafe-street.spec.ts` "every docked robot glows in its building's accent colour" now polls the chest hue
+  against the Web accent (within 20 degrees) instead of a fixed time.
+- **One tuning place.** All plug-in glow numbers live in `PLUG` in `lib/cafe/plugGlow.ts`. The neon colours are built
+  once in `app/cafe/neonColours.ts` (`NEON_COLOURS`, building to `THREE.Color`; not the room's `NEON`, which maps a
+  building to a colour name). One shared glow canvas texture (`app/cafe/glowTexture.ts`) serves the plug glows and the
+  sun. The per-frame plug light update does not allocate.
+- **Line loop destination.** The line-art cafe loop (`lineTimeline.ts`) sends its one scout (`scout_2`) to the Web
+  building. The destination is the constant `LINE_DESTINATION`, not read from data.
 
 ## Sources
 - Blender glTF exporter options for 5.2: https://github.com/KhronosGroup/glTF-Blender-IO/blob/blender-v5.2-release/addons/io_scene_gltf2/__init__.py

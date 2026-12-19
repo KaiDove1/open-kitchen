@@ -10,7 +10,7 @@ import { buildTimeline } from "../lib/replay/timeline";
 import { seatPoint } from "../lib/cafe/tripRoute";
 import { TOOL_BUILDING_SITES } from "../lib/cafe/layout";
 import { LINE_STYLE } from "../lib/cafe/lineStyle";
-import { cafeRoleColor } from "../lib/theme";
+import { cafeBuildingAccent, cafeRoleColor } from "../lib/theme";
 import { agentPoints, hexHue, hueGap, nearest, openScenePage, pinIdleDayTime, sampleColour, waitFrames, watchPage } from "./helpers/cafeScene";
 
 test.setTimeout(120_000);
@@ -182,15 +182,21 @@ test.describe("docked robots", () => {
 
 test.describe("robot colour by day", () => {
   for (const tint of ["grey", "colour"] as const) {
-    test(`${tint}: every docked robot glows within 20 degrees of the working accent`, async ({ page }) => {
+    test(`${tint}: every docked robot glows in its building's accent colour`, async ({ page }) => {
       await useTint(page, tint);
       await openDocked(page);
       await expect(page.locator(`[${CAFE_LINE_TINT.testAttr}]`)).toHaveAttribute(CAFE_LINE_TINT.testAttr, tint);
-      const accent = hexHue(LINE_STYLE.accent);
+      const accent = hexHue(cafeBuildingAccent.web);
       for (const role of WEB_VISITORS) {
-        const colour = await sampleColour(page, await dockedPoint(page, role));
-        expect(colour.s, `${role} chest has colour`).toBeGreaterThan(0.2);
-        expect(hueGap(colour.h, accent), `${role} chest hue ${colour.h.toFixed(0)}`).toBeLessThanOrEqual(20);
+        await expect
+          .poll(
+            async () => {
+              const colour = await sampleColour(page, await dockedPoint(page, role));
+              return colour.s > 0.2 ? Math.round(hueGap(colour.h, accent)) : 360;
+            },
+            { message: `${role} chest hue is the Web accent`, timeout: 15_000 },
+          )
+          .toBeLessThanOrEqual(20);
       }
     });
   }

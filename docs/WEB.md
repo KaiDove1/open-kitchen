@@ -586,11 +586,12 @@ uses `cafeBuildingStand(site)`, today's point.
   does not depend on length, so `buildCafeTimeline` and every frame stay exactly as they are; only positions change.
   `doorOpenness` is unaffected (every leg still passes `WP_OUTSIDE`, and dock paths change only after it).
 
-**The glow at a building (cafe-3d, renderer only, no new state).** In `LineAgents`' `stepAgent`, an agent glows
-orange when `state === "working"` OR (`state === "away"` AND not walking): exactly the working look (white to accent
-lerp with the slow pulse, accent edges, accent night dots). Walking keeps today's look plus the dashed ring. Pixel is
-unchanged. This is the text-free picture of "it is at the MCP server now"; the staff list already says "(at the Square
-building)".
+**The glow at a building (cafe-3d, renderer only, no new state).** Changed in follow-up 7 (docs/CAFE_VIEW.md 9.15). In
+`LineAgents`' `stepAgent`, an agent is plugged in when `state === "away"`, not walking, with a `destination` (the frame
+now carries it): it lights in that building's neon accent (`neonColour(cafeBuildingAccent[id])`), not the generic orange.
+An `away` agent with no destination, or a working agent, keeps the old orange working look. Walking keeps today's look
+plus the dashed ring. Pixel swaps its blueprint body for a neon solid while plugged. Both styles add ground pools,
+upright auras and (pixel) per-building point lights. The staff list already says "(at the Square building)".
 
 **Depth (cafe-3d, line day only).** About 2 more draw calls (line about 40 now, about 42 after; budget
 `LINE_STYLE.drawCallBudget` 80). No hatching, no thick lines.
@@ -814,10 +815,10 @@ facing +x, z -6.5..6.2, with the far sidewalk x -11.2..-10.0, the road x -10.0..
 - Colour, ONLY in the Colour tint: the body and head panels take `cafeRoleColor[role]` mixed onto white (start at 0.55);
   the face and edges stay as they are. The grey tint keeps today's white robots. This replaces follow-up 4's "agents
   stay white" (D-051); the halo below keeps orange meaning "working".
-- The glow over a coloured robot: when an agent glows (working, or at a building and not walking), the body lerps
+- The glow over a coloured robot: when an agent glows (working, or away with no building), the body lerps
   from its resting colour (white or the role tint) to `LINE_STYLE.accent` with today's pulse, its edges turn accent,
   AND a halo shows: a second mesh per agent on the SAME solid geometry, `side: BackSide`, colour `LINE_STYLE.accent`,
-  scaled about 1.12 around the body centre, visible only while glowing (day, both tints). A hidden mesh costs no
+  scaled about 1.12 around the body centre, visible only while glowing (day, both tints). A plugged-in robot (at a building) uses the neon rule above instead. A hidden mesh costs no
   draw call; worst case all 10 glow, +10 (line stays under 80). Night: today's accent dots, no halo.
 - Colour rules (checked by web-qa): every `cafeRoleColor` hue is at least 60 degrees from `LINE_STYLE.accent` (#e8594a,
   hue about 6) and from `LINE_STYLE.night.accent` (no red, orange or pink); every pair differs by Delta-E (CIE76) at
@@ -970,11 +971,26 @@ over the 5% limit). Site numbers (world metres, after `BUILDING_SCALE` 1.35):
 | `footprint` | `[1.6, 1.2]`: along the street z -5.3..-3.7, depth x -12.4..-11.2. 0.41 m from Square (-3.29), 0.3 m from the north road (z -5.6) |
 | `height` | 3.1 (the pole's highest point, dish included; the line camera's frame top is the limit) |
 | booth | centre z -4.15, 0.9 x 0.9 m (z -4.6..-3.7, x -12.1..-11.2), 2.3 m tall to the roof top, open doorway facing +x |
-| pole | at x -11.7, z -4.95; shaft top 2.9; crossarm at y 2.7 along z (z -5.3..-4.6); dish or antenna to at most 3.1 |
+| pole | (moved, see the note after this table) at x -11.7, z -4.95; shaft top 2.9; crossarm at y 2.7 along z (z -5.3..-4.6); dish or antenna to at most 3.1 |
 | `sign` | `[-11.15, 2.45, -4.15]` (on the booth's roof front, facing +x; `sign[1] >= 1.8`, in front of the front line, centred on the booth, not the footprint) |
 | stand (the slot) | `[-10.6, 0, -4.15]` on the far sidewalk, in front of the booth doorway; 1.25 m from the nearest dock (pricer at Square, z -2.9) |
 | `docks` | `{}` |
 | `path` | `[WP_OUTSIDE, [-10.1, 0, DOOR.z], [-10.1, 0, -4.15], [-10.6, 0, -4.15]]` (about 9.5 m; no visitor walks it today) |
+
+Update 2026-12-18 (Kai's choice, cafe-builder): the pole moved from the far street to beside the red post box at the cafe's
+front-door corner, at `TELEPHONE_POLE` (x -6.5, z 4.1) in `web/lib/cafe/layout.ts`, with two cables to the cafe roof edge
+(x -5.55). Its footprint half-sizes are `TELEPHONE_POLE_HALF` (x 1, z 0.4). The cable-to-Square-corner line below is out of
+date.
+
+Street respacing (2026-12-18, cafe-builder): the buildings are spread by the `TOOL_SPOTS` table (centre z, reach, sign) and
+the `DOCK_ZS` table (dock z per visitor role) in `layout.ts`: Square z -2.2, Web 0.8, Weather 3.35, Calendar 5.65, Phone
+-4.8 (slot z -4.25). `BUILDING_SCALE` (1.35) moved from `toolBuildings.ts` to `layout.ts`, and `TOOL_STREET.z1` changed
+from 6.5 to 7.2. The 9 m walk cap from the door limits how far apart the buildings and docks can be. `STREET_DECOR` (in
+`layout.ts`) lists the trees, lamp posts, bike rack, bollards, bin and bench; `web/app/cafe/room/streetDecor.ts` builds them.
+Other changes: the Square logo is on the roof (the old `squareMark` is removed); Web is redesigned as a data centre with a
+neon trim; Weather has a sun mount (`WEATHER_SUN_LOCAL` and `WEATHER_SUN` in `layout.ts`); each dock has a neon strip using
+the `NEON` colour names (`neonSquare`, `neonWeb`, `neonWeather`, `neonCalendar`, `neonPhone`) in `room/colours.ts`. Details
+are in `docs/CAFE_VIEW.md` 9.14 and 9.14b.
 
 - `toolSite` takes the site's z for the stand and the sign; phone needs them at the booth (z -4.15), not the
   footprint centre (-4.5). Add an optional `slotZ` (or similar) to `ToolSpot`, or write the phone site out by hand;

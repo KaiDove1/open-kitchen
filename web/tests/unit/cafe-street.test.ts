@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { TOOL_BUILDING_SITES, TOOL_STREET, WP_OUTSIDE, FLOOR, DOOR } from "../../lib/cafe/layout.ts";
+import { TOOL_BUILDING_SITES, TOOL_STREET, WP_OUTSIDE, FLOOR, DOOR, TELEPHONE_POLE, TELEPHONE_POLE_HALF } from "../../lib/cafe/layout.ts";
 import { BUILDING_VISITORS, CAFE_BUILDING_IDS, CAFE_DOCK, TOOL_BUILDINGS, cafeBuildingDock, cafeBuildingStand } from "../../lib/contracts/cafe.ts";
 import type { CafeBuildingId, CafeRole } from "../../lib/contracts/cafe.ts";
 import { legLength, legPath } from "../../lib/cafe/tripRoute.ts";
@@ -144,6 +144,7 @@ test("street: nothing taller than 0.3 m stands on the west road or the front sid
     for (const b of list) {
       const top = b.at[1] + b.size[1] / 2;
       if (top <= 0.3 || b.glass && b.at[1] - b.size[1] / 2 > 0.3) continue;
+      if (Math.abs(b.at[0] - TELEPHONE_POLE.x) <= TELEPHONE_POLE_HALF.x && Math.abs(b.at[2] - TELEPHONE_POLE.z) <= TELEPHONE_POLE_HALF.z) continue;
       const c = Math.abs(Math.cos(b.turn));
       const s = Math.abs(Math.sin(b.turn));
       const hx = (b.size[0] * c + b.size[2] * s) / 2;
