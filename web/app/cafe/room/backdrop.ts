@@ -1,4 +1,4 @@
-import { FLOOR, WALL, variant } from "@/lib/cafe/layout";
+import { FLOOR, TOOL_STREET, WALL, variant } from "@/lib/cafe/layout";
 import { Pen, type Block } from "./block";
 import type { ColourName } from "./colours";
 import { rotunda } from "./rotunda";
@@ -6,7 +6,6 @@ import { rotunda } from "./rotunda";
 const X0 = -FLOOR.width / 2;
 const X1 = FLOOR.width / 2;
 const Z0 = -FLOOR.depth / 2;
-const Z1 = FLOOR.depth / 2;
 const T = WALL.thickness;
 
 const FRONTS: ColourName[] = ["brick", "cream", "sageDark", "tileRed", "labGrey", "navy", "wood"];
@@ -78,7 +77,7 @@ export function buildBackdrop(): { blocks: Block[]; bulbs: Block[] } {
   const p = new Pen();
   const bulbPen = new Pen();
   const farWest = X0 - 4.5;
-  p.slab(farWest - 1.2, farWest, -0.2, -0.02, Z0 - 6, Z1 + 3, "kerb");
+  p.slab(farWest - 1.2, farWest, -0.2, -0.02, Z0 - 6, TOOL_STREET.z1, "kerb");
   p.slab(farWest - 1.2, X1 + 0.15, -0.2, -0.02, Z0 - 2.1, Z0 - T, "kerb");
   p.slab(farWest - 1.2, X1 + 0.15, -0.2, -0.04, Z0 - 4.3, Z0 - 2.1, "street");
   p.slab(farWest - 1.2, X1 + 0.15, -0.2, -0.02, Z0 - 5.3, Z0 - 4.3, "kerb");

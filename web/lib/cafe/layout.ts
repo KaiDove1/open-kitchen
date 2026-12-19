@@ -237,7 +237,7 @@ export const TOOL_STREET = {
   road: { x0: -10.0, x1: -7.7 },
   nearWalk: { x0: -7.7, x1: -5.65 },
   z0: -3.65,
-  z1: 6.5,
+  z1: 7.2,
   frontWalk: { x1: 5.65, z0: 3.65, z1: 5.15 },
   crossing: { z0: DOOR.z - 0.4, z1: DOOR.z + 0.4 },
   lane: { z0: DOOR.z - 0.3, z1: DOOR.z + 0.3 },
@@ -245,19 +245,21 @@ export const TOOL_STREET = {
 
 type ToolSpot = { z: number; reach: number; signY: number; signReach: number; slotZ?: number };
 
+export const BUILDING_SCALE = 1.35;
+
 const TOOL_SPOTS: Record<CafeBuildingId, ToolSpot> = {
-  square: { z: -2.1, reach: 1.27, signY: 2.63, signReach: 1.0 },
-  web: { z: 0.7, reach: 1.42, signY: 2.43, signReach: 1.04 },
-  weather: { z: 3.0, reach: 1.04, signY: 2.43, signReach: 0.79 },
-  calendar: { z: 5.0, reach: 0.96, signY: 1.89, signReach: 0.93 },
-  phone: { z: -4.5, reach: 0.6, signY: 2.45, signReach: 0.6, slotZ: -3.95 },
+  square: { z: -2.2, reach: 1.27, signY: 2.63, signReach: 1.0 },
+  web: { z: 0.8, reach: 1.42, signY: 2.43, signReach: 1.04 },
+  weather: { z: 3.35, reach: 1.04, signY: 2.43, signReach: 0.79 },
+  calendar: { z: 5.65, reach: 0.96, signY: 1.89, signReach: 0.93 },
+  phone: { z: -4.8, reach: 0.6, signY: 2.45, signReach: 0.6, slotZ: -4.25 },
 };
 
 const DOCK_ZS: Record<CafeBuildingId, readonly number[]> = {
-  square: [-1.3, -2.1, -2.9],
-  web: [1.9, 1.1, 0.3, -0.5],
-  weather: [3.0],
-  calendar: [5.0],
+  square: [-1.4, -2.2, -3.0],
+  web: [2.0, 1.2, 0.4, -0.4],
+  weather: [3.35],
+  calendar: [5.65],
   phone: [],
 };
 
@@ -292,3 +294,34 @@ export const TOOL_BUILDING_SITES: CafeBuildingSites = {
   calendar: toolSite("calendar", [1.9, 1.8], 4.2),
   phone: toolSite("phone", [1.2, 1.6], 3.1),
 };
+
+export const WEATHER_SUN_LOCAL = { x: 0.18, y: 2.3, radius: 0.36 } as const;
+
+const weatherSite = TOOL_BUILDING_SITES.weather;
+export const WEATHER_SUN: Vec3 = [
+  weatherSite.at[0],
+  WEATHER_SUN_LOCAL.y * BUILDING_SCALE,
+  weatherSite.at[2] - WEATHER_SUN_LOCAL.x * BUILDING_SCALE,
+];
+
+export type StreetDecorKind = "tree" | "planter" | "bench" | "bikeRack" | "bollards" | "lampPost" | "bin";
+export type StreetDecor = { kind: StreetDecorKind; at: Vec3; turn?: number };
+
+const FAR_STRIP_X = -10.95;
+const NEAR_STRIP_X = -6.3;
+const FACE_FAR_FROM_NEAR = -Math.PI / 2;
+
+export const TELEPHONE_POLE = { x: -6.5, z: 4.1 } as const;
+export const TELEPHONE_POLE_HALF = { x: 1, z: 0.4 } as const;
+
+export const STREET_DECOR: StreetDecor[] = [
+  { kind: "tree", at: [FAR_STRIP_X, 0, -3.7] },
+  { kind: "lampPost", at: [FAR_STRIP_X, 0, -0.7] },
+  { kind: "bikeRack", at: [FAR_STRIP_X, 0, 2.3] },
+  { kind: "lampPost", at: [FAR_STRIP_X, 0, 4.4] },
+  { kind: "tree", at: [FAR_STRIP_X, 0, 6.9] },
+  { kind: "bollards", at: [-10.5, 0, 6.95] },
+  { kind: "bin", at: [NEAR_STRIP_X, 0, 5.45] },
+  { kind: "bench", at: [NEAR_STRIP_X, 0, 6.15], turn: FACE_FAR_FROM_NEAR },
+  { kind: "tree", at: [NEAR_STRIP_X, 0, 6.95] },
+];
