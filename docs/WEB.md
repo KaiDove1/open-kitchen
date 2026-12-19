@@ -13,7 +13,7 @@ Only the owner writes to a path. Everyone may read everything.
 | `web-ui` | The ops view, the /crew page, the public /demo page and shared UI: pages, components, layout, global CSS | `web/app/page.tsx`, `web/app/layout.tsx`, `web/app/globals.css`, `web/app/ops/`, `web/app/crew/`, `web/app/demo/`, `web/components/` |
 | `cafe-3d` | The look of the cafe view: art style, materials, blueprint effect, camera, lights, characters, the events-to-character-state module | `web/app/cafe/` (except `room/`), `web/app/styles/`, `web/lib/cafe/` (except `layout.ts`), `web/public/cafe/` (except `room/`), `blender/` (except `room/`), `docs/CAFE_VIEW.md` |
 | `cafe-builder` | The cafe room itself: floor plan, desk and prop positions, walls, bar, desks, booths, plants, lamps, door | `web/lib/cafe/layout.ts`, `web/app/cafe/room/`, `blender/room/`, `web/public/cafe/room/` |
-| `web-qa` | Browser tests, accessibility and performance checks of the finished pages | `web/tests/`, `web/playwright.config.ts`, `web/demo-capture/` (git-ignored, step 13) |
+| `web-qa` | Browser tests, accessibility and performance checks of the finished pages | `web/tests/`, `web/playwright.config.ts`, `web/playwright.capture.config.ts`, `web/tests/capture/`, `web/demo-capture/` (git-ignored, step 13) |
 
 A new path belongs to nobody until `web-architect` adds it to this table.
 
@@ -48,6 +48,7 @@ and the pin rules (server) and the pin placement (clock) stay with one owner. No
 | `web/app/demo/page.tsx`, `web/app/demo/DemoView.tsx` | `web-ui` | the public page |
 | `web/tests/unit/demo-*.test.ts`, `web/tests/demo.spec.ts` | `web-qa` | the bundle test, the refusal test, the page test |
 | `web/demo-capture/` | `web-qa` | optional capture, git-ignored |
+| `web/playwright.capture.config.ts`, `web/tests/capture/` (`progress.capture.ts`, `toMp4.mjs`) | `web-qa` | `npm run capture:progress` records about 15 s of `/demo?view=cafe` (demo data, own server on port 3300, no database) and writes `web/demo-capture/YYYY-MM-DD.mp4` for the daily x-poster clip; never run by CI or `test:e2e` |
 
 **Step 13 follow-up (2026-12-17, Kai in chat): cost on /demo, and the approved demo mission.** Kai decided that
 /demo shows the cost per mission, that the title "Demo: spring events in Virginia" stays, and he approved the demo

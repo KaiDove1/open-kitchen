@@ -2,6 +2,12 @@
 
 Newest first.
 
+## 2026-12-18 (late): a daily X post and demo clip drafter
+
+- A new build-crew agent, x-poster, drafts one X post a day and a 15-20 s demo clip of the cafe. Kai posts by hand.
+- A guard limits the agent to its drafts folder and history files, and blocks private names, money figures and over-length posts.
+- A separate recorder config films the cafe in demo mode, headless, and does not touch the real data routes.
+
 ## 2026-12-18 (evening): a street of buildings, coloured robots, a clock and a new toolbar
 
 - The four tool buildings moved to the street in front of the door and are 1.35 times bigger, each with its own accent colour.
