@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import random
 import statistics
+from datetime import date
 from types import SimpleNamespace
 
 from cafe_agents.analyst import score_lead, same_city
@@ -135,3 +136,58 @@ def analyst_backtest(source: DemoData | None = None) -> dict:
     }
     save("analyst_backtest", result)
     return result
+
+
+HOLDOUT_WEEKS = 26
+WITHIN_PCT = (10, 20)
+
+
+def _ape(guess: float, actual: float) -> float | None:
+    return abs(guess - actual) / actual * 100 if actual else None
+
+
+def _scores(pairs: list[tuple[dict[str, int], dict[str, int]]]) -> dict:
+    totals = [_ape(sum(g.values()), sum(a.values())) for g, a in pairs]
+    per_drink = [_ape(g.get(d, 0), c) for g, a in pairs for d, c in a.items()]
+    totals, per_drink = [x for x in totals if x is not None], [x for x in per_drink if x is not None]
+    out = {"events": len(pairs),
+           "mape_total_cups_pct": round(statistics.fmean(totals), 1) if totals else None,
+           "mape_cups_per_drink_pct": round(statistics.fmean(per_drink), 1) if per_drink else None}
+    for x in WITHIN_PCT:
+        out[f"total_within_{x}pct"] = f"{sum(t <= x for t in totals)} of {len(totals)}"
+    return out
+
+
+def forecaster_holdout(source: DemoData | None = None, weeks: int = HOLDOUT_WEEKS) -> dict:
+    source = source or DemoData()
+    events = sorted(source.events, key=lambda e: e.date)
+    cutoff = date.fromordinal(events[-1].date.toordinal() - 7 * weeks)
+    held_out = [e for e in events if e.date > cutoff]
+    pairs: dict[str, list] = {"forecaster": [], "previous event": [], "same weekday, most recent": []}
+    for e in held_out:
+        held = HeldOut(source, e.date, e.id)
+        actual = _cups(source.sales_for_event(event_id=e.id))
+        similar = held.similar_past_events(e.event_type, e.city, e.date.month, e.attendance, limit=MIN_HISTORY)
+        sales = {s.event.id: held.sales_for_event(s.event.id).model_dump(mode="json") for s in similar}
+        fc = make_forecast(_lead(e), e.id, sales, None)
+        for i in fc.based_on:
+            held.sales_for_event(i)
+        if e.id in fc.based_on:
+            raise RuntimeError("leak: the forecast used the held-out event or a later one")
+        pairs["forecaster"].append((fc.cups_by_drink, actual))
+        previous = max(held.events, key=lambda p: p.date)
+        pairs["previous event"].append((_cups(held.sales_for_event(previous.id)), actual))
+        weekday = [p for p in held.events if p.date.weekday() == e.date.weekday()]
+        if weekday:
+            last = max(weekday, key=lambda p: p.date)
+            pairs["same weekday, most recent"].append((_cups(held.sales_for_event(last.id)), actual))
+    return {
+        "kind": "pipeline check on random demo data (not accuracy)",
+        "holdout_weeks": weeks, "cutoff": cutoff.isoformat(), "events": len(events), "held_out": len(held_out),
+        "first_held_out": held_out[0].date.isoformat() if held_out else None,
+        "by_method": {k: _scores(v) for k, v in pairs.items()},
+        "naive_baseline_note": ("demo sales are one row per event, 10 to 25 days apart, so 'same weekday last week' "
+                                "becomes 'the most recent earlier event on the same weekday'; 'previous event' is the "
+                                "plain last-value baseline"),
+        "leak_guard": "each held-out event sees only events strictly before it (rolling origin, checked every event)",
+    }
