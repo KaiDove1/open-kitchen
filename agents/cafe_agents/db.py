@@ -28,6 +28,29 @@ def table_exists(conn, name: str) -> bool:
     return conn.execute("SELECT to_regclass(%s)", (name,)).fetchone()[0] is not None
 
 
+def column_exists(conn, table: str, column: str) -> bool:
+    row = conn.execute(
+        "SELECT 1 FROM information_schema.columns "
+        "WHERE table_schema = current_schema() AND table_name = %s AND column_name = %s",
+        (table, column)).fetchone()
+    return row is not None
+
+
+def missing_schema(conn) -> list[str]:
+    missing = []
+    if not column_exists(conn, "events", "cache_read_tokens"):
+        missing.append("events.cache_read_tokens column")
+    if not table_exists(conn, "mcp_audit"):
+        missing.append("mcp_audit table")
+    return missing
+
+
+def require_schema(conn) -> None:
+    missing = missing_schema(conn)
+    if missing:
+        raise SystemExit(f"The database is missing the {' and the '.join(missing)}: {MIGRATE_FIRST}.")
+
+
 def create_mission(conn, title: str, prompt: str, is_demo: bool = True) -> str:
     row = conn.execute(
         "INSERT INTO missions (title, prompt, is_demo) VALUES (%s, %s, %s) RETURNING id",

@@ -64,6 +64,7 @@ def main(fake: bool) -> None:
     print(f"Worker started ({'demo, $0' if fake else 'real runs'}). Waiting for missions; Ctrl+C to stop.")
     idle_since = time.monotonic()
     with db.connect() as conn:
+        db.require_schema(conn)
         while time.monotonic() - idle_since < IDLE_EXIT_S:
             if run_once(conn, fake):
                 idle_since = time.monotonic()

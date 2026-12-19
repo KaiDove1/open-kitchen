@@ -318,6 +318,7 @@ class StatusRecorder:
 
 def main(request: str) -> None:
     with db.connect() as conn:
+        db.require_schema(conn)
         mission_id = db.create_mission(conn, f"Scout: {request}", request, is_demo=False)
         db.set_status(conn, "missions", mission_id, "running")
         result = run_mission(conn, mission_id, request, real_client())
