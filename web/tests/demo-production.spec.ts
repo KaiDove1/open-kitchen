@@ -38,6 +38,35 @@ for (const view of ["ops", "cafe"] as const) {
   });
 }
 
+for (const [path, testId] of [["/demo/trace", "trace-tree"], ["/how-it-works", "how-hero"]] as const) {
+  test(`production: ${path} answers 200, has no console error and makes no /api request`, async ({ page }) => {
+    const problems: string[] = [];
+    const requests: string[] = [];
+    page.on("pageerror", (e) => problems.push(e.message));
+    page.on("console", (m) => {
+      if (m.type() === "error" && !IGNORED.some((r) => r.test(m.text()))) problems.push(m.text());
+    });
+    page.on("request", (r) => requests.push(new URL(r.url()).pathname));
+    const res = await page.goto(path);
+    expect(res!.status()).toBe(200);
+    await expect(page.getByTestId(testId)).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    expect(requests.filter((p) => p.startsWith("/api"))).toEqual([]);
+    expect(problems).toEqual([]);
+  });
+}
+
+test("production: public pages send the security headers and no X-Powered-By", async ({ request }) => {
+  for (const path of ["/", demoPagePath("ops"), demoPagePath("cafe"), "/cafe", "/demo/trace", "/how-it-works"]) {
+    const headers = (await request.get(path)).headers();
+    expect(headers["content-security-policy"], path).toContain("frame-ancestors 'none'");
+    expect(headers["content-security-policy"], path).toContain("object-src 'none'");
+    expect(headers["x-frame-options"], path).toBe("DENY");
+    expect(headers["x-content-type-options"], path).toBe("nosniff");
+    expect(headers["x-powered-by"], path).toBeUndefined();
+  }
+});
+
 test("production: /ops, /ops/<id>/replay and the replay API answer 404", async ({ request }) => {
   for (const path of ["/ops", "/ops/scoreboard", replayPagePath(SOME_ID), replayPagePath(SOME_ID, "cafe"), replayApiPath(SOME_ID), "/api/ops/missions"]) {
     const res = await request.get(path);
