@@ -3,9 +3,11 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { CAFE_CLOCK, cafeClockHands } from "@/lib/contracts/cafe";
+import { CAFE_CLOCK, cafeClockHandsFrom, cafeClockTextFrom, easternClock } from "@/lib/contracts/cafe";
+import { COLON, SEGMENTS, VERTICES_PER_BOX, clockFaceVertexCount, litSegments, segmentFirstVertex } from "@/lib/cafe/clockDigits";
 import { BACK_WALL, CLICKABLE_PROPS, FLOOR, WALL_CLOCK } from "@/lib/cafe/layout";
 import { Clickable, useReaction } from "./Clickable";
+import { hex } from "./block";
 import { box, bitsGeometry, cyl, propMaterial } from "./propBits";
 
 const ease = (u: number) => u * u * (3 - 2 * u);
@@ -133,17 +135,39 @@ export function RobotVacuum() {
 }
 
 const CLOCK_SCALE = WALL_CLOCK.size / 0.5;
+const PANEL_Y = WALL_CLOCK.panel.y - WALL_CLOCK.y;
+const DIGIT_Z = 0.092;
 const CLOCK_FACE = [
   box([0, 0, 0.08], [WALL_CLOCK.size + 0.1, WALL_CLOCK.size + 0.1, 0.014], "dark"),
   box([0, 0, 0.088], [WALL_CLOCK.size, WALL_CLOCK.size, 0.01], "paper"),
   ...[[0, 1], [1, 0], [0, -1], [-1, 0]].map(([dx, dy]) => box([dx * WALL_CLOCK.size * 0.4, dy * WALL_CLOCK.size * 0.4, 0.096], [0.04, 0.04, 0.01], "dark")),
   box([0, 0, 0.098], [0.06, 0.06, 0.01], "dark"),
+  box([0, PANEL_Y, 0.08], [WALL_CLOCK.panel.width, WALL_CLOCK.panel.height, 0.014], "dark"),
+  ...COLON.offsets.map((dy) => box([COLON.x, PANEL_Y + dy, DIGIT_Z], [COLON.size, COLON.size, 0.008], "screen")),
 ];
-const CLOCK_FACE_GEOMETRY = bitsGeometry(CLOCK_FACE);
+const FIRST_SEGMENT = CLOCK_FACE.length;
+const SEGMENT_BITS = SEGMENTS.map((s) => box([s.x, PANEL_Y + s.y, DIGIT_Z], [s.width, s.height, 0.008], "ledOff"));
+const CLOCK_FACE_GEOMETRY = bitsGeometry([...CLOCK_FACE, ...SEGMENT_BITS]);
+const LED_ON = new THREE.Color(hex("screen"));
+const LED_OFF = new THREE.Color(hex("ledOff"));
 const HOUR_HAND = bitsGeometry([box([0, 0.065 * CLOCK_SCALE, 0], [0.06, 0.13 * CLOCK_SCALE, 0.006], "dark")]);
 const MINUTE_HAND = bitsGeometry([box([0, 0.1 * CLOCK_SCALE, 0], [0.045, 0.2 * CLOCK_SCALE, 0.006], "dark")]);
 const SECOND_HAND = bitsGeometry([box([0, 0.105 * CLOCK_SCALE, 0], [0.02, 0.21 * CLOCK_SCALE, 0.004], "red")]);
-const CLOCK_OUTLINE = bitsGeometry([box([0, 0, 0.07], [WALL_CLOCK.size + 0.12, WALL_CLOCK.size + 0.12, 0.07], "paper")]);
+const CLOCK_OUTLINE = bitsGeometry([
+  box([0, 0, 0.07], [WALL_CLOCK.size + 0.12, WALL_CLOCK.size + 0.12, 0.07], "paper"),
+  box([0, PANEL_Y, 0.07], [WALL_CLOCK.panel.width + 0.02, WALL_CLOCK.panel.height + 0.02, 0.07], "paper"),
+]);
+
+function paintDigits(geometry: THREE.BufferGeometry, text: string) {
+  const colours = geometry.getAttribute("color") as THREE.BufferAttribute;
+  if (colours.count !== clockFaceVertexCount(FIRST_SEGMENT)) return;
+  litSegments(text).forEach((lit, i) => {
+    const colour = lit ? LED_ON : LED_OFF;
+    const first = segmentFirstVertex(FIRST_SEGMENT, i);
+    for (let v = first; v < first + VERTICES_PER_BOX; v++) colours.setXYZ(v, colour.r, colour.g, colour.b);
+  });
+  colours.needsUpdate = true;
+}
 
 export function WallClock() {
   const hour = useRef<THREE.Mesh>(null);
@@ -151,19 +175,28 @@ export function WallClock() {
   const second = useRef<THREE.Mesh>(null);
   const reduced = useRef(false);
   const lastTick = useRef(-Infinity);
+  const shownText = useRef("");
 
   const showTime = (spin = 0) => {
     if (!hour.current || !minute.current || !second.current) return;
-    const hands = cafeClockHands(new Date(), reduced.current);
+    const eastern = easternClock(new Date());
+    const text = cafeClockTextFrom(eastern);
+    if (reduced.current && !spin && text === shownText.current) return;
+    const hands = cafeClockHandsFrom(eastern, reduced.current);
     hour.current.rotation.z = -(hands.hour + spin / 12);
     minute.current.rotation.z = -(hands.minute + spin);
     second.current.visible = hands.second !== null;
     if (hands.second !== null) second.current.rotation.z = -hands.second;
+    if (text !== shownText.current) {
+      shownText.current = text;
+      paintDigits(CLOCK_FACE_GEOMETRY, text);
+    }
   };
 
   useEffect(() => {
     reduced.current = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     lastTick.current = -Infinity;
+    shownText.current = "";
   }, []);
 
   const { start, busy } = useReaction(2, (u) => showTime(u >= 1 ? 0 : ease(u) * TAU));
@@ -171,8 +204,7 @@ export function WallClock() {
   useFrame(() => {
     if (busy()) return;
     const now = performance.now();
-    const every = reduced.current ? CAFE_CLOCK.reducedTickMs : CAFE_CLOCK.tickMs;
-    if (now - lastTick.current < every) return;
+    if (now - lastTick.current < CAFE_CLOCK.tickMs) return;
     lastTick.current = now;
     showTime();
   });

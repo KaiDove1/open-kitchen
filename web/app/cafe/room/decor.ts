@@ -1,4 +1,4 @@
-import { COUNTER, COUNTER_HERBS, RUG, UMBRELLA_STAND, variant, type ShelfKind } from "@/lib/cafe/layout";
+import { COUNTER, COUNTER_HERBS, RUG, UMBRELLA_STAND, WALL_CLOCK, variant, type ShelfKind } from "@/lib/cafe/layout";
 import { Pen } from "./block";
 import type { ColourName } from "./colours";
 import { tablePlant } from "./furniture";
@@ -54,10 +54,12 @@ export function menuBoard(p: Pen, x: number, y: number, w: number, h: number) {
   }
 }
 
-export function clock(p: Pen, z: number, y: number, size: number) {
-  p.box([z, y, 0.03], [size + 0.06, size + 0.06, 0.05], "woodDark");
-  p.box([z, y, 0.058], [size, size, 0.01], "paper");
-  for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) p.box([z + dx * size * 0.4, y + dy * size * 0.4, 0.068], [0.025, 0.025, 0.01], "dark");
+export function clock(p: Pen, x: number, y: number, size: number) {
+  p.box([x, y, 0.03], [size + 0.06, size + 0.06, 0.05], "woodDark");
+  p.box([x, y, 0.058], [size, size, 0.01], "paper");
+  for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) p.box([x + dx * size * 0.4, y + dy * size * 0.4, 0.068], [0.025, 0.025, 0.01], "dark");
+  const { panel } = WALL_CLOCK;
+  p.box([x, panel.y, 0.03], [panel.width, panel.height, 0.05], "dark");
 }
 
 const PRINT_SETS: ColourName[][] = [["leaf", "orange", "red"], ["navy", "cream", "teal"], ["pink", "mustard", "sage"], ["terracotta", "sky", "leafDark"]];

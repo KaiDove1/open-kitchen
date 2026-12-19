@@ -104,6 +104,13 @@ export const MANAGER = {
 
 // ---- Furniture and props -------------------------------------------------------------------------------------
 
+export const MATCHA_STATION = {
+  at: [-3.95, 0, MANAGER.stand[2] - 0.65] as Vec3,
+  width: 1.4,
+  depth: 0.55,
+  height: 0.9,
+};
+
 // L-shaped counter: a long arm along the sage wall and a short arm along the brick wall.
 // Counter height 0.9, white top. The pastry case closes the L at the front, the manager works inside it.
 export const COUNTER = {
@@ -160,7 +167,7 @@ export const LEFT_WALL = {
   windows: [[-3.1, -1.3], [1.8, 3.3]] as [number, number][],
   chalkboard: { z: -0.25, w: 0.8, h: 0.9, y: 1.5 },
   beams: [-3.0, 0.0, 3.0],
-  prints: [{ z: -1.0, y: 1.45, w: 0.26, h: 0.34 }] as { z: number; y: number; w: number; h: number }[],
+  prints: [] as { z: number; y: number; w: number; h: number }[],
   sconces: [{ z: 1.65, y: 1.7 }] as { z: number; y: number }[],
   stringLights: [{ z0: -3.2, z1: -1.3, y: 2.53, sag: 0.04 }] as { z0: number; z1: number; y: number; sag: number }[],
 };
@@ -207,7 +214,16 @@ export type PendantKind = (typeof PENDANT_KINDS)[number];
 export const LIGHT_SWITCH = { x: -FLOOR.width / 2, y: 1.2, z: 0.4 } as const;
 export const RUG = { x: 2.75, z: -2.15, width: 3.9, depth: 1.9 } as const;
 export const UMBRELLA_STAND = { x: -5.2, z: 1.8 } as const;
-export const WALL_CLOCK = { z: 0.9, y: 1.9, size: 0.7 } as const;
+const WALL_CLOCK_Y = 1.8;
+const WALL_CLOCK_SIZE = 0.42;
+const WALL_CLOCK_PANEL_HEIGHT = 0.17;
+export const WALL_CLOCK = {
+  wall: "left" as const,
+  z: -0.975,
+  y: WALL_CLOCK_Y,
+  size: WALL_CLOCK_SIZE,
+  panel: { width: 0.5, height: WALL_CLOCK_PANEL_HEIGHT, y: WALL_CLOCK_Y - (WALL_CLOCK_SIZE + 0.1) / 2 - WALL_CLOCK_PANEL_HEIGHT / 2 },
+};
 export const COUNTER_HERBS: [number, number][] = [[-2.4, -3.2], [-2.35, -2.95]];
 
 // Black pendant lamps hang over the gaps between agents. From the camera a lamp 2 m up appears about 0.76 m

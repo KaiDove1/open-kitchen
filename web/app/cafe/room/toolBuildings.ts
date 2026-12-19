@@ -2,6 +2,8 @@ import { BUILDING_SCALE, TOOL_BUILDING_SITES, TELEPHONE_POLE, TOOL_STREET, WEATH
 import { BUILDING_VISITORS, cafeBuildingStand, type CafeBuildingId } from "@/lib/contracts/cafe";
 import { Pen, placeScaled, type Block, type Vec3 } from "./block";
 import { NEON, type ColourName } from "./colours";
+import { socketPoint } from "@/lib/cafe/plugCord";
+import { PLUG } from "@/lib/cafe/plugGlow";
 import { streetDecor } from "./streetDecor";
 
 const SIGN_BOARD: [number, number, number] = [0.9, 0.34, 0.06];
@@ -302,6 +304,16 @@ function dock(p: Pen, id: CafeBuildingId, x: number, z: number, facing: number) 
   a.box([0.21, 0.17, pz + 0.17], [0.06, 0.06, 0.1], neon);
 }
 
+const SOCKET = { plate: 0.18, depth: 0.03, inset: 0.1 };
+
+function socket(p: Pen, id: CafeBuildingId, dock: Vec3, facing: number) {
+  const a = p.accented(id);
+  const [px, y, z] = socketPoint(dock, facing);
+  const x = px - PLUG.cord.facadeInset;
+  a.box([x + SOCKET.depth / 2, y, z], [SOCKET.depth, SOCKET.plate, SOCKET.plate], "dark");
+  a.box([x + SOCKET.depth + 0.005, y, z], [0.01, SOCKET.inset, SOCKET.inset], NEON[id]);
+}
+
 export function buildToolBuildings(): Block[] {
   const p = new Pen();
   street(p);
@@ -312,7 +324,10 @@ export function buildToolBuildings(): Block[] {
     const scratch = new Pen();
     MAKERS[id](scratch);
     p.list.push(...placeScaled(scratch.list, BUILDING_SCALE, site.at as Vec3, site.facing));
-    for (const point of Object.values(site.docks ?? {})) dock(p, id, point[0], point[2], site.facing);
+    for (const point of Object.values(site.docks ?? {})) {
+      dock(p, id, point[0], point[2], site.facing);
+      socket(p, id, point as Vec3, site.facing);
+    }
     if (BUILDING_VISITORS[id].length === 0) {
       const stand = cafeBuildingStand(site);
       dock(p, id, stand[0], stand[2], site.facing);

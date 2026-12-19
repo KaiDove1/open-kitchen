@@ -6,6 +6,7 @@ import { Pen, type Block } from "./block";
 import { buildBackdrop } from "./backdrop";
 import { counter } from "./counter";
 import { counterExtras, rug, umbrellaStand } from "./decor";
+import { matchaStation } from "./matcha";
 import {
   booth, chairOf, cupOf, floorPlant, hangingPlant, laptopOf, pendantBulb, pendantShade, roundTable, shakers, squareTable, tablePlant,
 } from "./furniture";
@@ -29,6 +30,7 @@ export function buildCafeParts({ withFloor }: { withFloor: boolean }): CafeParts
   walls(p, shadePen, bulbPen);
   counter(p);
   counterExtras(p);
+  matchaStation(p);
   rug(p);
   umbrellaStand(p);
 

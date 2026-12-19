@@ -137,28 +137,56 @@ export function cafeBuildingDock(site: Pick<CafeBuildingSite, "path" | "docks">,
 
 export const CAFE_CLOCK = {
   tickMs: 1000,
-  reducedTickMs: 60000,
   testAttr: "data-clock",
+  zoneAttr: "data-clock-zone",
+  timeZone: "America/New_York",
 } as const;
 
 export type CafeClockHands = { hour: number; minute: number; second: number | null };
+export type EasternClock = { hours: number; minutes: number; seconds: number; zone: "EST" | "EDT" };
 
 const FULL_TURN = Math.PI * 2;
 
-export function cafeClockHands(date: Date, reducedMotion = false): CafeClockHands {
-  const hours = date.getHours() % 12;
-  const minutes = date.getMinutes();
-  const seconds = reducedMotion ? 0 : date.getSeconds();
+const easternFormat = new Intl.DateTimeFormat("en-US", {
+  timeZone: CAFE_CLOCK.timeZone,
+  hourCycle: "h23",
+  hour: "numeric",
+  minute: "numeric",
+  second: "numeric",
+  timeZoneName: "short",
+});
+
+export function easternClock(date: Date): EasternClock {
+  const parts = Object.fromEntries(easternFormat.formatToParts(date).map((part) => [part.type, part.value]));
   return {
-    hour: ((hours + minutes / 60 + seconds / 3600) / 12) * FULL_TURN,
-    minute: ((minutes + seconds / 60) / 60) * FULL_TURN,
+    hours: Number(parts.hour) % 24,
+    minutes: Number(parts.minute),
+    seconds: Number(parts.second),
+    zone: parts.timeZoneName === "EDT" ? "EDT" : "EST",
+  };
+}
+
+export function cafeClockHandsFrom(eastern: EasternClock, reducedMotion = false): CafeClockHands {
+  const hours = eastern.hours % 12;
+  const seconds = reducedMotion ? 0 : eastern.seconds;
+  return {
+    hour: ((hours + eastern.minutes / 60 + seconds / 3600) / 12) * FULL_TURN,
+    minute: ((eastern.minutes + seconds / 60) / 60) * FULL_TURN,
     second: reducedMotion ? null : (seconds / 60) * FULL_TURN,
   };
 }
 
-export function cafeClockText(date: Date): string {
+export function cafeClockTextFrom(eastern: EasternClock): string {
   const two = (n: number) => String(n).padStart(2, "0");
-  return `${two(date.getHours())}:${two(date.getMinutes())}`;
+  return `${two(eastern.hours)}:${two(eastern.minutes)}`;
+}
+
+export function cafeClockHands(date: Date, reducedMotion = false): CafeClockHands {
+  return cafeClockHandsFrom(easternClock(date), reducedMotion);
+}
+
+export function cafeClockText(date: Date): string {
+  return cafeClockTextFrom(easternClock(date));
 }
 
 export type CafePlace = "seat" | CafeBuildingId;

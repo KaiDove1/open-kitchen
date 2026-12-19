@@ -20,6 +20,7 @@ export const COLOURS = {
   tileWhite: "#e9e6df", tileRed: "#b5483c", copper: "#b87333", teal: "#2fa7a0", amber: "#e8a23a", green: "#58b368", navy: "#35506b",
   neonSquare: cafeBuildingAccent.square, neonWeb: cafeBuildingAccent.web, neonWeather: cafeBuildingAccent.weather,
   neonCalendar: cafeBuildingAccent.calendar, neonPhone: cafeBuildingAccent.phone,
+  matcha: "#8db04b", matchaBright: "#a6e04c", matchaDeep: "#4f7a32", bamboo: "#f0dc8e", bambooDark: "#a98a4a", ledOff: "#3d4348",
   bark: "#6b4a34", lampGlass: "#fff1b8",
   labWhite: "#f6f8f9", labGrey: "#dfe5e8", labLine: "#b6e3e0", signal: "#b9c94a",
 } as const;
