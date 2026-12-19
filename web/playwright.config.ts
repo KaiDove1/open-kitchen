@@ -5,6 +5,7 @@ import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
   testDir: "./tests",
   testMatch: /.*\.spec\.ts/,
+  testIgnore: /capture\//,
   workers: 1, // each 3D page holds a WebGL context; parallel browsers run out of them
   fullyParallel: false,
   reporter: "list",
