@@ -22,7 +22,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
         await expect(page.locator("canvas")).toHaveCount(1, { timeout: 40_000 });
         await page.clock.pauseAt(START);
         await expect(wrapper(page)).toHaveAttribute(CAFE_CLOCK.testAttr, "10:10", { timeout: 20_000 });
-        await page.clock.runFor(60_000);
+        await page.clock.fastForward(60_000);
         await expect(wrapper(page)).toHaveAttribute(CAFE_CLOCK.testAttr, "10:11", { timeout: 20_000 });
         expect(api).toEqual([]);
         expect(problems).toEqual([]);
