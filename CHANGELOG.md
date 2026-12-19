@@ -7,6 +7,7 @@ Newest first.
 - A new build-crew agent, x-poster, drafts one X post a day and a 15-20 s demo clip of the cafe. Kai posts by hand.
 - A guard limits the agent to its drafts folder and history files, and blocks private names, money figures and over-length posts.
 - A separate recorder config films the cafe in demo mode, headless, and does not touch the real data routes.
+- A private preview page shows the day's post, clip, reply and alt text for Kai to check; the clip is now cropped to the cafe and capped at 25 s.
 
 ## 2026-12-18 (evening): a street of buildings, coloured robots, a clock and a new toolbar
 

@@ -48,7 +48,7 @@ and the pin rules (server) and the pin placement (clock) stay with one owner. No
 | `web/app/demo/page.tsx`, `web/app/demo/DemoView.tsx` | `web-ui` | the public page |
 | `web/tests/unit/demo-*.test.ts`, `web/tests/demo.spec.ts` | `web-qa` | the bundle test, the refusal test, the page test |
 | `web/demo-capture/` | `web-qa` | optional capture, git-ignored |
-| `web/playwright.capture.config.ts`, `web/tests/capture/` (`progress.capture.ts`, `toMp4.mjs`) | `web-qa` | `npm run capture:progress` records about 15 s of `/demo?view=cafe` (demo data, own server on port 3300, no database) and writes `web/demo-capture/YYYY-MM-DD.mp4` for the daily x-poster clip; never run by CI or `test:e2e` |
+| `web/playwright.capture.config.ts`, `web/tests/capture/` (`progress.capture.ts`, `toMp4.mjs`) | `web-qa` | `npm run capture:progress` records about 15 s of `/demo?view=cafe` (demo data, own server on port 3300, no database) and writes `web/demo-capture/YYYY-MM-DD.mp4` for the daily x-poster clip; never run by CI or `test:e2e`. The clip is cropped to the cafe wrapper (clamped inside the viewport, even numbers; a bad crop falls back to the full frame), capped at 25 s, and a wrapper taller than the 720 px viewport is cut at the bottom |
 
 **Step 13 follow-up (2026-12-17, Kai in chat): cost on /demo, and the approved demo mission.** Kai decided that
 /demo shows the cost per mission, that the title "Demo: spring events in Virginia" stays, and he approved the demo

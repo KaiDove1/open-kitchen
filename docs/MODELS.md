@@ -154,6 +154,11 @@ As built (the plan below, with these differences):
 - The recorder is web-qa's `npm --prefix web run capture:progress` (`docs/WEB.md`), which saves
   `web/demo-capture/YYYY-MM-DD.mp4` (gitignored) and never overwrites one.
 - A day with no new commits, or one already drafted, writes nothing.
+- After a draft, the scheduled task (not x-poster, which has no send or artifact tools) runs
+  `.claude/tools/x-post-preview.mjs YYYY-MM-DD`, which turns the draft and clip into a preview page in the gitignored
+  `docs/private/x-posts/preview/`, and replaces Kai's private "Today's X post" artifact with it. The page shows the
+  post, the clip (cropped to the cafe), the reply, the alt text, copy buttons, and a red banner if the check blocked
+  the draft. The artifact stays private to Kai.
 
 The plan as proposed:
 
