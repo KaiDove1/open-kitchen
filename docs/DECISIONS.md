@@ -1002,3 +1002,34 @@ Status is **made** unless marked **proposed** (waiting for Kai).
   change, no event, no new data read, no new route.
 - **Contracts and plan:** `docs/WEB.md` section 1, "Cafe follow-up 6". `CAFE_BUILDING_IDS`, `BUILDING_SIGNS`,
   `BUILDING_VISITORS` in `web/lib/contracts/cafe.ts`; `cafeBuildingAccent` in `web/lib/theme.ts`.
+## D-054: the database enforces the append-only event log (2026-12-19, proposed: waits on Kai)
+
+- **Status:** the migration ships on branch `swarm-2026-12-19` for review and is not applied to the hosted database
+  until Kai approves.
+- **Context:** D-004 says `events` rows are never updated or deleted, but that was only a rule in a comment. The
+  database allowed both, and `ON DELETE CASCADE` from `missions` meant deleting one mission silently erased its whole
+  trail. `agents/scripts/check_db.py` did exactly that after each run.
+- **Decision:** `db/migrations/001_events_append_only.sql` adds a statement-level trigger, `events_append_only`, that
+  raises `restrict_violation` on any `UPDATE`, `DELETE` or `TRUNCATE` of `events`, and changes both foreign keys on
+  `events` (`mission_id` and `task_id`) to `ON DELETE RESTRICT`. Deleting a mission or task that has events now fails;
+  one with no events can still be deleted (the web tests rely on that for their "Test: real scoreboard" mission).
+  `task_id` had `ON DELETE SET NULL`, which is an update of an event row, so it moves to `RESTRICT` too.
+- **Migrations convention (new):** numbered SQL files in `db/migrations/` (`001_...sql`, `002_...sql`), each safe to
+  run again (`IF EXISTS`, `CREATE OR REPLACE`, drop-then-create). `agents/scripts/apply_schema.py` runs
+  `db/schema.sql` and then every migration in file-name order, so a fresh install and an existing database end up the
+  same. There is no tracking table: every run re-applies them all, which is cheap at this size. `schema.sql` also
+  carries the new foreign-key wording so the table definition reads true on its own; the trigger lives only in the
+  migration. `psql -f db/schema.sql` alone is no longer a full install.
+- **Tests:** `agents/tests/test_events_append_only.py` (insert works; update, delete and truncate are rejected;
+  deleting a mission or task with events is blocked; a mission without events can be deleted; applying twice keeps the
+  rules). They read `TEST_DATABASE_URL`, not `DATABASE_URL`, because `cafe_agents.db` loads `.env` and a test must
+  never reach the hosted database; without it they skip. CI runs them against its Postgres service after the schema
+  step.
+- **Consequences:** `check_db.py` no longer deletes its setup mission: it marks it `done` and leaves it, as a
+  demo mission titled "Test: setup check", so the latency eval and the web test helpers skip it like the other
+  "Test: ..." missions. Test and setup missions with events now stay in the database for good; cleaning them up needs a
+  deliberate step by the database owner. A superuser can still disable the trigger, so this guards against mistakes
+  and agent bugs, not against the owner. The hosted database gets the change the next time `apply_schema.py` runs.
+- **Alternatives:** revoke `UPDATE`/`DELETE` on `events` from the app's role (stronger, but the app and the owner
+  share one role today); a row-level trigger (would let a zero-row `UPDATE` through, which hides bugs); keep it as a
+  convention (what D-004 left open).
