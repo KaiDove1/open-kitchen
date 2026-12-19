@@ -253,12 +253,13 @@ def run_mission(conn, mission_id: str, request: str, client) -> MissionResult:
         # Only a draft that passed can be approved. Approving sends nothing: Kai pastes the text himself (D-038).
         # The hash is of the text the checker read from the database, so the approval is for what was checked.
         gaps = f", incomplete: no {' and no '.join(draft.missing)}" if draft.missing else ""
+        unread = ", lead source page never read: open it first" if check.flags else ""
         approval_id = db.create_approval(
             conn, mission_id, later_tasks.get("checker"), "send_application",
-            f"Approve the application for {draft_lead_name(state)} (checked{gaps}; nothing is sent).",
+            f"Approve the application for {draft_lead_name(state)} (checked{gaps}{unread}; nothing is sent).",
             {"draft_id": check.draft_id, "check_id": state.get("check_id"), "lead_id": draft.lead_id,
              "price_plan_id": draft.inputs.get("price_plan_id"), "text_sha256": check.text_sha256,
-             "missing": draft.missing})
+             "missing": draft.missing, "flags": check.flags})
         db.log_event(conn, mission_id, "checker", "approval_requested",
                      "The checked application waits for Kai's approval.",
                      task_id=later_tasks.get("checker"), payload={"approval_id": approval_id})

@@ -77,6 +77,17 @@ _ASCII = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', "…": "
 # A template slot (lead name, venue, city) holds letters (accents too), digits, spaces and plain punctuation.
 _SLOT = re.compile(r"[^\W_]+|[ ,.'&()#:\-–—]", re.UNICODE)
 _LINK = re.compile(r"https?|www\.|@", re.I)
+_PAYMENT = re.compile(r"\b(pay|paid|payment|payments|payable|account|accounts|acct|invoice|wire|transfer|routing|"
+                      r"iban|swift|deposit|venmo|zelle|paypal|cash ?app|remit)\b", re.I)
+_LONG_DIGITS = re.compile(r"\d(?:[.\-]?\d){3,}")
+_YEAR = re.compile(r"(19|20)\d\d")
+
+
+def _named_slot(text: str | None, limit: int) -> str | None:
+    text = _slot(text, limit)
+    if not text or _PAYMENT.search(text) or any(not _YEAR.fullmatch(r) for r in _LONG_DIGITS.findall(text)):
+        return None
+    return text
 
 
 def _slot(text: str | None, limit: int) -> str | None:
@@ -94,8 +105,8 @@ def _slot(text: str | None, limit: int) -> str | None:
 def build_input(lead, plan) -> DraftInput:
     """The whitelist, built by code. `plan` may be None (the pricer failed): then there is no menu section."""
     return DraftInput(
-        lead_name=_slot(lead.name, 120) or "your event", event_type=lead.event_type,
-        city=_slot(lead.city, 60), venue=_slot(lead.venue, 120), start_date=lead.start_date,
+        lead_name=_named_slot(lead.name, 120) or "your event", event_type=lead.event_type,
+        city=_named_slot(lead.city, 60), venue=_named_slot(lead.venue, 120), start_date=lead.start_date,
         menu=[MenuLine(drink=i.drink, price=i.proposed_price) for i in (plan.items if plan else []) if i.drink])
 
 

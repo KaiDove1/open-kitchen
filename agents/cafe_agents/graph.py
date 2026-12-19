@@ -250,7 +250,7 @@ def build_graph(*, client_for: Callable, on_plan: Callable, scout_parts: Callabl
         recorder.log("finding", f"Check of attempt {attempt} {words}"
                                 + (f" ({len(result.problems)} problem(s))." if result.problems else "."),
                      payload={"check_id": check_id, "verdict": result.verdict,
-                              "problems": [p.model_dump() for p in result.problems]})
+                              "problems": [p.model_dump() for p in result.problems], "flags": result.flags})
         recorder.log("task_finished", f"Checker is done (${budget.spent_in_task:.4f}).",
                      payload={"cost_usd": budget.spent_in_task})
         return {"check": result, "check_id": check_id}

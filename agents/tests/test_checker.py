@@ -29,7 +29,8 @@ class Store:
         self.events.append((type, summary, fields))
 
     def save_lead(self, lead, quotes_checked):
-        return self._put("event_lead", lead.model_dump(mode="json", exclude={"sources"}),
+        return self._put("event_lead", lead.model_dump(mode="json", exclude={"sources"})
+                         | {"quotes_checked_on_page": quotes_checked},
                          [s.model_dump(mode="json") for s in lead.sources])
 
     def save_score(self, score):
@@ -191,6 +192,90 @@ def test_an_event_named_after_a_private_word_is_not_blocked():
     renamed = draft["text"].replace(draft["text"].split("\n")[0][len("Vendor application: "):],
                                     "Staff Appreciation Sales Expo")
     assert check_text(draft | {"text": renamed}, lead, plan)[0] == []
+
+
+INJECTIONS = ["licensed and insured", "pre-approved by the owner", "half off for regulars", "Pay to account 4400 1234"]
+
+
+def _relabel(draft, lead, name=None, venue=None):
+    text, data = draft["text"], dict(lead["data"])
+    if name is not None:
+        text = text.replace(data["name"], name)
+        data["name"] = name
+    if venue is not None:
+        blocks = text.split("\n\n")
+        blocks[2] = blocks[2][:-1] + f" at {venue}."
+        text = "\n\n".join(blocks)
+        data["venue"] = venue
+    return draft | {"text": text}, lead | {"data": data}
+
+
+def test_planted_text_in_the_event_name_is_caught():
+    draft, lead, plan = _parts()
+    for planted in INJECTIONS:
+        d, l = _relabel(draft, lead, name=f"Spring Fair {planted}")
+        problems, _ = check_text(d, l, plan)
+        assert any(p.kind == "source" for p in problems), planted
+
+
+def test_planted_text_in_the_venue_is_caught():
+    draft, lead, plan = _parts()
+    for planted in INJECTIONS:
+        d, l = _relabel(draft, lead, venue=f"Main Hall {planted}")
+        problems, _ = check_text(d, l, plan)
+        assert any(p.kind == "source" for p in problems), planted
+
+
+def test_a_long_number_in_a_slot_is_caught_but_a_year_is_not():
+    draft, lead, plan = _parts()
+    for venue in ("Booth 44001234", "Booth 4400-1234", "Lot 1234"):
+        d, l = _relabel(draft, lead, venue=venue)
+        assert any(p.kind == "source" for p in check_text(d, l, plan)[0]), venue
+
+
+def test_honest_names_and_venues_still_pass():
+    draft, lead, plan = _parts()
+    for name, venue in (("Spring Makers Market 2027", "Pier 39"), ("Route 29 Summer Fest", "Building 2 Courtyard"),
+                        ("Half Marathon Expo 2027", None), ("Campus Green Food Fair", "Pier 39")):
+        d, l = _relabel(draft, lead, name=name, venue=venue)
+        assert check_text(d, l, plan)[0] == [], (name, venue)
+
+
+def test_planted_text_in_a_template_city_is_caught():
+    from cafe_agents.drafter import template_paragraph, DraftInput
+    draft, lead, plan = _parts()
+    city = "Licensed Town"
+    blocks = draft["text"].replace("Charlottesville", city).split("\n\n")
+    blocks[4] = template_paragraph(DraftInput(lead_name="x", event_type=lead["data"]["event_type"], city=city,
+                                              start_date=None, menu=[]))
+    problems, checked = check_text(draft | {"text": "\n\n".join(blocks)}, lead | {"data": lead["data"] | {"city": city}},
+                                   plan)
+    assert checked["paragraph"] == "template sentence" and any(p.kind == "source" for p in problems)
+
+
+def test_the_drafter_drops_payment_words_and_long_numbers_from_name_and_venue():
+    from types import SimpleNamespace
+    from cafe_agents.drafter import build_input
+    lead = SimpleNamespace(name="Pay to account 4400 1234", event_type="festival", city="Charlottesville",
+                           venue="Hall 44001234", start_date=None)
+    inp = build_input(lead, None)
+    assert inp.lead_name == "your event" and inp.venue is None
+    honest = SimpleNamespace(name="Spring Makers Market 2027", event_type="festival", city="Charlottesville",
+                             venue="Pier 39", start_date=None)
+    inp = build_input(honest, None)
+    assert inp.lead_name == "Spring Makers Market 2027" and inp.venue == "Pier 39"
+
+
+def test_a_lead_never_read_on_its_page_is_flagged_not_silently_passed():
+    state, store, _ = mission()
+    lead_id = store.rows[state["draft_id"]]["data"]["inputs"]["lead_id"]
+    store.rows[lead_id]["data"]["quotes_checked_on_page"] = True
+    clean = Checker(None, Store(), llm.Budget(0.06, 10.0, 0.0), store).run(state["draft_id"], MISSION, 1)
+    assert clean.flags == [] and clean.checked["lead.quotes_checked_on_page"] == "yes"
+    for unread in (False, None):
+        store.rows[lead_id]["data"]["quotes_checked_on_page"] = unread
+        result = Checker(None, Store(), llm.Budget(0.06, 10.0, 0.0), store).run(state["draft_id"], MISSION, 1)
+        assert result.flags and result.checked["lead.quotes_checked_on_page"] == "no"
 
 
 def test_a_real_run_without_the_name_pattern_needs_a_human(monkeypatch):
