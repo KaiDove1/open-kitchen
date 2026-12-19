@@ -19,6 +19,7 @@ from cafe_agents.business_data import load_source
 from cafe_agents.checker import CheckResult
 from cafe_agents.fake_model import FakeClient, seed_wrong_number
 from cafe_agents.graph import build_graph
+from cafe_agents.mcp_security import db_audit
 from cafe_agents.menu import MenuItem
 from cafe_agents.pricer import PricePlan
 from cafe_agents.robots import RobotsCheck
@@ -217,7 +218,7 @@ def run_mission(conn, mission_id: str, request: str, client) -> MissionResult:
         source=load_source(), menu_parts=menu_parts, pricer_parts=pricer_parts,
         robots=getattr(client, "robots", None) or RobotsCheck(),
         forecaster_parts=forecaster_parts, drafter_parts=drafter_parts, checker_parts=checker_parts,
-        tamper_draft=tamper)
+        tamper_draft=tamper, mcp_audit=db_audit(conn, mission_id))
     try:
         state = graph.invoke({"request": request}, config={"max_concurrency": 3})
     except Exception as exc:   # the agents log their own errors; this catches failures in logging itself

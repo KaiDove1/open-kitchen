@@ -66,7 +66,8 @@ def build_graph(*, client_for: Callable, on_plan: Callable, scout_parts: Callabl
                 menu_parts: Callable | None = None, pricer_parts: Callable | None = None,
                 robots: Callable[[str], bool] | None = None,
                 forecaster_parts: Callable | None = None, drafter_parts: Callable | None = None,
-                checker_parts: Callable | None = None, tamper_draft: Callable | None = None):
+                checker_parts: Callable | None = None, tamper_draft: Callable | None = None,
+                mcp_audit: Callable | None = None):
     """client_for(assignment, None for the analyst, or "menu") -> model client; on_plan(assignments) creates the
     task rows; scout_parts(i), analyst_parts() and menu_parts() -> (recorder, budget); pricer_parts() -> recorder.
     Without menu_parts the mission ends after the analyst (as in step 6); without forecaster_parts, after the
@@ -108,7 +109,7 @@ def build_graph(*, client_for: Callable, on_plan: Callable, scout_parts: Callabl
         manager_log("handoff", f"Manager hands {len(state['leads'])} leads to the analyst.",
                     payload={"from": "manager", "to": "analyst", "lead_ids": state["lead_ids"]})
         recorder, budget = analyst_parts()
-        analyst = Analyst(client_for(None), recorder, budget, source, today=today)
+        analyst = Analyst(client_for(None), recorder, budget, source, today=today, audit=mcp_audit)
         return {"scores": analyst.run(state["leads"], state["lead_ids"])}
 
     def after_merge(state: MissionState) -> str:
@@ -146,7 +147,7 @@ def build_graph(*, client_for: Callable, on_plan: Callable, scout_parts: Callabl
         recorder = pricer_parts()
         recorder.log("task_started", f"Pricer is pricing the menu for {lead.name}.")
         try:   # a pricing error must not throw away the leads and scores already found
-            plan = pricer.make_plan(lead_id, lead.name, lead.city, source, items, recorder)
+            plan = pricer.make_plan(lead_id, lead.name, lead.city, source, items, recorder, mcp_audit)
         except Exception as exc:
             recorder.log("error", f"Pricer stopped: {type(exc).__name__}: {exc}"[:500],
                          payload={"reason": str(exc)[:2000], "kind": type(exc).__name__})
@@ -170,7 +171,8 @@ def build_graph(*, client_for: Callable, on_plan: Callable, scout_parts: Callabl
         recorder.log("task_started", f"Forecaster is looking at {len(score.similar_past_events[:3])} past events.")
         try:
             month = (lead.start_date or today or date.today()).month
-            fc = forecaster.run_forecaster(source, lead, lead_id, score.similar_past_events, recorder, month)
+            fc = forecaster.run_forecaster(source, lead, lead_id, score.similar_past_events, recorder, month,
+                                           mcp_audit)
         except Exception as exc:   # a forecast error must not throw away what the mission already has
             recorder.log("error", f"Forecaster stopped: {type(exc).__name__}: {exc}"[:500])
             return {}

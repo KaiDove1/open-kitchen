@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field
 from cafe_agents import llm
 from cafe_agents.business_data import BusinessData, ProfitBand
 from cafe_agents.mcp_calls import ask_tool
+from cafe_agents.mcp_security import AuditSink
 from cafe_agents.mcp_server import build_server
 from cafe_agents.scout import EventLead
 
@@ -58,10 +59,11 @@ class Recorder(Protocol):
 
 # ---- 1. the facts, through MCP ------------------------------------------------------------------
 
-async def gather_facts(source: BusinessData, leads: list[EventLead], rec: Recorder, today: date) -> list[dict]:
+async def gather_facts(source: BusinessData, leads: list[EventLead], rec: Recorder, today: date,
+                       audit: AuditSink | None = None) -> list[dict]:
     """For each lead: similar past events and (if the date is known) whether that day is booked."""
     facts = []
-    async with Client(build_server(source)) as client:
+    async with Client(build_server(source, role="analyst", audit=audit)) as client:
         for lead in leads:
             # With no date, compare with past events from this month; the score also takes -10 for the
             # unknown date, and that risk says so.
@@ -175,16 +177,17 @@ def _clean(lines, allowed_text: str) -> list[str]:
 
 class Analyst:
     def __init__(self, client, recorder: Recorder, budget: llm.Budget, source: BusinessData, *,
-                 today: date | None = None):
+                 today: date | None = None, audit: AuditSink | None = None):
         self.client, self.rec, self.budget, self.source = client, recorder, budget, source
         self.today = today or date.today()
+        self.audit = audit
 
     def run(self, leads: list[EventLead], lead_ids: list[str]) -> list[EventScore]:
         self.rec.log("task_started", f"Analyst is checking {len(leads)} leads against past events.")
         scores: list[EventScore] = []
         try:
             # Sync only: asyncio.run must not be called from inside a running event loop (e.g. graph.ainvoke).
-            facts = asyncio.run(gather_facts(self.source, leads, self.rec, self.today))
+            facts = asyncio.run(gather_facts(self.source, leads, self.rec, self.today, self.audit))
             for lead, lead_id, fact in zip(leads, lead_ids, facts):
                 result = score_lead(lead, lead_id, fact, self.today)
                 result = self._add_words(lead, result)

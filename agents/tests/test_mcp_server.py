@@ -65,7 +65,7 @@ async def test_out_of_range_inputs_are_rejected():
 # Client(server) runs the server inside this test process (no subprocess), which keeps these tests fast.
 # The test below is the one that starts a real subprocess, the way an agent or Claude Code would.
 async def test_runs_as_a_real_subprocess_over_stdio():
-    env = dict(os.environ, DEMO_MODE="true", WEATHER_LIVE="false", PYTHONPATH=str(AGENTS_DIR))
+    env = dict(os.environ, DEMO_MODE="true", WEATHER_LIVE="false", PYTHONPATH=str(AGENTS_DIR), DATABASE_URL="")
     params = StdioServerParameters(command=sys.executable, args=["-m", "cafe_agents.mcp_server"],
                                    cwd=str(AGENTS_DIR), env=env)
     with anyio.fail_after(30):  # a hung pipe fails the test instead of stalling the run

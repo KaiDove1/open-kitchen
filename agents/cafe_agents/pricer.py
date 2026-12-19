@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from cafe_agents.business_data import BusinessData, PriceFloor, PriceHistory
 from cafe_agents.mcp_calls import ask_tool
+from cafe_agents.mcp_security import AuditSink
 from cafe_agents.mcp_server import build_server
 from cafe_agents.menu import DRINKS, MenuItem
 from cafe_agents.scout import _norm_text
@@ -78,9 +79,10 @@ class Unlogged:
         pass
 
 
-async def gather_prices(source: BusinessData, rec: Recorder) -> dict[str, tuple[PriceHistory, PriceFloor]]:
+async def gather_prices(source: BusinessData, rec: Recorder,
+                        audit: AuditSink | None = None) -> dict[str, tuple[PriceHistory, PriceFloor]]:
     facts = {}
-    async with Client(build_server(source)) as client:
+    async with Client(build_server(source, role="pricer", audit=audit)) as client:
         for drink in DRINKS:
             history = await ask_tool(client, rec, "price_history", {"drink": drink}, WHO)
             floor = await ask_tool(client, rec, "drink_costs", {"drink": drink}, WHO)
@@ -170,6 +172,7 @@ def plan_from(lead_id: str, lead_name: str, city: str, facts: dict[str, tuple[Pr
 
 
 def make_plan(lead_id: str, lead_name: str, city: str, source: BusinessData,
-              menu: list[tuple[str, MenuItem]], rec: Recorder | None = None) -> PricePlan:
-    facts = asyncio.run(gather_prices(source, rec or Unlogged()))
+              menu: list[tuple[str, MenuItem]], rec: Recorder | None = None,
+              audit: AuditSink | None = None) -> PricePlan:
+    facts = asyncio.run(gather_prices(source, rec or Unlogged(), audit))
     return plan_from(lead_id, lead_name, city, facts, menu)

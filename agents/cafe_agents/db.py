@@ -21,6 +21,13 @@ def connect():
         yield conn
 
 
+MIGRATE_FIRST = "run python agents/scripts/apply_schema.py first"
+
+
+def table_exists(conn, name: str) -> bool:
+    return conn.execute("SELECT to_regclass(%s)", (name,)).fetchone()[0] is not None
+
+
 def create_mission(conn, title: str, prompt: str, is_demo: bool = True) -> str:
     row = conn.execute(
         "INSERT INTO missions (title, prompt, is_demo) VALUES (%s, %s, %s) RETURNING id",
@@ -48,6 +55,16 @@ def log_event(conn, mission_id: str, agent: str, type: str, summary: str, *,
         "tokens_in, tokens_out, cost_usd) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
         (mission_id, task_id, agent, type, summary, json.dumps(payload or {}), model,
          tokens_in, tokens_out, cost_usd),
+    ).fetchone()
+    return int(row[0])
+
+
+def log_tool_audit(conn, *, tool: str | None, arguments: dict, caller: str, role: str, transport: str,
+                   outcome: str, duration_ms: int, mission_id: str | None = None) -> int:
+    row = conn.execute(
+        "INSERT INTO mcp_audit (mission_id, caller, role, transport, tool, arguments, outcome, duration_ms) "
+        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
+        (mission_id, caller, role, transport, tool, json.dumps(arguments, default=str), outcome, duration_ms),
     ).fetchone()
     return int(row[0])
 

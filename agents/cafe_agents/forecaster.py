@@ -24,6 +24,7 @@ from cafe_agents.analyst import same_city
 from cafe_agents.business_data import BusinessData
 from cafe_agents.manager import clean_name
 from cafe_agents.mcp_calls import ask_tool
+from cafe_agents.mcp_security import AuditSink
 from cafe_agents.mcp_server import build_server
 from cafe_agents.scout import EventLead
 
@@ -80,11 +81,11 @@ class Recorder(Protocol):
 
 
 async def gather_sales(source: BusinessData, lead: EventLead, similar_ids: list[str], rec: Recorder,
-                       month: int) -> tuple[dict[str, dict], dict | None, dict | None]:
+                       month: int, audit: AuditSink | None = None) -> tuple[dict[str, dict], dict | None, dict | None]:
     """Sales for each similar event, plus a same-name past event in the same city if there is one."""
     sales: dict[str, dict] = {}
     weather = None
-    async with Client(build_server(source)) as client:
+    async with Client(build_server(source, role="forecaster", audit=audit)) as client:
         for event_id in similar_ids:
             result = await ask_tool(client, rec, "sales_for_event", {"event_id": event_id}, WHO)
             if result:
@@ -166,7 +167,7 @@ def adjust_for_weather(fc: Forecast, weather: dict | None) -> WeatherAdjustment 
 
 
 def run_forecaster(source: BusinessData, lead: EventLead, lead_id: str, similar_ids: list[str], rec: Recorder,
-                   month: int) -> Forecast:
-    sales, same, weather = asyncio.run(gather_sales(source, lead, similar_ids[:3], rec, month))
+                   month: int, audit: AuditSink | None = None) -> Forecast:
+    sales, same, weather = asyncio.run(gather_sales(source, lead, similar_ids[:3], rec, month, audit))
     fc = make_forecast(lead, lead_id, sales, same)
     return fc.model_copy(update={"weather": adjust_for_weather(fc, weather)})
