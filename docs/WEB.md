@@ -17,6 +17,18 @@ Only the owner writes to a path. Everyone may read everything.
 
 A new path belongs to nobody until `web-architect` adds it to this table.
 
+**Paths added on 2026-12-19 (dashboard, trace, landing, deploy):**
+| Path | Owner | What |
+| --- | --- | --- |
+| `web/components/dashboard/` | `web-ui` | the `/ops` dashboard: KPI cards, sparkline, cost chart, roster, inbox, live feed, theme toggle |
+| `web/components/trace/` | `web-ui` | the trace views: tree, waterfall, graph, scrubber, and their CSS module |
+| `web/lib/trace/` | `web-data` | pure: `buildTrace`, `buildTree`, `buildWaterfall`, `buildGraph` from replay events; no React, no fetching (the same rule as `web/lib/replay/`) |
+| `web/app/demo/trace/` | `web-ui` | the public `/demo/trace` page, fed by `DEMO_BUNDLE` only |
+| `web/app/how-it-works/` | `web-ui` | the public `/how-it-works` landing page and its flow diagram |
+| `web/app/home.module.css` | `web-ui` | the home page's styles (beside `web/app/page.tsx`) |
+| `web/.vercelignore`, `web/Dockerfile`, `web/.dockerignore` | `web-architect` | deploy and container config, with `web/next.config.ts` |
+| `web/tests/demo-trace.spec.ts`, `web/tests/unit/trace.test.ts`, `web/tests/how-it-works.spec.ts`, `web/tests/a11y-basics.spec.ts`, `web/tests/capture/video.capture.ts`, `web/tests/capture/video.config.ts`, `web/tests/capture/stitchVideo.mjs` | `web-qa` | the specs and capture scripts for the paths above |
+
 **Why `web/lib/replay/` belongs to `web-data` (step 11, D-040):** it is pure TypeScript with node:test unit tests,
 like `web/lib/server/ops/rows.ts`, and it has two readers: `web-ui` (the replay page, step 11) and `cafe-3d` (the
 cafe replay, step 12). Those two run side by side, so neither may own it, or one would edit a file the other is
@@ -60,6 +72,13 @@ about 3 h after `mission_finished`). No new path; every file below already has i
 | `web/lib/demo/demoBundle.ts` | `web-data` | re-export only: `npm run demo:export -- 414393f0-1bbe-40dd-adea-a91d4a8f3775` (dev server on 127.0.0.1:3000). No code change: `done` is in `DEMO_ENDED_STATUSES`, `approval_decided` is in the event-type list, any agent string is accepted, cost is still 0 |
 | `web/app/demo/DemoView.tsx`, `web/app/demo/page.tsx` | `web-ui` | `demoStatusNote(DEMO_BUNDLE)`; one `<p data-testid={DEMO_TEST_IDS.cost}>{demoCostText(DEMO_BUNDLE.mission.costUsd)}</p>` under the banner; `showCost` stays `false` |
 | `web/tests/demo.spec.ts`, `web/tests/unit/demo-bundle.test.ts` (and `demo-production.spec.ts` if it checks the status line) | `web-qa` | the cost line, the approved line, 174 events, the replaced "no dollar cost" test |
+
+**Demo retry (2026-12-19).** The demo bundle now shows the agents depending on each other: the checker's first look
+finds the paragraph calling the latte "under $4" while the price plan says $4.25 (a `claim` problem, which the
+checker's real verdict maps to `retry`), the manager sends the draft back (`handoff`, checker to drafter), the drafter
+writes attempt 2, hands it over, and the checker passes it before `approval_requested`. Same event types and summary
+wording as `graph.py` / `checker.py`; invented content; 185 events instead of 174 (the sequence is spliced into the
+recorded bundle, then ids and later timestamps are renumbered; `unit/demo-bundle.test.ts` pins the order).
 
 Order, one at a time: `web-data` (re-export) --> `web-ui` (page) --> `web-qa` (tests). `cafe-3d` and `cafe-builder`
 are skipped: `cafeTimeline.ts` already gives `owner` no character (its `approval_decided` only sets the manager
@@ -1335,6 +1354,8 @@ or are only for design work (`/cafe/room/concepts`, `/cafe/characters/concepts`)
   (403), and a `POST` also needs an `Origin` whose host matches that `Host` and `Content-Type: application/json`.
   This stops another website open in Kai's browser from starting a mission on the dev server. The port is fixed at
   3000: if `next dev` falls back to 3001 because 3000 is taken, every ops call answers 403 "Wrong host".
+  `/api/crew` uses the same host guard (`web/app/api/ops/guard.ts`), so in dev it too answers only on
+  `127.0.0.1:3000` and `localhost:3000`, and 403 on any other host or port.
 - Checked 2026-12-17 with `npm run build` and `next start`: `/crew`, `/api/crew` and `/cafe/room/concepts` answer 404;
   `/`, `/cafe` and `/cafe/prototype` answer 200. Repeat this check when a dev-only page is added.
 - `/cafe/line` is the line-art cafe prototype (`web/app/cafe/line/`, `web/lib/cafe/lineStyle.ts`,
@@ -1352,6 +1373,10 @@ or are only for design work (`/cafe/room/concepts`, `/cafe/characters/concepts`)
   `$env:DATABASE_URL="postgres://none@127.0.0.1:1/none"; npx next start -H 127.0.0.1 -p 3000`). `/demo` and
   `/demo?view=cafe` answer 200 and play with no request to `/api`; `/ops`, `/ops/<any id>/replay` and
   `/api/ops/missions/<any id>/replay` answer 404.
+- Production responses carry security headers set in `web/next.config.ts` (CSP with `frame-ancestors 'none'`,
+  `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`; no `X-Powered-By`); dev gets none.
+  `tests/demo-production.spec.ts` checks them. A public page that loads anything from another site needs a CSP change.
+  Deploy steps and checklist: `docs/DEPLOY.md`.
 
 ## 6. Tests
 All tests live in `web/tests/` (owner `web-qa`). Run them from `web/`.
