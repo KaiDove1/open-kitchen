@@ -19,6 +19,8 @@ from dataclasses import dataclass, replace
 import anthropic
 from pydantic import BaseModel, ValidationError
 
+from cafe_agents import tracing
+
 # Dollars per million tokens (input, output). Haiku 5.5 costs 5x for prompts above 100K input tokens.
 # Every model an agent may use must be listed here, or its spend would be counted at the wrong price.
 PRICES = {"claude-haiku-5-5": (0.10, 0.50),
@@ -290,6 +292,19 @@ class Timed:
 
 
 def create_timed(client, waits=(2, 5), **request) -> Timed:
+    model = request.get("model", "unknown")
+    with tracing.model_call(model) as span:
+        timed = _create_timed(client, waits, **request)
+        usage = getattr(timed.response, "usage", None)
+        tokens_in = total_input(usage) if usage is not None else 0
+        tokens_out = usage_value(usage, "output_tokens") if usage is not None else 0
+        cost = cost_of(model, usage) if usage is not None else 0.0
+        tracing.record_model_usage(span, model, tokens_in, tokens_out, cost, timed.duration_ms, timed.retries,
+                                   getattr(timed.response, "stop_reason", None))
+        return timed
+
+
+def _create_timed(client, waits=(2, 5), **request) -> Timed:
     for retries, wait in enumerate((*waits, None)):
         started = time.perf_counter()
         try:

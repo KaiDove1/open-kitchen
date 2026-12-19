@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 import anthropic
 
-from cafe_agents import db, llm
+from cafe_agents import db, llm, tracing
 from cafe_agents.analyst import EventScore
 from cafe_agents.business_data import load_source
 from cafe_agents.checker import CheckResult
@@ -142,6 +142,11 @@ MISSION_TARGET = 5
 
 
 def run_mission(conn, mission_id: str, request: str, client) -> MissionResult:
+    with tracing.mission(mission_id):
+        return _run_mission(conn, mission_id, request, client)
+
+
+def _run_mission(conn, mission_id: str, request: str, client) -> MissionResult:
     """Run manager -> parallel scouts -> merge -> analyst (the LangGraph graph) for a mission that already exists
     and is marked running. `client` is the model client; a fake one gives each scout its own copy (for_scout)."""
     manager_task = db.create_task(conn, mission_id, "manager", "plan_mission", {"request": request})

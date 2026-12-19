@@ -7,6 +7,8 @@ from contextlib import contextmanager
 import psycopg
 from dotenv import load_dotenv
 
+from cafe_agents import tracing
+
 load_dotenv()
 
 
@@ -81,6 +83,7 @@ def log_event(conn, mission_id: str, agent: str, type: str, summary: str, *,
         (mission_id, task_id, agent, type, summary, json.dumps(payload or {}), model,
          tokens_in, tokens_out, cost_usd, cache_read_tokens, cache_write_tokens),
     ).fetchone()
+    tracing.record_event(agent, type, model, tokens_in, tokens_out, cost_usd)
     return int(row[0])
 
 

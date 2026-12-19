@@ -29,6 +29,7 @@ from cafe_agents.business_data import BusinessData
 from cafe_agents.fake_model import FakeClient
 from cafe_agents.menu import MenuAgent
 from cafe_agents.scout import EventLead, Scout
+from cafe_agents.tracing import traced_node
 
 SCOUT_SEARCHES, SCOUT_TARGET = 6, 3   # each scout covers less ground than the single scout of step 3
 MAX_DRAFTS = 3   # step 9: the first draft and at most two retries; the third uses the template paragraph
@@ -268,23 +269,23 @@ def build_graph(*, client_for: Callable, on_plan: Callable, scout_parts: Callabl
         return "forecaster" if forecaster_parts and drafter_parts else END
 
     graph = StateGraph(MissionState)
-    graph.add_node("manager", manager_node)
-    graph.add_node("scout", scout_node)
-    graph.add_node("merge", merge_node)
-    graph.add_node("analyst", analyst_node)
-    graph.add_node("menu", menu_node)
-    graph.add_node("pricer", pricer_node)
+    graph.add_node("manager", traced_node("manager", "manager", manager_node))
+    graph.add_node("scout", traced_node("scout", "scout", scout_node))
+    graph.add_node("merge", traced_node("manager", "merge", merge_node))
+    graph.add_node("analyst", traced_node("analyst", "analyst", analyst_node))
+    graph.add_node("menu", traced_node("menu", "menu", menu_node))
+    graph.add_node("pricer", traced_node("pricer", "pricer", pricer_node))
     graph.add_edge(START, "manager")
     graph.add_conditional_edges("manager", send_scouts, ["scout"])
     graph.add_edge("scout", "merge")
     graph.add_conditional_edges("merge", after_merge, ["analyst", END])
     graph.add_conditional_edges("analyst", after_analyst, ["menu", END])
-    graph.add_node("forecaster", forecaster_node)
-    graph.add_node("drafter", drafter_node)
+    graph.add_node("forecaster", traced_node("forecaster", "forecaster", forecaster_node))
+    graph.add_node("drafter", traced_node("drafter", "drafter", drafter_node))
     graph.add_edge("menu", "pricer")
     graph.add_conditional_edges("pricer", after_pricer, ["forecaster", END])
     graph.add_edge("forecaster", "drafter")
-    graph.add_node("checker", checker_node)
+    graph.add_node("checker", traced_node("checker", "checker", checker_node))
     graph.add_conditional_edges("drafter", after_drafter, ["checker", END])
     graph.add_conditional_edges("checker", after_checker, ["drafter", END])
     return graph.compile()
