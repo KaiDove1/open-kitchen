@@ -1033,3 +1033,17 @@ Status is **made** unless marked **proposed** (waiting for Kai).
 - **Alternatives:** revoke `UPDATE`/`DELETE` on `events` from the app's role (stronger, but the app and the owner
   share one role today); a row-level trigger (would let a zero-row `UPDATE` through, which hides bugs); keep it as a
   convention (what D-004 left open).
+## D-055: the ops POSTs have no login; the host, origin and content-type guard is the only check (2026-12-19)
+
+- **Decision:** `POST /api/ops/missions` (queue a mission) and `POST /api/ops/approvals/[id]` (decide an approval)
+  rely on `guard()` in `web/app/api/ops/guard.ts`: production answers 404, the Host must be `127.0.0.1:3000` or
+  `localhost:3000`, and a POST needs a same-host `Origin` and `Content-Type: application/json`. There is no login,
+  session or token. `GET /api/crew` now calls the same `guard()` (a security review found it skipped the Host
+  allow-list, which left the dev server open to DNS rebinding).
+- **Why this is acceptable:** the ops view is a single-owner, localhost-only, dev-only tool (D-040, D-041). The guard
+  stops other websites in the owner's browser (CSRF) and rebinding hostnames from reaching it.
+- **Limit:** this is not enough for any hosting. Before the ops view or its API is served anywhere but the owner's
+  machine, add a session or token check to `guard()` and to every ops route, and test it.
+- **Tests:** `web/tests/dev-only-production.spec.ts` asserts 404 in production for the ops and crew pages, their GET
+  endpoints and both POST endpoints. `web-qa` owns that spec (docs/WEB.md); the change was made by `web-data` at the
+  request of the security review.
