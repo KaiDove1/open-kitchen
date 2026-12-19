@@ -7,6 +7,7 @@ import { PLUG, type PlugSlot } from "@/lib/cafe/plugGlow";
 import { CAFE_ROLES } from "@/lib/contracts/cafe";
 import { glowTexture } from "./glowTexture";
 import { NEON_COLOURS } from "./neonColours";
+import { PlugCords } from "./PlugCords";
 
 export type PlugSlots = MutableRefObject<Record<string, PlugSlot>>;
 
@@ -49,8 +50,8 @@ function updateGlows(
   const auraMaterial = aura.material as THREE.MeshBasicMaterial;
   poolMaterial.blending = blending;
   auraMaterial.blending = blending;
-  poolMaterial.opacity = night ? PLUG.pool.nightOpacity : PLUG.pool.dayOpacity;
-  auraMaterial.opacity = night ? PLUG.aura.nightOpacity : PLUG.aura.dayOpacity;
+  poolMaterial.opacity = (night ? PLUG.pool.nightOpacity : PLUG.pool.dayOpacity) * PLUG.cord.glowKeep;
+  auraMaterial.opacity = (night ? PLUG.aura.nightOpacity : PLUG.aura.dayOpacity) * PLUG.cord.glowKeep;
   const breath = 1 + PLUG.breath.amount * Math.sin(seconds * PLUG.breath.rate);
   const list = Object.values(slots);
   for (let i = 0; i < MAX; i++) {
@@ -87,7 +88,7 @@ function updateGlows(
   }
 }
 
-export function PlugGlows({ slots, night }: { slots: PlugSlots; night: boolean }) {
+export function PlugGlows({ slots, night, pixel = false }: { slots: PlugSlots; night: boolean; pixel?: boolean }) {
   const texture = useMemo(() => glowTexture(), []);
   const flat = useMemo(() => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), []);
   const upright = useMemo(() => new THREE.PlaneGeometry(1, 1), []);
@@ -116,6 +117,7 @@ export function PlugGlows({ slots, night }: { slots: PlugSlots; night: boolean }
     <>
       <primitive object={pool} />
       <primitive object={aura} />
+      <PlugCords slots={slots} night={night} pixel={pixel} />
     </>
   );
 }

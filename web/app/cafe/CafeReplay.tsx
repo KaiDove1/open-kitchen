@@ -474,7 +474,7 @@ export default function CafeReplay({
             hover={hover}
             plugSlots={plugSlots}
           />
-          <PlugGlows slots={plugSlots} night={lighting === "night"} />
+          <PlugGlows slots={plugSlots} night={lighting === "night"} pixel />
           <PlugLights slots={plugSlots} night={lighting === "night"} />
           <SunGlow style="pixel" night={lighting === "night"} />
           <HandoffLines latest={latest} tRef={tRef} groups={groups} frame={frame} />
