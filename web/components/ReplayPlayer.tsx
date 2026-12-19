@@ -32,9 +32,10 @@ import CafeCharacterMenu from "@/components/CafeCharacterMenu";
 import CafeLookEditor from "@/components/CafeLookEditor";
 import CafeSendDialog from "@/components/CafeSendDialog";
 import CafeStaffList from "@/components/CafeStaffList";
-import CafeArtButton from "@/components/CafeArtButton";
-import LightSwitchButton from "@/components/LightSwitchButton";
+import CafeToolbar from "@/components/CafeToolbar";
+import { cafeRoleDot, cafeStatusPill } from "@/components/cafeStatus";
 import { useCafeArtMode } from "@/components/useCafeArtMode";
+import { useCafeLineTint } from "@/components/useCafeLineTint";
 import { useCafeLighting } from "@/components/useCafeLighting";
 import { useCafeLooks } from "@/components/useCafeLooks";
 import CafeReplayView from "@/app/cafe/CafeReplayView";
@@ -69,6 +70,7 @@ export default function ReplayPlayer({
 }: ReplayPlayerProps) {
   const [lighting, toggleLighting] = useCafeLighting();
   const [art, toggleArt] = useCafeArtMode(artOverride ?? null);
+  const [tint, toggleTint] = useCafeLineTint();
   const looks = useCafeLooks();
   const [menu, setMenu] = useState<CafeCharacterMenuRequest | null>(null);
   const [sendingRole, setSendingRole] = useState<CafeRole | null>(null);
@@ -174,6 +176,7 @@ export default function ReplayPlayer({
     return cafeFrameAt(cafe, atShown);
   }, [cafe, shownCount]);
   const selectedCharacter = frame && selected ? (frame.characters.find((c) => c.role === selected) ?? null) : null;
+  const menuCharacter = frame && menu ? (frame.characters.find((c) => c.role === menu.role) ?? null) : null;
   const onClose = useCallback(() => setSelected(null), []);
   const panelShown = frame?.shownCount ?? 0;
   const panelEvents = useMemo(
@@ -200,8 +203,6 @@ export default function ReplayPlayer({
         {v === "cafe" ? CAFE_TEXT.cafeView : CAFE_TEXT.opsView}
       </button>
     ))}
-    {inCafe && <LightSwitchButton mode={lighting} onToggle={toggleLighting} />}
-    {inCafe && <CafeArtButton mode={art} onToggle={toggleArt} />}
   </div>
   {statusNote && (
   <p className={s.warn} data-testid={statusNote.testId}>
@@ -253,6 +254,15 @@ export default function ReplayPlayer({
             }
           >
             <div className={s.room}>
+              <CafeToolbar
+                art={art}
+                onToggleArt={toggleArt}
+                tint={tint}
+                onToggleTint={toggleTint}
+                lighting={lighting}
+                onToggleLighting={toggleLighting}
+              />
+              <div className={s.roomCanvas}>
               <CafeReplayView
                 frame={frame}
                 tRef={tRef}
@@ -262,10 +272,12 @@ export default function ReplayPlayer({
                 showStats={showStats}
                 lighting={lighting}
                 art={art}
+                tint={tint}
                 onToggleLighting={toggleLighting}
                 onCharacterMenu={openMenu}
                 appearanceOverrides={looks.overrides}
               />
+              </div>
             </div>
             <div>
               <CafeStaffList
@@ -302,6 +314,8 @@ export default function ReplayPlayer({
               request={menu}
               label={CAFE_ROLE_LABELS[menu.role]}
               actions={cafeCharacterActions(menu.role, sendActions !== undefined)}
+              status={menuCharacter ? cafeStatusPill(menuCharacter) : undefined}
+              dotColor={cafeRoleDot(menu.role)}
               onAction={onMenuAction}
               onClose={closeMenu}
             />

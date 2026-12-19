@@ -6,7 +6,7 @@ import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import { CAFE_ROLE_LABELS, CAFE_TEST_IDS, CAFE_TEXT } from "@/lib/contracts/cafe";
 import type { CafeFrame, CafeReplayProps, CafeRole } from "@/lib/contracts/cafe";
-import { CAFE_ART, CAFE_LIGHTING } from "@/lib/contracts/cafeLook";
+import { CAFE_ART, CAFE_LIGHTING, CAFE_LINE_TINT } from "@/lib/contracts/cafeLook";
 import { CAFE_MENU_TEST_IDS } from "@/lib/contracts/cafeMenu";
 import { handoffVisible } from "@/lib/cafe/cafeTimeline";
 import { LINE_CAMERA } from "@/lib/cafe/cameraFrame";
@@ -17,10 +17,13 @@ import { cafeReplayColor } from "@/lib/theme";
 import { BuildingLabelLayer, BuildingLabelProjector } from "../BuildingLabels";
 import { hideHoverLabel, showHoverLabel } from "../hoverLabel";
 import type { Hover } from "../hoverLabel";
+import { useClockAttr } from "../useClockAttr";
 import { useOnScreen } from "../useOnScreen";
 import { HOTSPOTS } from "./hotspots";
+import { LineClock } from "./LineClock";
 import { LineAgents, type AgentDrive, type AgentPick, type AgentRegistry } from "./LineAgents";
 import { LineRoom } from "./LineRoom";
+import { SunGlow } from "../SunGlow";
 import { dotTexture } from "./lineGeometry";
 
 const NIGHT = LINE_STYLE.night;
@@ -154,7 +157,7 @@ function Pins({ pins, mode }: { pins: CafeFrame["pins"]; mode: LineMode }) {
 }
 
 export default function LineReplay({
-  frame, tRef, selected, onSelect, showStats, lighting = CAFE_LIGHTING.defaultMode, onToggleLighting, onCharacterMenu,
+  frame, tRef, selected, onSelect, showStats, lighting = CAFE_LIGHTING.defaultMode, onToggleLighting, onCharacterMenu, tint = CAFE_LINE_TINT.defaultMode,
 }: CafeReplayProps) {
   const latest = useRef<Latest>({ frame, selected });
   useLayoutEffect(() => {
@@ -170,6 +173,7 @@ export default function LineReplay({
   const [hovered, setHovered] = useState<string | null>(null);
   const hoveredRef = useRef<string | null>(null);
   const visible = useOnScreen(wrapper);
+  useClockAttr(wrapper);
   const hover = useMemo<Hover>(() => ({ label: hoverLabel, wrapper }), []);
   const mode: LineMode = lighting === "night" ? "night" : "day";
   const style = mode === "day" ? LINE_STYLE.day : LINE_STYLE.night;
@@ -179,7 +183,7 @@ export default function LineReplay({
     const c = latest.current.frame.characters.find((x) => x.role === spec.role);
     if (!c) return { state: "idle", point: { x: spec.path[0].x, z: spec.path[0].z, heading: 0 }, walking: false };
     const place = placementAt(c, tRef.current);
-    return { state: c.state, point: { x: place.x, z: place.z, heading: place.heading }, walking: place.moving };
+    return { state: c.state, point: { x: place.x, z: place.z, heading: place.heading }, walking: place.moving, destination: c.destination ?? null };
   }, [tRef]);
 
   const labelFor = useCallback((id: string | null): string | null => {
@@ -217,7 +221,7 @@ export default function LineReplay({
   return (
     <div
       ref={wrapper}
-      {...{ [CAFE_LIGHTING.testAttr]: lighting, [CAFE_ART.testAttr]: "line" }}
+      {...{ [CAFE_LIGHTING.testAttr]: lighting, [CAFE_ART.testAttr]: "line", [CAFE_LINE_TINT.testAttr]: tint }}
       role="img"
       aria-label={CAFE_TEXT.canvasLabel}
       data-testid={CAFE_TEST_IDS.canvas}
@@ -233,7 +237,7 @@ export default function LineReplay({
         orthographic
         dpr={[1, 2]}
         frameloop={visible ? "always" : "never"}
-        camera={{ position: [10, 9, 10], zoom: 60, near: -60, far: 120 }}
+        camera={{ position: LINE_CAMERA.position, zoom: 60, near: -60, far: 120 }}
         gl={{ antialias: true }}
       >
         <color attach="background" args={[background]} />
@@ -244,6 +248,7 @@ export default function LineReplay({
           onHover={onHover}
           onToggle={onToggleLighting ?? (() => {})}
           withTools
+          tint={tint}
         />
         <LineAgents
           mode={mode}
@@ -254,7 +259,10 @@ export default function LineReplay({
           selected={selected}
           onPick={onPick}
           onMove={onMove}
+          tint={tint}
         />
+        <SunGlow style="line" night={mode === "night"} />
+        <LineClock mode={mode} />
         <Pins pins={frame.pins} mode={mode} />
         <Handoff latest={latest} tRef={tRef} registry={registry} mode={mode} />
         <Bubble latest={latest} registry={registry} el={bubbleRef} />
@@ -271,7 +279,7 @@ export default function LineReplay({
           maxZoom={LINE_CAMERA.maxZoom}
         />
       </Canvas>
-      <BuildingLabelLayer layer={labelLayer} look={mode === "day" ? "line-day" : "line-night"} />
+      <BuildingLabelLayer layer={labelLayer} look={mode === "day" ? "line-day" : "line-night"} accented={mode === "day" && tint === "colour"} />
       <div ref={bubbleRef} style={{ ...bubbleStyle, ...(mode === "night" ? bubbleNight : null), border: `1px solid ${bubbleBorder === "transparent" ? style.leaderColour : bubbleBorder}` }}>
         {bubbleText}
       </div>

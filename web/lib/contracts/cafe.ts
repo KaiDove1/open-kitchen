@@ -19,7 +19,7 @@ import type { CharacterState } from "../cafe/characterState.ts";
 import { STATE_LABEL } from "../cafe/characterState.ts";
 import type { AgentRole } from "../cafe/layout.ts";
 import type { HandoffAgent, PinState, PlacedPin, ReplayEvent, ReplaySpeed, ReplayTool } from "./replay.ts";
-import type { CafeAppearanceOverrides, CafeArtMode, CafeLightingMode } from "./cafeLook.ts";
+import type { CafeAppearanceOverrides, CafeArtMode, CafeLightingMode, CafeLineTint } from "./cafeLook.ts";
 import type { CafeCharacterMenuRequest } from "./cafeMenu.ts";
 
 // ---- Characters -------------------------------------------------------------------------------------------------
@@ -64,7 +64,7 @@ export const CAFE_ROLE_LABELS: Record<CafeRole, string> = {
 //   manager idle (docs/CAFE_VIEW.md section 5).
 export const OUTSIDE_AGENTS = ["scout", "menu"] as const;
 
-export const CAFE_BUILDING_IDS = ["square", "web", "weather", "calendar"] as const;
+export const CAFE_BUILDING_IDS = ["square", "web", "weather", "calendar", "phone"] as const;
 export type CafeBuildingId = (typeof CAFE_BUILDING_IDS)[number];
 
 export const TOOL_BUILDINGS: Record<ReplayTool, CafeBuildingId | null> = {
@@ -94,9 +94,12 @@ export const BUILDING_SIGNS: Record<CafeBuildingId, string> = {
   web: "Web",
   weather: "Weather",
   calendar: "Calendar",
+  phone: "Phone",
 };
 
 export type CafePoint = readonly [number, number, number];
+
+export type CafeBuildingDocks = Partial<Record<CafeRole, CafePoint>>;
 
 export type CafeBuildingSite = {
   at: CafePoint;
@@ -105,9 +108,58 @@ export type CafeBuildingSite = {
   height: number;
   sign: CafePoint;
   path: readonly CafePoint[];
+  docks?: CafeBuildingDocks;
 };
 
 export type CafeBuildingSites = Record<CafeBuildingId, CafeBuildingSite>;
+
+export const BUILDING_VISITORS: Record<CafeBuildingId, readonly CafeRole[]> = {
+  square: ["analyst", "forecaster", "pricer"],
+  web: ["scout_1", "scout_2", "scout_3", "menu"],
+  weather: ["forecaster"],
+  calendar: ["analyst"],
+  phone: [],
+};
+
+export const CAFE_DOCK = {
+  minSpacingMetres: 0.8,
+  maxPadHeight: 0.03,
+  minSignHeight: 1.8,
+} as const;
+
+export function cafeBuildingStand(site: Pick<CafeBuildingSite, "path">): CafePoint {
+  return site.path[site.path.length - 1];
+}
+
+export function cafeBuildingDock(site: Pick<CafeBuildingSite, "path" | "docks">, role: CafeRole): CafePoint {
+  return site.docks?.[role] ?? cafeBuildingStand(site);
+}
+
+export const CAFE_CLOCK = {
+  tickMs: 1000,
+  reducedTickMs: 60000,
+  testAttr: "data-clock",
+} as const;
+
+export type CafeClockHands = { hour: number; minute: number; second: number | null };
+
+const FULL_TURN = Math.PI * 2;
+
+export function cafeClockHands(date: Date, reducedMotion = false): CafeClockHands {
+  const hours = date.getHours() % 12;
+  const minutes = date.getMinutes();
+  const seconds = reducedMotion ? 0 : date.getSeconds();
+  return {
+    hour: ((hours + minutes / 60 + seconds / 3600) / 12) * FULL_TURN,
+    minute: ((minutes + seconds / 60) / 60) * FULL_TURN,
+    second: reducedMotion ? null : (seconds / 60) * FULL_TURN,
+  };
+}
+
+export function cafeClockText(date: Date): string {
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${two(date.getHours())}:${two(date.getMinutes())}`;
+}
 
 export type CafePlace = "seat" | CafeBuildingId;
 
@@ -302,6 +354,7 @@ export type CafeReplayProps = {
   onCharacterMenu?: (request: CafeCharacterMenuRequest) => void;
   appearanceOverrides?: CafeAppearanceOverrides;
   art?: CafeArtMode;
+  tint?: CafeLineTint;
 };
 
 // The HTML staff list beside the canvas: the canvas's text equivalent. One <button> per character in CAFE_ROLES

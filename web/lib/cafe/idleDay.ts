@@ -24,6 +24,7 @@ const SCRIPT: readonly Step[] = [
   { ms: 2500, agent: "scout", type: "task_started", taskId: "b", summary: "Scout 2 is checking local listings" },
   { ms: 4000, agent: "scout", type: "task_started", taskId: "c", summary: "Scout 3 is reading event pages" },
   { ms: 5000, agent: "analyst", type: "task_started", summary: "Reading last month's sales" },
+  { ms: 6000, agent: "menu", type: "task_started", summary: "Reading competitor menu pages" },
   { ms: 8000, agent: "forecaster", type: "task_started", summary: "Planning the week ahead" },
   { ms: 9000, agent: "forecaster", type: "tool_call", tool: "weather_forecast", summary: "Checking the weather for the weekend" },
   { ms: 11000, agent: "analyst", type: "tool_call", tool: "sales_for_event", summary: "Looking up sales on past event days" },
@@ -32,24 +33,29 @@ const SCRIPT: readonly Step[] = [
   { ms: 15000, agent: "analyst", type: "tool_call", tool: "calendar", summary: "Checking the event calendar" },
   { ms: 16000, agent: "scout", type: "finding", taskId: "b", summary: "Found a festival lead" },
   { ms: 17000, agent: "pricer", type: "task_started", summary: "Comparing drink costs" },
+  { ms: 17500, agent: "menu", type: "task_finished", summary: "Menu notes ready" },
   { ms: 18000, agent: "scout", type: "task_finished", taskId: "a", summary: "Scout 1 is back" },
+  { ms: 18000, agent: "pricer", type: "tool_call", tool: "drink_costs", summary: "Looking up drink costs" },
   { ms: 19000, agent: "scout", type: "task_finished", taskId: "b", summary: "Scout 2 is back" },
   { ms: 20000, agent: "forecaster", type: "task_finished", summary: "Forecast ready" },
   { ms: 21000, agent: "scout", type: "task_finished", taskId: "c", summary: "Scout 3 is back" },
   { ms: 22000, agent: "manager", type: "handoff", from: "scout", to: "manager", summary: "Merged the scout notes" },
   { ms: 23000, agent: "analyst", type: "task_finished", summary: "Sales read done" },
   { ms: 24000, agent: "manager", type: "handoff", from: "manager", to: "analyst", summary: "Leads go to the analyst" },
+  { ms: 24500, agent: "pricer", type: "task_finished", summary: "Costs compared" },
   { ms: 26000, agent: "drafter", type: "task_finished", summary: "Note drafted" },
-  { ms: 27000, agent: "pricer", type: "task_finished", summary: "Costs compared" },
-  { ms: 29000, agent: "manager", type: "mission_finished", summary: "Round finished" },
+  { ms: 30000, agent: "manager", type: "mission_finished", summary: "Round finished" },
 ];
 
 const BASE = Date.parse("2026-01-01T09:00:00.000Z");
 
-const PINS: readonly { eventIndex: number; city: string; region: ReplayPin["region"] }[] = [
-  { eventIndex: 8, city: "Richmond", region: "richmond" },
-  { eventIndex: 11, city: "Charlottesville", region: "cville" },
+const PINS: readonly { taskId: string; city: string; region: ReplayPin["region"] }[] = [
+  { taskId: "a", city: "Richmond", region: "richmond" },
+  { taskId: "b", city: "Charlottesville", region: "cville" },
 ];
+
+const findingIndex = (taskId: string): number =>
+  SCRIPT.findIndex((s) => s.type === "finding" && s.taskId === taskId);
 
 export function idleDayBundle(): ReplayBundle {
   const events: ReplayEvent[] = SCRIPT.map((s, i) => ({
@@ -67,7 +73,7 @@ export function idleDayBundle(): ReplayBundle {
     title: `${p.city} lead`,
     city: p.city,
     region: p.region,
-    atEventId: String(p.eventIndex + 1),
+    atEventId: String(findingIndex(p.taskId) + 1),
     mergedAwayAtEventId: null,
   }));
   return {

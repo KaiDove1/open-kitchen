@@ -58,8 +58,6 @@ export function clock(p: Pen, z: number, y: number, size: number) {
   p.box([z, y, 0.03], [size + 0.06, size + 0.06, 0.05], "woodDark");
   p.box([z, y, 0.058], [size, size, 0.01], "paper");
   for (const [dx, dy] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) p.box([z + dx * size * 0.4, y + dy * size * 0.4, 0.068], [0.025, 0.025, 0.01], "dark");
-  p.box([z, y + size * 0.15, 0.07], [0.02, size * 0.34, 0.01], "dark");
-  p.box([z + size * 0.12, y, 0.072], [size * 0.28, 0.02, 0.01], "red");
 }
 
 const PRINT_SETS: ColourName[][] = [["leaf", "orange", "red"], ["navy", "cream", "teal"], ["pink", "mustard", "sage"], ["terracotta", "sky", "leafDark"]];

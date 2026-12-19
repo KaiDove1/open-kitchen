@@ -356,7 +356,15 @@ test.describe("character menu", () => {
     await openDemo(page);
     await actionsButton(page, "checker").scrollIntoViewIfNeeded();
     await actionsButton(page, "checker").click();
-    const box = (await menu(page).boundingBox())!;
+    await expect(menu(page)).toBeVisible();
+    let box = (await menu(page).boundingBox())!;
+    for (let i = 0; i < 10; i++) {
+      await page.waitForTimeout(100);
+      const next = (await menu(page).boundingBox())!;
+      const steady = next.x === box.x && next.y === box.y && next.width === box.width && next.height === box.height;
+      box = next;
+      if (steady) break;
+    }
     const view = page.viewportSize()!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.y).toBeGreaterThanOrEqual(0);

@@ -101,7 +101,51 @@ export function writeCafeArtMode(storage: CafeLightingStorage | null | undefined
   }
 }
 
-export const CAFE_SKIN_TONES = ["tone1", "tone2", "tone3", "tone4", "tone5", "tone6"] as const;
+export const CAFE_LINE_TINTS = ["grey", "colour"] as const;
+export type CafeLineTint = (typeof CAFE_LINE_TINTS)[number];
+
+export const CAFE_LINE_TINT = {
+  defaultMode: "grey",
+  storageKey: "open-kitchen:cafe-line-tint",
+  testAttr: "data-tint",
+} as const satisfies { defaultMode: CafeLineTint; storageKey: string; testAttr: string };
+
+export const CAFE_LINE_TINT_TEXT = {
+  button: "Colour",
+} as const;
+
+export const CAFE_LINE_TINT_TEST_IDS = {
+  button: "cafe-tint-toggle",
+} as const;
+
+export function isCafeLineTint(value: unknown): value is CafeLineTint {
+  return value === "grey" || value === "colour";
+}
+
+export function toggleCafeLineTint(tint: CafeLineTint): CafeLineTint {
+  return tint === "grey" ? "colour" : "grey";
+}
+
+export function readCafeLineTint(storage: CafeLightingStorage | null | undefined): CafeLineTint {
+  try {
+    const raw = storage?.getItem(CAFE_LINE_TINT.storageKey);
+    return isCafeLineTint(raw) ? raw : CAFE_LINE_TINT.defaultMode;
+  } catch {
+    return CAFE_LINE_TINT.defaultMode;
+  }
+}
+
+export function writeCafeLineTint(storage: CafeLightingStorage | null | undefined, tint: CafeLineTint): boolean {
+  if (!storage) return false;
+  try {
+    storage.setItem(CAFE_LINE_TINT.storageKey, tint);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export const CAFE_SKIN_TONES =["tone1", "tone2", "tone3", "tone4", "tone5", "tone6"] as const;
 export type CafeSkinTone = (typeof CAFE_SKIN_TONES)[number];
 
 export const CAFE_HAIR_STYLES = ["none", "short", "long", "bun", "spike", "beanie", "cap", "bob"] as const;
@@ -140,6 +184,36 @@ export type CafeAppearance = {
 };
 
 export type CafeAppearanceTable = Readonly<Record<CafeRole, CafeAppearance>>;
+
+export const CAFE_ROBOT_HEADS = ["rounded", "dome", "wide", "tall", "round"] as const;
+export type CafeRobotHead = (typeof CAFE_ROBOT_HEADS)[number];
+
+export const CAFE_ROBOT_ANTENNAS = ["ball", "twin", "dish", "loop", "none"] as const;
+export type CafeRobotAntenna = (typeof CAFE_ROBOT_ANTENNAS)[number];
+
+export const CAFE_ROBOT_GEAR = ["bow_tie", "satchel", "chef_hat", "magnifier", "price_tag", "umbrella", "pen", "clipboard"] as const;
+export type CafeRobotGear = (typeof CAFE_ROBOT_GEAR)[number];
+
+export type CafeRobotLook = {
+  head: CafeRobotHead;
+  antenna: CafeRobotAntenna;
+  gear: CafeRobotGear;
+};
+
+export type CafeRobotLookTable = Readonly<Record<CafeRole, CafeRobotLook>>;
+
+export const CAFE_ROBOT_LOOKS: CafeRobotLookTable = {
+  manager: { head: "wide", antenna: "twin", gear: "bow_tie" },
+  scout_1: { head: "rounded", antenna: "ball", gear: "satchel" },
+  scout_2: { head: "dome", antenna: "dish", gear: "satchel" },
+  scout_3: { head: "tall", antenna: "loop", gear: "satchel" },
+  menu: { head: "round", antenna: "none", gear: "chef_hat" },
+  analyst: { head: "rounded", antenna: "dish", gear: "magnifier" },
+  pricer: { head: "wide", antenna: "ball", gear: "price_tag" },
+  forecaster: { head: "dome", antenna: "twin", gear: "umbrella" },
+  drafter: { head: "tall", antenna: "none", gear: "pen" },
+  checker: { head: "round", antenna: "loop", gear: "clipboard" },
+};
 
 export type CafeLookField = keyof CafeAppearance;
 

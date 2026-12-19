@@ -12,9 +12,11 @@ import {
   type CafeLookEditorProps,
   type CafeLookField,
 } from "@/lib/contracts/cafeLook";
+import { cafeRoleDotStyle } from "./cafeStatus";
+import { cafeUiVars } from "./cafeUiVars";
 import styles from "./CafeLookEditor.module.css";
 
-export default function CafeLookEditor({ label, defaults, override, onChange, onReset, onClose }: CafeLookEditorProps) {
+export default function CafeLookEditor({ role, label, defaults, override, onChange, onReset, onClose }: CafeLookEditorProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -26,6 +28,7 @@ export default function CafeLookEditor({ label, defaults, override, onChange, on
   return (
     <section
       className={styles.panel}
+      style={cafeUiVars}
       aria-labelledby="cafe-look-heading"
       data-testid={CAFE_LOOK_TEST_IDS.editor}
       onKeyDown={(e) => {
@@ -33,6 +36,7 @@ export default function CafeLookEditor({ label, defaults, override, onChange, on
       }}
     >
       <div className={styles.head}>
+        <span className={styles.dot} style={cafeRoleDotStyle(role)} />
         <h3 id="cafe-look-heading" ref={headingRef} tabIndex={-1} className={styles.title}>
           {CAFE_LOOK_TEXT.heading(label)}
         </h3>

@@ -1,0 +1,15 @@
+export const SUN_GLOW = {
+  discRadius: 0.45,
+  discLift: 0.04,
+  haloLift: 0.07,
+  haloSize: 3.6,
+  poolReach: 1.0,
+  poolY: 0.06,
+  poolSize: 3.2,
+  lightReach: 0.9,
+  lightDistance: 6,
+  lightColour: "#ffc86a",
+  shimmer: 0.05,
+  day: { disc: "#ffe58a", glow: "#ffcf6a", haloOpacity: 0.55, poolOpacity: 0.4, light: 5 },
+  night: { disc: "#fff4c0", glow: "#ffb84a", haloOpacity: 0.95, poolOpacity: 0.75, light: 14 },
+} as const;

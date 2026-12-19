@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { buildCafeTimeline, doorOpenness } from "../../lib/cafe/cafeTimeline.ts";
 import { legLength, legPath, seatRoute } from "../../lib/cafe/tripRoute.ts";
 import { legProgress, placementAt } from "../../lib/cafe/placement.ts";
-import { TOOL_BUILDING_SITES, WP_OUTSIDE } from "../../lib/cafe/layout.ts";
+import { TOOL_BUILDING_SITES, TOOL_STREET, WP_OUTSIDE } from "../../lib/cafe/layout.ts";
+import { BUILDING_VISITORS, cafeBuildingDock } from "../../lib/contracts/cafe.ts";
+import type { CafeBuildingId } from "../../lib/contracts/cafe.ts";
 import { buildTimeline } from "../../lib/replay/timeline.ts";
 import { cafeStaffLine } from "../../lib/contracts/cafe.ts";
 import type { CafeCharacterFrame, CafeFrame, CafeTimeline } from "../../lib/contracts/cafe.ts";
@@ -178,7 +180,7 @@ test("routes: every building path starts at the door and ends in front of its bu
     const home = legPath(role, "web", "seat");
     assert.deepEqual(home, [...out].reverse());
     assert.deepEqual(out.slice(0, seatRoute(role).length), seatRoute(role));
-    assert.ok(legLength(role, "seat", "web") > legLength(role, "seat", "square") - 3);
+    assert.ok(legLength(role, "seat", "web") > legLength(role, "seat", "square") - 3 - 1e-6);
   }
   const between = legPath("analyst", "web", "calendar");
   assert.ok(between.length >= 2);
@@ -200,8 +202,8 @@ test("placement: at the seat, on the way, and visible at the building", () => {
   const there = placementAt(c, 99999);
   assert.equal(there.moving, false);
   assert.equal(there.atSeat, false);
-  const stand = TOOL_BUILDING_SITES.calendar.path.at(-1)!;
-  assert.ok(Math.abs(there.x - stand[0]) < 1e-9 && Math.abs(there.z - stand[2]) < 1e-9);
+  const dock = cafeBuildingDock(TOOL_BUILDING_SITES.calendar, "analyst");
+  assert.ok(Math.abs(there.x - dock[0]) < 1e-9 && Math.abs(there.z - dock[2]) < 1e-9);
   assert.equal(legProgress({ startMs: 5, endMs: 5 }, 4), 0);
   assert.equal(legProgress({ startMs: 5, endMs: 5 }, 5), 1);
 });
@@ -215,4 +217,43 @@ test("door: opens as an agent bound for a building passes it, stays shut while i
   assert.equal(doorOpenness([c], 0), 0);
   assert.equal(doorOpenness([c], 2500), 0);
   assert.equal(doorOpenness([c], 20000), 0);
+});
+
+test("docks: every leg to a building ends at the role's dock and the next leg starts there", () => {
+  for (const id of Object.keys(TOOL_BUILDING_SITES) as CafeBuildingId[]) {
+    for (const role of BUILDING_VISITORS[id]) {
+      const dock = cafeBuildingDock(TOOL_BUILDING_SITES[id], role);
+      const out = legPath(role, "seat", id);
+      assert.deepEqual(out.at(-1), { x: dock[0], z: dock[2] }, `${role} at ${id}`);
+      assert.deepEqual(legPath(role, id, "seat")[0], out.at(-1));
+      assert.deepEqual(legPath(role, id, id), [out.at(-1)]);
+    }
+  }
+  const there = legPath("analyst", "square", "calendar");
+  assert.deepEqual(there[0], { x: cafeBuildingDock(TOOL_BUILDING_SITES.square, "analyst")[0], z: cafeBuildingDock(TOOL_BUILDING_SITES.square, "analyst")[2] });
+  assert.deepEqual(there.at(-1), { x: cafeBuildingDock(TOOL_BUILDING_SITES.calendar, "analyst")[0], z: cafeBuildingDock(TOOL_BUILDING_SITES.calendar, "analyst")[2] });
+});
+
+test("docks: the way in reaches the walk line at the dock's z, so nobody passes the dock and comes back", () => {
+  const out = legPath("scout_3", "seat", "web");
+  const dock = out.at(-1)!;
+  const turn = out.at(-2)!;
+  assert.equal(turn.x, TOOL_STREET.walkX);
+  assert.equal(turn.z, dock.z);
+  assert.ok(turn.x > dock.x);
+  const before = out.at(-3)!;
+  assert.equal(before.x, TOOL_STREET.walkX);
+});
+
+test("docks: four visitors at one building stand at distinct, spaced points", () => {
+  const points = BUILDING_VISITORS.web.map((role) => legPath(role, "seat", "web").at(-1)!);
+  for (let i = 0; i < points.length; i++) {
+    for (let j = i + 1; j < points.length; j++) assert.ok(Math.hypot(points[i].x - points[j].x, points[i].z - points[j].z) >= 0.8 - 1e-9, `${i} ${j}`);
+  }
+});
+
+test("docks: a role without a dock at a building uses the old stand and the walk still ends in front of it", () => {
+  const out = legPath("checker", "seat", "weather");
+  const stand = TOOL_BUILDING_SITES.weather.path.at(-1)!;
+  assert.deepEqual(out.at(-1), { x: stand[0], z: stand[2] });
 });

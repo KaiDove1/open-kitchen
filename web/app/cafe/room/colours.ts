@@ -1,3 +1,6 @@
+import type { CafeBuildingId } from "../../../lib/contracts/cafe.ts";
+import { cafeBuildingAccent } from "../../../lib/theme.ts";
+
 // The colours of the rooms. The shared pixel palette has only 13 names (no sage, brick, leather or grey floor),
 // so the room keeps its own list. Same flat, chunky look; one place to change a colour.
 export const COLOURS = {
@@ -15,7 +18,14 @@ export const COLOURS = {
   red: "#c8393b", orange: "#e9a24a", pastry: "#d9a066", choc: "#6a3b2a", paper: "#efe6d3",
   // kitchen and lab
   tileWhite: "#e9e6df", tileRed: "#b5483c", copper: "#b87333", teal: "#2fa7a0", amber: "#e8a23a", green: "#58b368", navy: "#35506b",
-  labWhite: "#f6f8f9", labGrey: "#dfe5e8", labLine: "#b6e3e0",
+  neonSquare: cafeBuildingAccent.square, neonWeb: cafeBuildingAccent.web, neonWeather: cafeBuildingAccent.weather,
+  neonCalendar: cafeBuildingAccent.calendar, neonPhone: cafeBuildingAccent.phone,
+  bark: "#6b4a34", lampGlass: "#fff1b8",
+  labWhite: "#f6f8f9", labGrey: "#dfe5e8", labLine: "#b6e3e0", signal: "#b9c94a",
 } as const;
 
 export type ColourName = keyof typeof COLOURS;
+
+export const NEON = {
+  square: "neonSquare", web: "neonWeb", weather: "neonWeather", calendar: "neonCalendar", phone: "neonPhone",
+} as const satisfies Record<CafeBuildingId, ColourName>;

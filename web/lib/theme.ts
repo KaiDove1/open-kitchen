@@ -2,6 +2,7 @@
 // Owned by web-architect. Read by web-ui and cafe-3d. Change a colour here, not in a page.
 
 import type { CafeAccessory, CafeHairColour, CafeOutfitColour, CafeSkinTone } from "./contracts/cafeLook.ts";
+import type { CafeBuildingId, CafeRole } from "./contracts/cafe.ts";
 
 export const palette = {
   paper: "#ffffff", // page background (light)
@@ -141,6 +142,27 @@ export const cafeCharacterColor = {
   accessory: Record<Exclude<CafeAccessory, "none">, string>;
 };
 
+export const cafeRoleColor = {
+  manager: "#4b4fa8",
+  scout_1: "#56b4e9",
+  scout_2: "#009e73",
+  scout_3: "#9bbf3a",
+  menu: "#8a63d2",
+  analyst: "#2f6fbf",
+  pricer: "#3fb8c8",
+  forecaster: "#4f9a4f",
+  drafter: "#b05fc0",
+  checker: "#1f7a7a",
+} as const satisfies Record<CafeRole, string>;
+
+export const cafeBuildingAccent = {
+  square: "#5f7fa8",
+  web: "#6f9f78",
+  weather: "#4f9fb8",
+  calendar: "#9b7bb0",
+  phone: "#a0ad4a",
+} as const satisfies Record<CafeBuildingId, string>;
+
 // Light tints for the lanes of the crew map.
 export const groupTint = {
   main: "#f3f4f6",
@@ -155,3 +177,23 @@ export const groupTint = {
 export const space = { xs: 4, sm: 8, md: 16, lg: 24, xl: 40 } as const;
 
 export const radius = { sm: 4, md: 8 } as const;
+
+export const cafeUi = {
+  bar: "#0b0b0c",
+  surface: "#141416",
+  surfaceRaised: "#1c1c1f",
+  border: "#2e2e33",
+  text: "#f4f4f5",
+  textMuted: "#a1a1aa",
+  hover: "#26262b",
+  focus: "#8ab4ff",
+  segmentOn: "#f4f4f5",
+  segmentOnText: "#0b0b0c",
+  status: {
+    working: "#fb923c",
+    away: "#60a5fa",
+    back_with_results: "#4ade80",
+    idle: "#a1a1aa",
+    error: "#f87171",
+  },
+} as const;

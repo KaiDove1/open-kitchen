@@ -47,6 +47,9 @@ Status words used below:
    mission and the checker share (`CHECKER_LIMIT_USD`) from $0.02 to $0.06. No new tools and no send, spend or price
    power; the model can still only fail a draft. `design-critic` was not run before the switch: Kai decided directly
    on the measured proposal. Based on one Opus run: the measurements listed there are still to do.
+9. **x-poster: done (2026-12-18).** Kai asked for it and chose "lives in this repo, Kai posts the drafts by hand";
+   `design-critic` ran first. Built with the frontmatter guard, the `/demo`-only recorder and the plain-code draft
+   check; runs from a desktop scheduled task on Kai's Claude plan, so $0 from the project budget.
 
 ## Budget and hosting (Kai, 2026-12-17)
 
@@ -80,6 +83,7 @@ rule (see "Tool findings").
 | version-keeper | sonnet | Read, Grep, Glob, Bash, Write, Edit | Commits after every reviewed batch in topic commits, writes messages and `CHANGELOG.md`, proposes tags. Since 2026-12-17 (Kai's request) it also pushes the working branch when the brief says "push" (never `main`), reads the CI result from the public GitHub REST API (no token) and returns a PR link. Sonnet, not haiku: picking what belongs in a commit and spotting a private file takes judgment, a pushed commit is public, and turning failed-job annotations into "which step, which file, which owner" is reasoning. Bash covers git and the API calls; no WebFetch needed. Push is a send power: enforced by the `ask` rule on `Bash(git push:*)`, so every push still waits for Kai's yes in the permission prompt, and force-push is denied. | set (reviewed 2026-12-17, no change). Measure: commits in a batch that pass `reviewer` and `privacy-check` with no restaging; zero private files or `Co-Authored-By` lines in its commits (check `git log`); pushes only to the working branch (check the remote); its CI summary matches the Actions page on the first 3 pushes (job, step, error named correctly). Try haiku only if a seeded test (a stray CSV and a `docs/private/` file in the working tree) passes. | 2026-12-17 |
 | test-runner | haiku (sonnet proposed, see "test-runner model") | Read, Grep, Glob, Bash | Rewritten 2026-12-17 to mirror `.github/workflows/ci.yml` in a fresh clone (pip, pytest, checker eval, npm ci, typecheck, lint, unit, build, optional browser specs on `next start`). No Write/Edit: it never changes code; Bash is needed to clone, install, run and start/stop its own server. Haiku kept until measured; sonnet proposed because the job is no longer only "run fixed commands". | set. Measure: the replay test under "test-runner model". Switch to sonnet only if haiku fails it and Kai says yes. | 2026-12-17 |
 | agent-visualizer | haiku | Read, Grep, Glob, Write, artifacts (guide, publish, edit, read, get, list) | Mostly mechanical: read agent files, update one map. Writes only `docs/AGENT_MAP.md`. | set. Measure: map matches `.claude/agents/` after each update (crew count, tools). If pages come out wrong, try sonnet. | 2026-12-17 |
+| x-poster | sonnet | Read, Grep, Glob, Bash, Write | Drafts one short daily X post (or short thread) about the build from public-safe inputs only (git log since the last draft, newest `CHANGELOG.md` and `docs/BUILD_JOURNAL.md` entries, its own last drafts), and runs the demo recording script. The text is public under Kai's name, so tone and "only claim what is built" need a writer: sonnet, not haiku. Not opus: a wrong draft is cheap, Kai reads every one before posting. Bash for `git log`/`git show --stat` and the recording script only. Write for `docs/private/x-posts/` only (the `tools:` line cannot scope a path, so this is enforced by the guards in "x-poster" below). No Edit (one new file a day), no PowerShell, no web, no MCP: it never posts, and with no network tool it cannot leak a draft. Kai posts by hand, which is the human gate for this send. | built 2026-12-18. Measure (see "x-poster"): share of the first 14 drafts Kai posts with no or small edits; zero business-name or real-number hits from the draft check; clip shows `/demo` only (spot check each clip); cost per run from the session. Try haiku on the same saved inputs after 14 drafts. | 2026-12-18 |
 
 ### Tool findings
 
@@ -131,6 +135,72 @@ rule (see "Tool findings").
   and PowerShell, and denies `git merge`, pushes naming `main` (`origin main`, `HEAD:main`, `-u`/`--set-upstream
   origin main`), `+refspec`, `--mirror`, `--delete`/`-d`, `--all` and `--force-if-includes`, besides the force
   flags already denied. Deny rules match prefixes, so the push prompt stays the last gate for unusual spellings.
+
+### x-poster (2026-12-18, built)
+
+Asked for by Kai (2026-12-18): a daily X post about the build journey, with a short progress video. Kai posts by hand.
+
+As built (the plan below, with these differences):
+- The guard is `.claude/hooks/x-poster-guard.mjs`, run by a `PreToolUse` hook in `.claude/agents/x-poster.md`'s
+  frontmatter. Reads are an allow-list (`CHANGELOG.md`, `docs/BUILD_JOURNAL.md`, `docs/private/x-posts/`), not a
+  block-list; Grep and Glob must name one of those paths; Bash allows only `git log`, `git show --stat`, the recorder
+  and the draft check, with no pipes, redirects or chaining; any other tool is refused.
+- The draft check is the same file's `check` mode. It reads the private name pattern from `PRIVATE_NAME_PATTERN`
+  (environment or the local `.env`, never committed) and fails closed if it is missing; it also blocks money and
+  sales figures and a post over 280 characters by X's count (a link counts as 23). It never prints the name.
+- It runs from a Claude desktop scheduled task ("Open Kitchen: daily X post draft", 8 PM daily) on Kai's Claude plan,
+  not a headless `claude -p` with an API key, so it costs nothing from the project budget. Tools the run approves
+  are stored on the task.
+- The recorder is web-qa's `npm --prefix web run capture:progress` (`docs/WEB.md`), which saves
+  `web/demo-capture/YYYY-MM-DD.mp4` (gitignored) and never overwrites one.
+- A day with no new commits, or one already drafted, writes nothing.
+- After a draft, the scheduled task (not x-poster, which has no send or artifact tools) runs
+  `.claude/tools/x-post-preview.mjs YYYY-MM-DD`, which turns the draft and clip into a preview page in the gitignored
+  `docs/private/x-posts/preview/`, and replaces Kai's private "Today's X post" artifact with it. The page shows the
+  post, the clip (cropped to the cafe), the reply, the alt text, copy buttons, and a red banner if the check blocked
+  the draft. The artifact stays private to Kai.
+
+The plan as proposed:
+
+- **Model: sonnet.** The draft is public writing under Kai's name and must only claim what is built (the same rule as
+  the resume). Writing is sonnet's job in this crew; haiku is the cheaper option to test once there is a baseline.
+  Opus is not needed: every draft is read by Kai before anything is posted, so a weak draft costs a re-write, not harm.
+- **Tools: Read, Grep, Glob, Bash, Write.** Read, Grep and Glob for the inputs and its last drafts. Bash for read-only
+  git (`git log`, `git show --stat`) and for running the recording script. Write for the one new draft file. No Edit,
+  no PowerShell, no WebSearch, WebFetch or MCP (no X tool, no Drive, no artifacts): it has no way to send anything.
+- **Write and Bash cannot be scoped in `tools:`.** Claude Code's subagent `tools:` field takes tool names only;
+  `Write(path)` or `Bash(git log *)` there is not a filter (checked on the official sub-agents page, 2026-12-18), and
+  Bash can write files anyway. So "drafts folder only" needs real guards, not only a prompt rule:
+  1. **A `PreToolUse` hook in the agent's own frontmatter** (subagent hooks are supported; the main assistant writes
+     it with the agent file): allow Write only under `docs/private/x-posts/`; allow Bash only for `git log`,
+     `git show --stat` and the one recording command; block Read, Grep and Glob on `docs/private/` except
+     `docs/private/x-posts/`, and on `.env*`, `data/`, CSV and Excel files. `docs/private/OPEN_QUESTIONS.md` holds the
+     business's real name, so without this block a draft could copy it.
+  2. **The scheduled task runs headless with a fixed allow-list**, never `bypassPermissions`: for example
+     `claude -p --agent x-poster --permission-mode dontAsk --allowedTools` with `Read`, `Grep`, `Glob`,
+     `Edit(docs/private/x-posts/**)` (Edit rules also cover Write), `Bash(git log:*)`, `Bash(git show --stat:*)` and the
+     recording command. Anything else is denied, not prompted. Confirm the exact flags on the first run.
+- **The clip records `/demo` only.** `/demo` is the public page built from `DEMO_BUNDLE` with no `/api` call
+  (`docs/WEB.md` section 4). `/ops/...` shows real missions and must never be recorded. The script should take the URL
+  from a fixed allow-list (`/demo`, `/demo?view=cafe`), start its own server with `DEMO_MODE=true` and no
+  `DATABASE_URL` (a production build answers 404 on `/ops` with no database), stop only the server it started, and
+  write the clip next to the draft. Who writes the script: it uses Playwright, which `web-qa` owns in `web/tests/`;
+  the main assistant picks the owner and folder with `docs/WEB.md`.
+- **Independent check before Kai sees it.** The agent cannot check its own blind spots, and `privacy-check` only reads
+  commit diffs (drafts are gitignored). Proposed: a small plain-code check run at the end of each draft (same name
+  pattern as the local git hook, plus dollar amounts and numbers next to "cups", "sales", "revenue", "profit") that
+  marks the draft "BLOCKED" at the top on any hit. Plain code shares no blind spot with the model and costs $0.
+- **Cost (estimate, not measured).** About 20K to 40K input and 1K output tokens a run. If the scheduled task uses an
+  API key: sonnet about $0.05 to $0.09 a run, about $1.50 to $2.70 a month; haiku about $0.003 a run, about $0.10 a
+  month. That would count against the $100 budget; on Kai's Claude plan it uses plan limits instead. Record which one
+  the scheduled task uses. ffmpeg and Playwright cost $0.
+- **Measure next.**
+  1. First 14 drafts: for each, posted as is, posted with small edits, rewritten, or skipped (Kai notes it in the draft
+     file). Target: at least 10 of 14 posted with no or small edits.
+  2. Draft check hits (must be 0 real ones; any real hit means the read guards are wrong, fix them before the next run).
+  3. Each clip: `/demo` only, made-up demo banner visible, under the target length; ffmpeg and server exit cleanly.
+  4. Then run haiku on the same 14 saved inputs and let Kai pick blind between the two drafts. Switch to haiku if Kai
+     prefers or ties on at least 10 of 14.
 
 ## Cafe staff (option B, accepted by Kai 2026-12-17)
 
@@ -432,3 +502,9 @@ for every agent that searches. Search caps per task, not the model price, decide
   test-runner stays haiku with the same tools for now; sonnet is proposed (cost increase: `design-critic` and Kai's
   yes) if haiku fails the replay test on today's CI failure. Reported five wording issues in test-runner and a
   missing `PowerShell(git push:*)` ask rule.
+- 2026-12-18: Proposed x-poster (sonnet; Read, Grep, Glob, Bash, Write), a daily X post draft plus a `/demo` clip,
+  written to the gitignored `docs/private/x-posts/`. No Edit, PowerShell, web or MCP tools; it cannot post. Because
+  `tools:` cannot scope Write or Bash, proposed a frontmatter `PreToolUse` hook, a headless `dontAsk` allow-list for the
+  scheduled task, a `/demo`-only recording script and a plain-code draft check. New agent, small cost increase and a
+  Write power: `design-critic` first and Kai's yes ("Waiting on Kai" item 9). Built the same day: see "x-poster
+  (2026-12-18, built)" for how the guards ended up.

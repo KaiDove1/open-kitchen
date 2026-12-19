@@ -921,3 +921,84 @@ Status is **made** unless marked **proposed** (waiting for Kai).
 - **Smoke check (2026-12-17):** one live call for Richmond, VA, tomorrow, through `load_source()` with
   `DEMO_MODE=true` and `WEATHER_LIVE=true`: `DemoData` with `OpenMeteo`, about 0.7 s, a `Weather` with
   `available: true`, a max temperature in C, a rain chance in %, `source: "open-meteo"` and the CC BY note.
+
+## D-051: docks at the tool buildings, the working glow at a building, depth and a colour tint for line art (2026-12-18, decided by Kai)
+
+- **Decision:** (1) Each tool building has fixed docks per role, in `layout.ts`, used by BOTH cafes: Web takes
+  scouts 1-3 and the menu agent, Square the analyst, forecaster and pricer, Weather the forecaster, Calendar the
+  analyst (`BUILDING_VISITORS`). A dock is a thin plug pad with a charging post behind the robot. Any two docks are at
+  least 0.7 m apart (the click box's width; 0.8 m at Web). A role without a dock uses today's stand point. (2) In
+  line art an agent at a building (away and not walking) glows orange like a working agent; renderer only, no new
+  state. (3) Line art gets depth from contact darkening baked into the vertex colours, one merged ground-shadow mesh
+  and one instanced set of disc shadows under the agents: about 2 draw calls, day only. (4) A "Colour" button, shown
+  only in line art, switches between today's grey and a soft palette by material with one accent per building on its
+  sign and dock pads; agents stay white. Saved in this browser (`open-kitchen:cafe-line-tint`), no URL parameter;
+  ignored in pixel art; night stays monochrome dots. (5) Building signs move up to the roof line.
+- **Why:** Kai asked for more detail and depth, the orange highlight "when they are at the MCP", robots that plug
+  in instead of standing on top of each other, and "a little bit of colour". Docks are fixed per (building, role)
+  rather than handed out at run time, so the timeline and every frame stay as they are (only positions change), a
+  role is always at the same spot (testable, and a screenshot taken twice matches), and the pixel cafe loses its
+  pile-up for free. Colour is a sub-setting of line art, not a third art mode, so the art toggle, `?art=` and every
+  existing test keep their meaning. Agents stay white so orange keeps one meaning: working.
+- **Alternatives turned down (design-critic):** a slot handed out at run time (needs a `docked` flag and changes
+  frames); booths with walls (hide the robots from the camera); hatching or thick lines for depth (many more draw
+  calls); a third art mode "colour" (breaks the meaning of `CafeArtMode`).
+- **Cost:** line about 42 draw calls in day (budget under 80); the colour swap rewrites one vertex-colour attribute,
+  0 draw calls; pixel unchanged (pads and posts are in the instanced lists). No package, no schema change, no event.
+- **Contracts and plan:** `docs/WEB.md` section 1, "Cafe follow-up 4". Contracts in `web/lib/contracts/cafe.ts`,
+  `cafeLook.ts`, and `cafeBuildingAccent` in `web/lib/theme.ts`.
+
+## D-052: tool buildings across the street, robot colours and looks, a live wall clock (2026-12-18, Kai asked; details decided for him)
+
+- **Decision:** (1) The Square, Web, Weather and Calendar buildings move across the street west of the front door,
+  facing the door, in place of four of the five generic buildings there (Square z -2.1, Web 0.7 straight across
+  from the door, Weather 3.0, Calendar 5.0; fronts on x -11.2). Their docks stand on the far sidewalk at x -10.6. The
+  front plaza becomes a plain 1.5 m sidewalk; the lane from the door becomes a short path and a zebra crossing; the
+  two parked cars move to the north street. Both cameras keep their view direction and are re-centred on the room
+  plus the street. (2) In the line art's Colour tint each robot takes its role's colour (`cafeRoleColor`: no red,
+  orange or pink, every hue at least 60 degrees from the working orange), and a working or docked robot also shows an
+  orange halo. Every role gets its own head, antenna and job gear (`CAFE_ROBOT_LOOKS`) in both tints. The pixel staff
+  stay as they are. (3) In the Colour tint the outside buildings show their own colours more strongly, and each tool
+  building carries its accent on its roof trim and door frame. (4) The wall clock on the left wall grows to 0.7 m and
+  moves to z 0.9, y 1.9, clear of the pergola beam (at 0.5 m in its old spot it read as a blob in pixel), and shows the viewer's real local time in both arts, with a second hand that ticks; with reduced motion it
+  changes once a minute and has no second hand. (5) `/cafe` gets web-ui's black `CafeToolbar`.
+- **Why:** Kai said the buildings block his view of the cafe. Everything west of the left wall is behind the wall's
+  plane from both default cameras, so it can never cover the room, and the far sidewalk is far enough out that each
+  docked robot is seen whole over the wall (sight lines cross the wall at 3.39 m and 4.01 m, above its 2.86 m top).
+  Walks get shorter (at most about 8.5 m from the door, was about 17 m). The halo keeps orange meaning "working" once
+  the robots are coloured, which is why D-051 had kept them white; colour stays a sub-setting of line art. Looks by
+  job (bow tie, satchel, chef hat, magnifier, price tag, umbrella, pen, clipboard) make each robot explainable at a
+  glance. The clock reuses the spot and the clickable prop that already exist.
+- **Alternatives turned down:** keeping the buildings in front and making them lower or see-through (still in front
+  of the room); buildings along the open right side (more camera widening, and long walks through the room);
+  run-time colour per mission (a role should always look the same); a clock that shows replay time (the player
+  already shows it; Kai asked for a real clock).
+- **Cost:** the move adds 0 draw calls; the line clock hands 1; the pixel second hand 1; the halo only while an agent
+  glows (worst case 10, line still under 80). No package, no schema change, no event, no new data read.
+- **Contracts and plan:** `docs/WEB.md` section 1, "Cafe follow-up 5". `CAFE_CLOCK`, `cafeClockHands()`,
+  `cafeClockText()` in `web/lib/contracts/cafe.ts`; `CAFE_ROBOT_LOOKS` in `cafeLook.ts`; `cafeRoleColor` in
+  `web/lib/theme.ts`.
+
+## D-053: a fifth tool building, Phone, as a placeholder with no visitors (2026-12-18, Kai asked; details decided for him)
+
+- **Decision:** A fifth tool building, `"phone"`: a futuristic telephone pole (slim steel shaft, glowing lime bands,
+  a crossarm with glowing insulators, a small holo dish on top, cables to Square's roof) and one glass phone booth,
+  with one docking slot on the sidewalk in front of the booth. It stands across the street north of Square, in place
+  of the last generic west backdrop building (footprint z -5.3..-3.7, front on x -11.2, slot at x -10.6, z -4.15).
+  Its sign says "Phone"; its accent is a soft lime, `#a0ad4a`. `BUILDING_VISITORS.phone` is empty, no tool maps to
+  it, and the idle day does not change, so no agent goes there yet. The slot is the site's stand point, drawn with
+  the same dock as the others.
+- **Why:** Kai asked for an old-school telephone pole made futuristic, with one booth, and said not to send any agent
+  there for now. There is no phone tool today; the building is a placeholder for a future one (for example, calling
+  suppliers), which would then need only a `TOOL_BUILDINGS` entry (and a dock if one role always calls it). North of
+  Square it is behind the left wall's plane and further from the camera than the room, so it cannot cover the room,
+  and it fits both cameras with no reframe. Lime is 62 degrees of hue from the working orange and at least 60 from the
+  other four accents. The near-pavement tree moves 0.7 m north so it does not hide the slot from the line camera.
+- **Alternatives turned down:** south of Calendar (the line camera would have to widen about 15%, more than the 5%
+  allowed); on the front sidewalk or the right side (in front of, or beside, the room); a gold or amber accent (too
+  close to the working orange); a slot keyed to a role (no role visits; the stand already serves any future caller);
+  wiring a fake phone tool into the idle day (Kai said no agent goes there now, and nothing fake should look built).
+- **Cost:** 0 draw calls (all blocks in the instanced tool list; one new pixel colour name). No package, no schema
+  change, no event, no new data read, no new route.
+- **Contracts and plan:** `docs/WEB.md` section 1, "Cafe follow-up 6". `CAFE_BUILDING_IDS`, `BUILDING_SIGNS`,
+  `BUILDING_VISITORS` in `web/lib/contracts/cafe.ts`; `cafeBuildingAccent` in `web/lib/theme.ts`.

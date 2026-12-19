@@ -7,11 +7,30 @@ import {
   cafeMenuLabel,
   type CafeCharacterMenuProps,
 } from "@/lib/contracts/cafeMenu";
+import { CafeActionIcon } from "./CafeIcons";
+import { cafeUiVars } from "./cafeUiVars";
+import { cafeDotStyle, type CafeStatusPill } from "./cafeStatus";
 import styles from "./CafeCharacterMenu.module.css";
+
+const ACTION_HINTS = {
+  details: "Task, last stop and recent events",
+  send_off: "Start a mission from here",
+  configure: "Change hair, outfit and build",
+} as const;
+
+type MenuExtras = { status?: CafeStatusPill; dotColor?: string };
 
 const EDGE_PX = 8;
 
-export default function CafeCharacterMenu({ request, label, actions, onAction, onClose }: CafeCharacterMenuProps) {
+export default function CafeCharacterMenu({
+  request,
+  label,
+  actions,
+  onAction,
+  onClose,
+  status,
+  dotColor,
+}: CafeCharacterMenuProps & MenuExtras) {
   const menuRef = useRef<HTMLUListElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -24,10 +43,10 @@ export default function CafeCharacterMenu({ request, label, actions, onAction, o
     if (!returnFocusRef.current && active instanceof HTMLElement && !menuRef.current?.contains(active)) {
       returnFocusRef.current = active;
     }
-    const box = menuRef.current?.getBoundingClientRect();
-    if (!box) return;
-    const left = Math.max(EDGE_PX, Math.min(request.clientX, window.innerWidth - box.width - EDGE_PX));
-    const top = Math.max(EDGE_PX, Math.min(request.clientY, window.innerHeight - box.height - EDGE_PX));
+    const menuEl = menuRef.current;
+    if (!menuEl) return;
+    const left = Math.max(EDGE_PX, Math.min(request.clientX, window.innerWidth - menuEl.offsetWidth - EDGE_PX));
+    const top = Math.max(EDGE_PX, Math.min(request.clientY, window.innerHeight - menuEl.offsetHeight - EDGE_PX));
     setPosition({ left, top });
   }, [request.clientX, request.clientY]);
 
@@ -95,9 +114,19 @@ export default function CafeCharacterMenu({ request, label, actions, onAction, o
       aria-label={cafeMenuLabel(label)}
       data-testid={CAFE_MENU_TEST_IDS.menu}
       className={styles.menu}
-      style={{ left: position.left, top: position.top }}
+      style={{ ...cafeUiVars, left: position.left, top: position.top }}
       onKeyDown={onKeyDown}
     >
+      <li role="none" className={styles.head}>
+        <span className={styles.dot} style={cafeDotStyle(dotColor ?? "#8a8a96")} />
+        <span className={styles.name}>{label}</span>
+        {status && (
+          <span className={styles.pill}>
+            <span className={styles.pillDot} style={{ background: status.color }} />
+            {status.text}
+          </span>
+        )}
+      </li>
       {actions.map((action, i) => {
         const disabled = action.disabledReason !== null;
         return (
@@ -118,8 +147,13 @@ export default function CafeCharacterMenu({ request, label, actions, onAction, o
                 onClose();
               }}
             >
-              {action.label}
-              {action.disabledReason && <span className={styles.reason}>{action.disabledReason}</span>}
+              <span className={styles.icon}>
+                <CafeActionIcon id={action.id} />
+              </span>
+              <span className={styles.text}>
+                <span className={styles.label}>{action.label}</span>
+                <span className={styles.hint}>{action.disabledReason ?? ACTION_HINTS[action.id]}</span>
+              </span>
             </button>
           </li>
         );

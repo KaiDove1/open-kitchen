@@ -20,7 +20,7 @@ function geometryFor(look: CafeFigureProps["look"]): THREE.BufferGeometry {
   return geometry;
 }
 
-export function CafeFigure({ look, blueprint }: CafeFigureProps & { blueprint?: BlueprintArea }) {
+export function CafeFigure({ look, blueprint, material }: CafeFigureProps & { blueprint?: BlueprintArea; material?: THREE.Material }) {
   const geometry = useMemo(() => geometryFor(look), [look]);
   const mesh = useRef<THREE.Mesh>(null);
 
@@ -35,6 +35,9 @@ export function CafeFigure({ look, blueprint }: CafeFigureProps & { blueprint?: 
         <primitive object={blueprint.material} attach="material" />
       </mesh>
     );
+  }
+  if (material) {
+    return <mesh geometry={geometry} material={material} castShadow />;
   }
   return (
     <mesh geometry={geometry} castShadow receiveShadow>
