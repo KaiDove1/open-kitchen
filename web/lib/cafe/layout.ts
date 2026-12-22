@@ -9,7 +9,7 @@
 // Agents sit facing +z (towards the camera): the chair is behind, the table in front.
 // See docs/CAFE_VIEW.md section 9.2.
 
-import type { CafeBuildingId, CafeBuildingSites, CafePoint } from "../contracts/cafe.ts";
+import { BUILDING_VISITORS, type CafeBuildingDocks, type CafeBuildingId, type CafeBuildingSites, type CafePoint } from "../contracts/cafe.ts";
 import { MAP } from "../replay/map.ts";
 
 export type Vec3 = [number, number, number];
@@ -104,6 +104,13 @@ export const MANAGER = {
 
 // ---- Furniture and props -------------------------------------------------------------------------------------
 
+export const MATCHA_STATION = {
+  at: [-3.95, 0, MANAGER.stand[2] - 0.65] as Vec3,
+  width: 1.4,
+  depth: 0.55,
+  height: 0.9,
+};
+
 // L-shaped counter: a long arm along the sage wall and a short arm along the brick wall.
 // Counter height 0.9, white top. The pastry case closes the L at the front, the manager works inside it.
 export const COUNTER = {
@@ -160,7 +167,7 @@ export const LEFT_WALL = {
   windows: [[-3.1, -1.3], [1.8, 3.3]] as [number, number][],
   chalkboard: { z: -0.25, w: 0.8, h: 0.9, y: 1.5 },
   beams: [-3.0, 0.0, 3.0],
-  prints: [{ z: -1.0, y: 1.45, w: 0.26, h: 0.34 }] as { z: number; y: number; w: number; h: number }[],
+  prints: [] as { z: number; y: number; w: number; h: number }[],
   sconces: [{ z: 1.65, y: 1.7 }] as { z: number; y: number }[],
   stringLights: [{ z0: -3.2, z1: -1.3, y: 2.53, sag: 0.04 }] as { z0: number; z1: number; y: number; sag: number }[],
 };
@@ -207,7 +214,16 @@ export type PendantKind = (typeof PENDANT_KINDS)[number];
 export const LIGHT_SWITCH = { x: -FLOOR.width / 2, y: 1.2, z: 0.4 } as const;
 export const RUG = { x: 2.75, z: -2.15, width: 3.9, depth: 1.9 } as const;
 export const UMBRELLA_STAND = { x: -5.2, z: 1.8 } as const;
-export const WALL_CLOCK = { z: -0.95, y: 2.3, size: 0.36 } as const;
+const WALL_CLOCK_Y = 1.8;
+const WALL_CLOCK_SIZE = 0.42;
+const WALL_CLOCK_PANEL_HEIGHT = 0.17;
+export const WALL_CLOCK = {
+  wall: "left" as const,
+  z: -0.975,
+  y: WALL_CLOCK_Y,
+  size: WALL_CLOCK_SIZE,
+  panel: { width: 0.5, height: WALL_CLOCK_PANEL_HEIGHT, y: WALL_CLOCK_Y - (WALL_CLOCK_SIZE + 0.1) / 2 - WALL_CLOCK_PANEL_HEIGHT / 2 },
+};
 export const COUNTER_HERBS: [number, number][] = [[-2.4, -3.2], [-2.35, -2.95]];
 
 // Black pendant lamps hang over the gaps between agents. From the camera a lamp 2 m up appears about 0.76 m
@@ -229,36 +245,99 @@ export const CLICKABLE_PROPS = {
   blinds: { window: 0, top: 2.22, drop: 1.15, rolled: 0.3 },
 };
 
-export const TOOL_PAVING = {
-  x0: -6.9, x1: 3.6, z0: 4.4, roadZ0: 7.05, z1: 8.05,
-  lane: { x0: -6.75, x1: -6.15, z0: 0.7 },
+export const TOOL_STREET = {
+  frontX: -11.2,
+  dockX: -10.6,
+  walkX: -10.1,
+  farWalk: { x0: -11.2, x1: -10.0, z0: -5.6, z1: 6.5 },
+  road: { x0: -10.0, x1: -7.7 },
+  nearWalk: { x0: -7.7, x1: -5.65 },
+  z0: -3.65,
+  z1: 7.2,
+  frontWalk: { x1: 5.65, z0: 3.65, z1: 5.15 },
+  crossing: { z0: DOOR.z - 0.4, z1: DOOR.z + 0.4 },
+  lane: { z0: DOOR.z - 0.3, z1: DOOR.z + 0.3 },
 } as const;
 
-const TOOL_LANE = { x: -6.45, z: 7.4 };
+type ToolSpot = { z: number; reach: number; signY: number; signReach: number; slotZ?: number };
 
-type ToolSpot = { frontZ: number; signY: number; signZ: number };
+export const BUILDING_SCALE = 1.35;
 
-function toolSite(x: number, z: number, footprint: readonly [number, number], height: number, spot: ToolSpot): CafeBuildingSites[CafeBuildingId] {
-  const standZ = z + spot.frontZ + 0.55;
+const TOOL_SPOTS: Record<CafeBuildingId, ToolSpot> = {
+  square: { z: -2.2, reach: 1.27, signY: 2.63, signReach: 1.0 },
+  web: { z: 0.8, reach: 1.42, signY: 2.43, signReach: 1.04 },
+  weather: { z: 3.35, reach: 1.04, signY: 2.43, signReach: 0.79 },
+  calendar: { z: 5.65, reach: 0.96, signY: 1.89, signReach: 0.93 },
+  phone: { z: -4.8, reach: 0.6, signY: 2.45, signReach: 0.6, slotZ: -4.25 },
+};
+
+const DOCK_ZS: Record<CafeBuildingId, readonly number[]> = {
+  square: [-1.4, -2.2, -3.0],
+  web: [2.0, 1.2, 0.4, -0.4],
+  weather: [3.35],
+  calendar: [5.65],
+  phone: [],
+};
+
+function docksFor(id: CafeBuildingId): CafeBuildingDocks {
+  return Object.fromEntries(BUILDING_VISITORS[id].map((role, i) => [role, [TOOL_STREET.dockX, 0, DOCK_ZS[id][i]] as CafePoint]));
+}
+
+function toolSite(id: CafeBuildingId, footprint: readonly [number, number], height: number): CafeBuildingSites[CafeBuildingId] {
+  const spot = TOOL_SPOTS[id];
+  const x = TOOL_STREET.frontX - spot.reach;
+  const slotZ = spot.slotZ ?? spot.z;
   return {
-    at: [x, 0, z],
-    facing: 0,
+    at: [x, 0, spot.z],
+    facing: Math.PI / 2,
     footprint,
     height,
-    sign: [x, spot.signY, z + spot.signZ],
+    sign: [x + spot.signReach + 0.05, spot.signY, slotZ],
+    docks: docksFor(id),
     path: [
       WP_OUTSIDE,
-      [TOOL_LANE.x, 0, 2.5],
-      [TOOL_LANE.x, 0, TOOL_LANE.z],
-      [x, 0, TOOL_LANE.z],
-      [x, 0, standZ],
+      [TOOL_STREET.walkX, 0, DOOR.z],
+      [TOOL_STREET.walkX, 0, slotZ],
+      [TOOL_STREET.dockX, 0, slotZ],
     ] as CafePoint[],
   };
 }
 
 export const TOOL_BUILDING_SITES: CafeBuildingSites = {
-  square: toolSite(-4.9, 5.4, [1.7, 1.5], 2.2, { frontZ: 0.95, signY: 1.95, signZ: 0.74 }),
-  web: toolSite(-2.3, 5.4, [2.0, 1.6], 2.6, { frontZ: 1.05, signY: 1.62, signZ: 0.75 }),
-  weather: toolSite(0.1, 5.4, [1.1, 1.1], 2.6, { frontZ: 0.65, signY: 1.15, signZ: 0.58 }),
-  calendar: toolSite(2.3, 5.4, [1.4, 1.3], 2.9, { frontZ: 0.65, signY: 1.18, signZ: 0.68 }),
+  square: toolSite("square", [2.3, 2.0], 3.0),
+  web: toolSite("web", [2.7, 2.2], 3.5),
+  weather: toolSite("weather", [1.5, 1.5], 3.5),
+  calendar: toolSite("calendar", [1.9, 1.8], 4.2),
+  phone: toolSite("phone", [1.2, 1.6], 3.1),
 };
+
+export const WEATHER_SUN_LOCAL = { x: 0.18, y: 2.3, radius: 0.36 } as const;
+
+const weatherSite = TOOL_BUILDING_SITES.weather;
+export const WEATHER_SUN: Vec3 = [
+  weatherSite.at[0],
+  WEATHER_SUN_LOCAL.y * BUILDING_SCALE,
+  weatherSite.at[2] - WEATHER_SUN_LOCAL.x * BUILDING_SCALE,
+];
+
+export type StreetDecorKind = "tree" | "planter" | "bench" | "bikeRack" | "bollards" | "lampPost" | "bin";
+export type StreetDecor = { kind: StreetDecorKind; at: Vec3; turn?: number };
+
+const FAR_STRIP_X = -10.95;
+const NEAR_STRIP_X = -6.3;
+const FACE_FAR_FROM_NEAR = -Math.PI / 2;
+
+export const TELEPHONE_POLE = { x: -6.5, z: 4.1 } as const;
+export const TELEPHONE_POLE_HALF = { x: 1, z: 0.4 } as const;
+
+export const STREET_DECOR: StreetDecor[] = [
+  { kind: "tree", at: [FAR_STRIP_X, 0, -3.7] },
+  { kind: "lampPost", at: [FAR_STRIP_X, 0, -0.7] },
+  { kind: "bikeRack", at: [FAR_STRIP_X, 0, 2.3] },
+  { kind: "lampPost", at: [FAR_STRIP_X, 0, 4.4] },
+  { kind: "tree", at: [FAR_STRIP_X, 0, 6.9] },
+  { kind: "bollards", at: [-10.5, 0, 6.95] },
+  { kind: "bin", at: [NEAR_STRIP_X, 0, 5.45] },
+  { kind: "bench", at: [NEAR_STRIP_X, 0, 6.15], turn: FACE_FAR_FROM_NEAR },
+  { kind: "tree", at: [NEAR_STRIP_X, 0, 6.95] },
+];

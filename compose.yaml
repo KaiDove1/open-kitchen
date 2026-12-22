@@ -1,0 +1,59 @@
+name: open-kitchen
+
+x-database-url: &database-url postgresql://${POSTGRES_USER:-kitchen}:${POSTGRES_PASSWORD:-kitchen-demo}@postgres:5432/${POSTGRES_DB:-open_kitchen}
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-kitchen}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kitchen-demo}
+      POSTGRES_DB: ${POSTGRES_DB:-open_kitchen}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db:/open-kitchen-db:ro
+      - ./db/docker-init.sh:/docker-entrypoint-initdb.d/10-open-kitchen.sh:ro
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+  web:
+    build: ./web
+    environment:
+      DATABASE_URL: *database-url
+      DEMO_MODE: "true"
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker:
+    build: .
+    environment:
+      DATABASE_URL: *database-url
+      DEMO_MODE: "true"
+      WEATHER_LIVE: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: on-failure
+
+  mcp:
+    build: .
+    profiles: ["mcp"]
+    command: ["python", "-m", "cafe_agents.mcp_server"]
+    environment:
+      DEMO_MODE: "true"
+      WEATHER_LIVE: "false"
+    stdin_open: true
+
+volumes:
+  pgdata:

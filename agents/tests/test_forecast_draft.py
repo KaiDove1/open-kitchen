@@ -263,3 +263,13 @@ def test_a_name_that_cleans_to_nothing_never_matches_a_past_event():
     fc = run_forecaster(data, lead(name="The 2027 Annual", city=past.city, event_type=past.event_type),
                         "lead-1", [past.id], Rec(), past.date.month)
     assert fc.baseline_same_event_last_time is None
+
+
+def test_forecaster_and_pricer_call_the_business_server_in_their_own_roles():
+    data = DemoData()
+    past = data.events[0]
+    forecaster_audit, pricer_audit = [], []
+    run_forecaster(data, lead(), "lead-1", [past.id], Rec(), past.date.month, forecaster_audit.append)
+    make_plan("lead-1", "L", "C", data, [], audit=pricer_audit.append)
+    assert forecaster_audit and {(r["role"], r["outcome"]) for r in forecaster_audit} == {("forecaster", "ok")}
+    assert pricer_audit and {(r["role"], r["outcome"]) for r in pricer_audit} == {("pricer", "ok")}

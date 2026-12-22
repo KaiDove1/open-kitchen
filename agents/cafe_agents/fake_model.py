@@ -109,6 +109,11 @@ def structured_fields(request: dict) -> set[str]:
     return set(schema.get("properties") or {})
 
 
+def system_text(request: dict) -> str:
+    system = request.get("system", "")
+    return system if isinstance(system, str) else " ".join(b.get("text", "") for b in system)
+
+
 def text_reply(text: str) -> SimpleNamespace:
     return SimpleNamespace(stop_reason="end_turn", usage=_usage(), content=[SimpleNamespace(type="text", text=text)])
 
@@ -146,7 +151,7 @@ class FakeClient:
             return text_reply(json.dumps({"unsupported_claims": self.claims}))
         if "reasons" in asked_for:
             return text_reply(json.dumps({"reasons": ["Demo: a made-up reason from the fake model."], "risks": []}))
-        if "tools" not in kwargs and "one short paragraph" in kwargs.get("system", ""):
+        if "tools" not in kwargs and "one short paragraph" in system_text(kwargs):
             return text_reply("Our quick, friendly drinks service suits a busy crowd that wants something good to sip.")
         if self.responses:
             return self.responses.pop(0)

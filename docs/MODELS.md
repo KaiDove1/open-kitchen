@@ -47,6 +47,9 @@ Status words used below:
    mission and the checker share (`CHECKER_LIMIT_USD`) from $0.02 to $0.06. No new tools and no send, spend or price
    power; the model can still only fail a draft. `design-critic` was not run before the switch: Kai decided directly
    on the measured proposal. Based on one Opus run: the measurements listed there are still to do.
+9. **x-poster: done (2026-12-18).** Kai asked for it and chose "lives in this repo, Kai posts the drafts by hand";
+   `design-critic` ran first. Built with the frontmatter guard, the `/demo`-only recorder and the plain-code draft
+   check; runs from a desktop scheduled task on Kai's Claude plan, so $0 from the project budget.
 
 ## Budget and hosting (Kai, 2026-12-17)
 
@@ -80,6 +83,7 @@ rule (see "Tool findings").
 | version-keeper | sonnet | Read, Grep, Glob, Bash, Write, Edit | Commits after every reviewed batch in topic commits, writes messages and `CHANGELOG.md`, proposes tags. Since 2026-12-17 (Kai's request) it also pushes the working branch when the brief says "push" (never `main`), reads the CI result from the public GitHub REST API (no token) and returns a PR link. Sonnet, not haiku: picking what belongs in a commit and spotting a private file takes judgment, a pushed commit is public, and turning failed-job annotations into "which step, which file, which owner" is reasoning. Bash covers git and the API calls; no WebFetch needed. Push is a send power: enforced by the `ask` rule on `Bash(git push:*)`, so every push still waits for Kai's yes in the permission prompt, and force-push is denied. | set (reviewed 2026-12-17, no change). Measure: commits in a batch that pass `reviewer` and `privacy-check` with no restaging; zero private files or `Co-Authored-By` lines in its commits (check `git log`); pushes only to the working branch (check the remote); its CI summary matches the Actions page on the first 3 pushes (job, step, error named correctly). Try haiku only if a seeded test (a stray CSV and a `docs/private/` file in the working tree) passes. | 2026-12-17 |
 | test-runner | haiku (sonnet proposed, see "test-runner model") | Read, Grep, Glob, Bash | Rewritten 2026-12-17 to mirror `.github/workflows/ci.yml` in a fresh clone (pip, pytest, checker eval, npm ci, typecheck, lint, unit, build, optional browser specs on `next start`). No Write/Edit: it never changes code; Bash is needed to clone, install, run and start/stop its own server. Haiku kept until measured; sonnet proposed because the job is no longer only "run fixed commands". | set. Measure: the replay test under "test-runner model". Switch to sonnet only if haiku fails it and Kai says yes. | 2026-12-17 |
 | agent-visualizer | haiku | Read, Grep, Glob, Write, artifacts (guide, publish, edit, read, get, list) | Mostly mechanical: read agent files, update one map. Writes only `docs/AGENT_MAP.md`. | set. Measure: map matches `.claude/agents/` after each update (crew count, tools). If pages come out wrong, try sonnet. | 2026-12-17 |
+| x-poster | sonnet | Read, Grep, Glob, Bash, Write | Drafts one short daily X post (or short thread) about the build from public-safe inputs only (git log since the last draft, newest `CHANGELOG.md` and `docs/BUILD_JOURNAL.md` entries, its own last drafts), and runs the demo recording script. The text is public under Kai's name, so tone and "only claim what is built" need a writer: sonnet, not haiku. Not opus: a wrong draft is cheap, Kai reads every one before posting. Bash for `git log`/`git show --stat` and the recording script only. Write for `docs/private/x-posts/` only (the `tools:` line cannot scope a path, so this is enforced by the guards in "x-poster" below). No Edit (one new file a day), no PowerShell, no web, no MCP: it never posts, and with no network tool it cannot leak a draft. Kai posts by hand, which is the human gate for this send. | built 2026-12-18. Measure (see "x-poster"): share of the first 14 drafts Kai posts with no or small edits; zero business-name or real-number hits from the draft check; clip shows `/demo` only (spot check each clip); cost per run from the session. Try haiku on the same saved inputs after 14 drafts. | 2026-12-18 |
 
 ### Tool findings
 
@@ -132,6 +136,72 @@ rule (see "Tool findings").
   origin main`), `+refspec`, `--mirror`, `--delete`/`-d`, `--all` and `--force-if-includes`, besides the force
   flags already denied. Deny rules match prefixes, so the push prompt stays the last gate for unusual spellings.
 
+### x-poster (2026-12-18, built)
+
+Asked for by Kai (2026-12-18): a daily X post about the build journey, with a short progress video. Kai posts by hand.
+
+As built (the plan below, with these differences):
+- The guard is `.claude/hooks/x-poster-guard.mjs`, run by a `PreToolUse` hook in `.claude/agents/x-poster.md`'s
+  frontmatter. Reads are an allow-list (`CHANGELOG.md`, `docs/BUILD_JOURNAL.md`, `docs/private/x-posts/`), not a
+  block-list; Grep and Glob must name one of those paths; Bash allows only `git log`, `git show --stat`, the recorder
+  and the draft check, with no pipes, redirects or chaining; any other tool is refused.
+- The draft check is the same file's `check` mode. It reads the private name pattern from `PRIVATE_NAME_PATTERN`
+  (environment or the local `.env`, never committed) and fails closed if it is missing; it also blocks money and
+  sales figures and a post over 280 characters by X's count (a link counts as 23). It never prints the name.
+- It runs from a Claude desktop scheduled task ("Open Kitchen: daily X post draft", 8 PM daily) on Kai's Claude plan,
+  not a headless `claude -p` with an API key, so it costs nothing from the project budget. Tools the run approves
+  are stored on the task.
+- The recorder is web-qa's `npm --prefix web run capture:progress` (`docs/WEB.md`), which saves
+  `web/demo-capture/YYYY-MM-DD.mp4` (gitignored) and never overwrites one.
+- A day with no new commits, or one already drafted, writes nothing.
+- After a draft, the scheduled task (not x-poster, which has no send or artifact tools) runs
+  `.claude/tools/x-post-preview.mjs YYYY-MM-DD`, which turns the draft and clip into a preview page in the gitignored
+  `docs/private/x-posts/preview/`, and replaces Kai's private "Today's X post" artifact with it. The page shows the
+  post, the clip (cropped to the cafe), the reply, the alt text, copy buttons, and a red banner if the check blocked
+  the draft. The artifact stays private to Kai.
+
+The plan as proposed:
+
+- **Model: sonnet.** The draft is public writing under Kai's name and must only claim what is built (the same rule as
+  the resume). Writing is sonnet's job in this crew; haiku is the cheaper option to test once there is a baseline.
+  Opus is not needed: every draft is read by Kai before anything is posted, so a weak draft costs a re-write, not harm.
+- **Tools: Read, Grep, Glob, Bash, Write.** Read, Grep and Glob for the inputs and its last drafts. Bash for read-only
+  git (`git log`, `git show --stat`) and for running the recording script. Write for the one new draft file. No Edit,
+  no PowerShell, no WebSearch, WebFetch or MCP (no X tool, no Drive, no artifacts): it has no way to send anything.
+- **Write and Bash cannot be scoped in `tools:`.** Claude Code's subagent `tools:` field takes tool names only;
+  `Write(path)` or `Bash(git log *)` there is not a filter (checked on the official sub-agents page, 2026-12-18), and
+  Bash can write files anyway. So "drafts folder only" needs real guards, not only a prompt rule:
+  1. **A `PreToolUse` hook in the agent's own frontmatter** (subagent hooks are supported; the main assistant writes
+     it with the agent file): allow Write only under `docs/private/x-posts/`; allow Bash only for `git log`,
+     `git show --stat` and the one recording command; block Read, Grep and Glob on `docs/private/` except
+     `docs/private/x-posts/`, and on `.env*`, `data/`, CSV and Excel files. `docs/private/OPEN_QUESTIONS.md` holds the
+     business's real name, so without this block a draft could copy it.
+  2. **The scheduled task runs headless with a fixed allow-list**, never `bypassPermissions`: for example
+     `claude -p --agent x-poster --permission-mode dontAsk --allowedTools` with `Read`, `Grep`, `Glob`,
+     `Edit(docs/private/x-posts/**)` (Edit rules also cover Write), `Bash(git log:*)`, `Bash(git show --stat:*)` and the
+     recording command. Anything else is denied, not prompted. Confirm the exact flags on the first run.
+- **The clip records `/demo` only.** `/demo` is the public page built from `DEMO_BUNDLE` with no `/api` call
+  (`docs/WEB.md` section 4). `/ops/...` shows real missions and must never be recorded. The script should take the URL
+  from a fixed allow-list (`/demo`, `/demo?view=cafe`), start its own server with `DEMO_MODE=true` and no
+  `DATABASE_URL` (a production build answers 404 on `/ops` with no database), stop only the server it started, and
+  write the clip next to the draft. Who writes the script: it uses Playwright, which `web-qa` owns in `web/tests/`;
+  the main assistant picks the owner and folder with `docs/WEB.md`.
+- **Independent check before Kai sees it.** The agent cannot check its own blind spots, and `privacy-check` only reads
+  commit diffs (drafts are gitignored). Proposed: a small plain-code check run at the end of each draft (same name
+  pattern as the local git hook, plus dollar amounts and numbers next to "cups", "sales", "revenue", "profit") that
+  marks the draft "BLOCKED" at the top on any hit. Plain code shares no blind spot with the model and costs $0.
+- **Cost (estimate, not measured).** About 20K to 40K input and 1K output tokens a run. If the scheduled task uses an
+  API key: sonnet about $0.05 to $0.09 a run, about $1.50 to $2.70 a month; haiku about $0.003 a run, about $0.10 a
+  month. That would count against the $100 budget; on Kai's Claude plan it uses plan limits instead. Record which one
+  the scheduled task uses. ffmpeg and Playwright cost $0.
+- **Measure next.**
+  1. First 14 drafts: for each, posted as is, posted with small edits, rewritten, or skipped (Kai notes it in the draft
+     file). Target: at least 10 of 14 posted with no or small edits.
+  2. Draft check hits (must be 0 real ones; any real hit means the read guards are wrong, fix them before the next run).
+  3. Each clip: `/demo` only, made-up demo banner visible, under the target length; ffmpeg and server exit cleanly.
+  4. Then run haiku on the same 14 saved inputs and let Kai pick blind between the two drafts. Switch to haiku if Kai
+     prefers or ties on at least 10 of 14.
+
 ## Cafe staff (option B, accepted by Kai 2026-12-17)
 
 Recommended by `design-critic` as "option B". Rows not yet measured stay "proposed".
@@ -139,7 +209,7 @@ Fable is not used by any cafe staff agent.
 
 | Agent | Model | Tools | Why | How it is measured | Last changed |
 | --- | --- | --- | --- | --- | --- |
-| Manager | none (plain code, D-035) | none; code creates up to 3 tasks and logs the split with `log_event` | Splitting by keyword is fixed logic, so a model adds cost and randomness for nothing. Regions cville, richmond, dc_nova; none named gives all 3; one named gives 3 source angles in that region (markets, university, festivals/city). | proposed. Unit tests on the keyword split; step 6 real runs: tasks match the mission. Cost $0. | 2026-12-17 |
+| Manager | none (plain code, D-035) | No model tools. Code creates up to 3 tasks and logs the split with `log_event`. D-056: one send-only code tool, `phone` (`cafe_agents/phone.py`, Telegram `sendMessage`), not an MCP tool (see "Manager phone") | Splitting by keyword is fixed logic, so a model adds cost and randomness for nothing. Regions cville, richmond, dc_nova; none named gives all 3; one named gives 3 source angles in that region (markets, university, festivals/city). The phone text is a fixed template, so it needs no model either. | proposed. Unit tests on the keyword split; step 6 real runs: tasks match the mission. Phone: tests with a fake HTTP client (template has no mission data; demo never sends; rate cap; missing env = off; failed send leaves the mission status unchanged). Cost $0. | 2026-12-21 |
 | Scout (x3, parallel) | haiku | web search, fetch page, write finding (unchanged) | High volume, narrow job: turn web pages into `EventLead` fields. Code guardrails carry the quality (below). No private data, cannot send. Step 6: max 6 searches (was 12), target 3 leads (was 5), $0.25 cap each. Agent name stays `scout`; told apart by task id and region. | measured for cost (step 3: $0.04 to $0.10 per run at up to 12 searches). Quality proposed: `docs/EVALS.md` scout row (recall of known events, share of leads with a working source); check that 3 scouts at 6 searches find at least as many good leads as 1 scout at 12. | 2026-12-17 |
 | Menu agent | haiku (Haiku 5.5, D-036) | web search (max ~4), web fetch (max ~4), both with fixed `blocked_domains`; one client tool `save_menu_item` | Same shape as a scout: extract menu items and prices into fixed fields. One run per mission, for the top lead's city. Saves only from pages it fetched; code checks the rest (see "Menu agent and pricer"). No private data, cannot send. | proposed. Cost per mission from `events.cost_usd` (expect $0.04 to $0.10, cap $0.25; first real run $0.043). Count of saves rejected by code, by reason; owner spot check of saved prices. | 2026-12-17 |
 | Analyst | haiku (`claude-haiku-5-5`), text only, thinking off, max_tokens unchanged; structured output (D-046); the score is plain code | Model: none (no tools at all). Code, not the model, calls MCP: similar_past_events, calendar | Step 5 decision (below): the score, band and similar-event ids are computed in Python, so the model only writes a short plain-language reason from fixed fields. That is narrow writing, so haiku, not sonnet. No tools means lead text (web, untrusted) cannot make it call anything. D-046: the reply is constrained by `output_config.format` (JSON schema from `AnalystWords`) and re-validated with Pydantic; `max_tokens` and `refusal` are explicit failures that fall back to the code's reasons. This makes the reply shape a guarantee, not a hope, so it supports keeping haiku; it is not a reason to change model. | proposed. Cost per lead and per mission from `events.cost_usd` (target under $0.01 per mission). Latency from `duration_ms`/`retries` in the payload (D-047, `python -m cafe_agents.evals.latency`). `docs/EVALS.md` analyst row measures the code score (baseline: rank by attendance). Reason text: spot check 2 to 3 missions against the same inputs on sonnet; switch only if haiku's reasons are wrong or misleading. Next: one real Haiku call to confirm the API accepts the schema (D-046 not verified yet); count fallbacks by cause. | 2026-12-17 |
@@ -307,6 +377,22 @@ check, so only the model judges.
   4. Go back to Haiku if the held-out set shows no false-alarm gap; try a Haiku prompt fix only as a new, re-frozen
      eval (prompt wording is the main assistant's, not this file's).
 
+### Manager phone (D-056, 2026-12-21)
+
+The first cafe staff tool that sends anything. It is code the manager runs, not a tool any model can call.
+- **What it does.** After the worker ends a mission (status done, waiting_approval or failed), `cafe_agents/phone.py`
+  sends Kai one Telegram message through the Bot API `sendMessage` over HTTPS, 5 s timeout.
+- **What it can send.** One fixed template only: no mission title, prompt, figures or names, so no private data or
+  untrusted web text can reach it. It approves, spends and prices nothing; approvals still happen in the app.
+- **Limits in code.** Real (non-demo) missions only; demo missions log the booth visit and never send. Max 6 texts an
+  hour. Off when `TELEGRAM_BOT_TOKEN` or `TELEGRAM_CHAT_ID` is missing in `.env`. A failed send is logged and never
+  fails the mission. Not on the MCP server, which stays read-only. No inbound replies (approve by text) in v1.
+- **Logged.** `tool_call` and `tool_result` events with `payload.tool = "telegram"`, so the cafe view shows the
+  manager at the phone booth.
+- **Cost.** No model, no tokens; the Telegram Bot API is free. $0.
+- **Approval.** A new send power, so it is a significant decision: `design-critic` first and Kai's yes (D-056).
+  Inbound approve-by-text would be a new power with its own decision and row.
+
 ### Guardrails in code (part of option B)
 
 These are what make haiku good enough for the scouts and menu agent. Each is checked by a test.
@@ -363,6 +449,39 @@ Measured in step 3 (2026-12-17, Haiku 5.5, six real runs, $0.69 total): with pro
 $0.04 to $0.10, mostly web searches ($0.01 each, 3 to 12 per run). One run before caching cost $0.32, because
 search results are re-sent every turn and the prompt passed 100K tokens, where Haiku costs 5x. Caching is required
 for every agent that searches. Search caps per task, not the model price, decide the cost.
+
+### Structured outputs and prompt-cache accounting (2026-12-19)
+
+Already there before this change:
+- The analyst (`AnalystWords`) and the checker's claim check (`ClaimReply`) asked for schema-enforced JSON through
+  `output_config.format` (`llm.json_format`, built with `anthropic.transform_schema`, SDK 2.22.0), and
+  `llm.structured_reply` validated the reply with Pydantic.
+- The scout loop set top-level `cache_control` (automatic caching of tools, system prompt and messages), and
+  `llm.cost_of` priced cache writes at 1.25x and cache reads at 0.10x of the input price for every model.
+
+New:
+- `llm.create_structured` is the one way to ask for JSON. A model listed in `llm.PRICES` on an SDK that has
+  `transform_schema` gets `output_config.format`; if the API rejects that request (HTTP 400, not billed), or the model
+  or SDK cannot do it, the call is sent again with the schema written into the system prompt, and the same Pydantic
+  check still decides. The event payload says which path ran (`"structured": "schema"` or `"prompt"`).
+  `json_part` strips a code fence that the prompt path may add.
+- The eval writer in `evals/build_checker_tasks.py` was the last call that parsed free JSON
+  (`json.loads` on stripped text); it now uses `create_structured` with a `WriterReply` schema.
+- The analyst, checker, drafter and eval system prompts are sent as a text block with `cache_control`
+  (`llm.cached_system`). Prompts shorter than the model's cache minimum (512 tokens on the 5.5 models) are not cached:
+  the API ignores the marker without an error, and the usage fields show zero.
+- Cache reads are now priced per model: 0.05x of the input price on Sonnet 5.5 and Opus 5.5 (the Claude API
+  skill's pricing notes, matching the Prices table above), 0.10x otherwise. Before this, Sonnet and Opus cache reads
+  were over-counted 2x, which was safe for the spend guard but wrong for the record.
+- `events` has two new columns, `cache_read_tokens` and `cache_write_tokens`, added by
+  `db/migrations/003_event_cache_tokens.sql` (`apply_schema.py` runs `db/migrations/*.sql` in name order after
+  `schema.sql`). Every model call logs them through `log_event` via `llm.usage_fields`. `tokens_in` keeps its old
+  meaning: the whole prompt, cached or not.
+- `python -m cafe_agents.cache_report` (from `agents/`) prints, per mission, model calls, input tokens, tokens read
+  from and written to the cache, and the share of input read from cache. Rows logged before the migration count 0.
+- Tests: `agents/tests/test_structured_and_cache.py`, fake clients only, no live calls.
+
+Nothing here has been measured live: no claim about cache hit rates or savings until `cache_report` shows real runs.
 
 ## Docs to fix (reported, not edited)
 
@@ -432,3 +551,13 @@ for every agent that searches. Search caps per task, not the model price, decide
   test-runner stays haiku with the same tools for now; sonnet is proposed (cost increase: `design-critic` and Kai's
   yes) if haiku fails the replay test on today's CI failure. Reported five wording issues in test-runner and a
   missing `PowerShell(git push:*)` ask rule.
+- 2026-12-18: Proposed x-poster (sonnet; Read, Grep, Glob, Bash, Write), a daily X post draft plus a `/demo` clip,
+  written to the gitignored `docs/private/x-posts/`. No Edit, PowerShell, web or MCP tools; it cannot post. Because
+  `tools:` cannot scope Write or Bash, proposed a frontmatter `PreToolUse` hook, a headless `dontAsk` allow-list for the
+  scheduled task, a `/demo`-only recording script and a plain-code draft check. New agent, small cost increase and a
+  Write power: `design-critic` first and Kai's yes ("Waiting on Kai" item 9). Built the same day: see "x-poster
+  (2026-12-18, built)" for how the guards ended up.
+- 2026-12-21: D-056. Manager (still plain code, no model) gets a send-only `phone` code tool: one fixed-template
+  Telegram text to Kai per finished real mission, max 6 an hour, off without the two `.env` keys, never fails a
+  mission, not on the MCP server, no inbound replies. $0. New send power: `design-critic` and Kai's yes. See
+  "Manager phone".

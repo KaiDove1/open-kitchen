@@ -263,3 +263,10 @@ def test_graph_ends_after_the_merge_when_there_are_no_leads():
     assert state["leads"] == [] and "scores" not in state
     assert not any(f["payload"]["to"] == "analyst" for t, _, f in manager if t == "handoff")
     assert analyst_rec.events == []
+
+
+def test_analyst_calls_the_business_server_in_its_own_role():
+    audit = []
+    Analyst(fake_model.FakeClient(delay_s=0), Memory(), budget(), DemoData(), today=TODAY,
+            audit=audit.append).run([lead()], ["L1"])
+    assert audit and {(r["role"], r["outcome"]) for r in audit} == {("analyst", "ok")}

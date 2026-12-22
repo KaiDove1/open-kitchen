@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CafeFrame } from "@/lib/contracts/cafe";
 import { cafeFrameAt } from "@/lib/cafe/cafeTimeline";
 import { buildIdleDay, loopTime } from "@/lib/cafe/idleDay";
@@ -9,7 +9,14 @@ import { visibleCount } from "@/lib/replay/timeline";
 export function useIdleDay(): { frame: CafeFrame; tRef: { current: number } } {
   const day = useMemo(() => buildIdleDay(), []);
   const tRef = useRef(0);
+  const pendingT = useRef<number | null>(null);
   const [frame, setFrame] = useState<CafeFrame>(() => cafeFrameAt(day.cafe, 0));
+
+  useLayoutEffect(() => {
+    if (pendingT.current === null) return;
+    tRef.current = pendingT.current;
+    pendingT.current = null;
+  }, [frame]);
 
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -18,11 +25,17 @@ export function useIdleDay(): { frame: CafeFrame; tRef: { current: number } } {
     let raf = 0;
     const tick = (now: number) => {
       const t = loopTime(now - start, day.loopMs);
-      tRef.current = t;
-      const count = visibleCount(day.cafe, t);
-      if (count !== shown) {
-        shown = count;
-        setFrame(cafeFrameAt(day.cafe, t));
+      if (pendingT.current !== null) {
+        pendingT.current = t;
+      } else {
+        const count = visibleCount(day.cafe, t);
+        if (count !== shown) {
+          shown = count;
+          pendingT.current = t;
+          setFrame(cafeFrameAt(day.cafe, t));
+        } else {
+          tRef.current = t;
+        }
       }
       raf = requestAnimationFrame(tick);
     };

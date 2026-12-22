@@ -921,3 +921,152 @@ Status is **made** unless marked **proposed** (waiting for Kai).
 - **Smoke check (2026-12-17):** one live call for Richmond, VA, tomorrow, through `load_source()` with
   `DEMO_MODE=true` and `WEATHER_LIVE=true`: `DemoData` with `OpenMeteo`, about 0.7 s, a `Weather` with
   `available: true`, a max temperature in C, a rain chance in %, `source: "open-meteo"` and the CC BY note.
+
+## D-051: docks at the tool buildings, the working glow at a building, depth and a colour tint for line art (2026-12-18, decided by Kai)
+
+- **Decision:** (1) Each tool building has fixed docks per role, in `layout.ts`, used by BOTH cafes: Web takes
+  scouts 1-3 and the menu agent, Square the analyst, forecaster and pricer, Weather the forecaster, Calendar the
+  analyst (`BUILDING_VISITORS`). A dock is a thin plug pad with a charging post behind the robot. Any two docks are at
+  least 0.7 m apart (the click box's width; 0.8 m at Web). A role without a dock uses today's stand point. (2) In
+  line art an agent at a building (away and not walking) glows orange like a working agent; renderer only, no new
+  state. (3) Line art gets depth from contact darkening baked into the vertex colours, one merged ground-shadow mesh
+  and one instanced set of disc shadows under the agents: about 2 draw calls, day only. (4) A "Colour" button, shown
+  only in line art, switches between today's grey and a soft palette by material with one accent per building on its
+  sign and dock pads; agents stay white. Saved in this browser (`open-kitchen:cafe-line-tint`), no URL parameter;
+  ignored in pixel art; night stays monochrome dots. (5) Building signs move up to the roof line.
+- **Why:** Kai asked for more detail and depth, the orange highlight "when they are at the MCP", robots that plug
+  in instead of standing on top of each other, and "a little bit of colour". Docks are fixed per (building, role)
+  rather than handed out at run time, so the timeline and every frame stay as they are (only positions change), a
+  role is always at the same spot (testable, and a screenshot taken twice matches), and the pixel cafe loses its
+  pile-up for free. Colour is a sub-setting of line art, not a third art mode, so the art toggle, `?art=` and every
+  existing test keep their meaning. Agents stay white so orange keeps one meaning: working.
+- **Alternatives turned down (design-critic):** a slot handed out at run time (needs a `docked` flag and changes
+  frames); booths with walls (hide the robots from the camera); hatching or thick lines for depth (many more draw
+  calls); a third art mode "colour" (breaks the meaning of `CafeArtMode`).
+- **Cost:** line about 42 draw calls in day (budget under 80); the colour swap rewrites one vertex-colour attribute,
+  0 draw calls; pixel unchanged (pads and posts are in the instanced lists). No package, no schema change, no event.
+- **Contracts and plan:** `docs/WEB.md` section 1, "Cafe follow-up 4". Contracts in `web/lib/contracts/cafe.ts`,
+  `cafeLook.ts`, and `cafeBuildingAccent` in `web/lib/theme.ts`.
+
+## D-052: tool buildings across the street, robot colours and looks, a live wall clock (2026-12-18, Kai asked; details decided for him)
+
+- **Decision:** (1) The Square, Web, Weather and Calendar buildings move across the street west of the front door,
+  facing the door, in place of four of the five generic buildings there (Square z -2.1, Web 0.7 straight across
+  from the door, Weather 3.0, Calendar 5.0; fronts on x -11.2). Their docks stand on the far sidewalk at x -10.6. The
+  front plaza becomes a plain 1.5 m sidewalk; the lane from the door becomes a short path and a zebra crossing; the
+  two parked cars move to the north street. Both cameras keep their view direction and are re-centred on the room
+  plus the street. (2) In the line art's Colour tint each robot takes its role's colour (`cafeRoleColor`: no red,
+  orange or pink, every hue at least 60 degrees from the working orange), and a working or docked robot also shows an
+  orange halo. Every role gets its own head, antenna and job gear (`CAFE_ROBOT_LOOKS`) in both tints. The pixel staff
+  stay as they are. (3) In the Colour tint the outside buildings show their own colours more strongly, and each tool
+  building carries its accent on its roof trim and door frame. (4) The wall clock on the left wall grows to 0.7 m and
+  moves to z 0.9, y 1.9, clear of the pergola beam (at 0.5 m in its old spot it read as a blob in pixel), and shows the viewer's real local time in both arts, with a second hand that ticks; with reduced motion it
+  changes once a minute and has no second hand. (5) `/cafe` gets web-ui's black `CafeToolbar`.
+- **Why:** Kai said the buildings block his view of the cafe. Everything west of the left wall is behind the wall's
+  plane from both default cameras, so it can never cover the room, and the far sidewalk is far enough out that each
+  docked robot is seen whole over the wall (sight lines cross the wall at 3.39 m and 4.01 m, above its 2.86 m top).
+  Walks get shorter (at most about 8.5 m from the door, was about 17 m). The halo keeps orange meaning "working" once
+  the robots are coloured, which is why D-051 had kept them white; colour stays a sub-setting of line art. Looks by
+  job (bow tie, satchel, chef hat, magnifier, price tag, umbrella, pen, clipboard) make each robot explainable at a
+  glance. The clock reuses the spot and the clickable prop that already exist.
+- **Alternatives turned down:** keeping the buildings in front and making them lower or see-through (still in front
+  of the room); buildings along the open right side (more camera widening, and long walks through the room);
+  run-time colour per mission (a role should always look the same); a clock that shows replay time (the player
+  already shows it; Kai asked for a real clock).
+- **Cost:** the move adds 0 draw calls; the line clock hands 1; the pixel second hand 1; the halo only while an agent
+  glows (worst case 10, line still under 80). No package, no schema change, no event, no new data read.
+- **Contracts and plan:** `docs/WEB.md` section 1, "Cafe follow-up 5". `CAFE_CLOCK`, `cafeClockHands()`,
+  `cafeClockText()` in `web/lib/contracts/cafe.ts`; `CAFE_ROBOT_LOOKS` in `cafeLook.ts`; `cafeRoleColor` in
+  `web/lib/theme.ts`.
+
+## D-053: a fifth tool building, Phone, as a placeholder with no visitors (2026-12-18, Kai asked; details decided for him)
+
+- **Decision:** A fifth tool building, `"phone"`: a futuristic telephone pole (slim steel shaft, glowing lime bands,
+  a crossarm with glowing insulators, a small holo dish on top, cables to Square's roof) and one glass phone booth,
+  with one docking slot on the sidewalk in front of the booth. It stands across the street north of Square, in place
+  of the last generic west backdrop building (footprint z -5.3..-3.7, front on x -11.2, slot at x -10.6, z -4.15).
+  Its sign says "Phone"; its accent is a soft lime, `#a0ad4a`. `BUILDING_VISITORS.phone` is empty, no tool maps to
+  it, and the idle day does not change, so no agent goes there yet. The slot is the site's stand point, drawn with
+  the same dock as the others.
+- **Why:** Kai asked for an old-school telephone pole made futuristic, with one booth, and said not to send any agent
+  there for now. There is no phone tool today; the building is a placeholder for a future one (for example, calling
+  suppliers), which would then need only a `TOOL_BUILDINGS` entry (and a dock if one role always calls it). North of
+  Square it is behind the left wall's plane and further from the camera than the room, so it cannot cover the room,
+  and it fits both cameras with no reframe. Lime is 62 degrees of hue from the working orange and at least 60 from the
+  other four accents. The near-pavement tree moves 0.7 m north so it does not hide the slot from the line camera.
+- **Alternatives turned down:** south of Calendar (the line camera would have to widen about 15%, more than the 5%
+  allowed); on the front sidewalk or the right side (in front of, or beside, the room); a gold or amber accent (too
+  close to the working orange); a slot keyed to a role (no role visits; the stand already serves any future caller);
+  wiring a fake phone tool into the idle day (Kai said no agent goes there now, and nothing fake should look built).
+- **Cost:** 0 draw calls (all blocks in the instanced tool list; one new pixel colour name). No package, no schema
+  change, no event, no new data read, no new route.
+- **Contracts and plan:** `docs/WEB.md` section 1, "Cafe follow-up 6". `CAFE_BUILDING_IDS`, `BUILDING_SIGNS`,
+  `BUILDING_VISITORS` in `web/lib/contracts/cafe.ts`; `cafeBuildingAccent` in `web/lib/theme.ts`.
+## D-054: the database enforces the append-only event log (2026-12-19, proposed: waits on Kai)
+
+- **Status:** the migration ships on branch `swarm-2026-12-19` for review and is not applied to the hosted database
+  until Kai approves.
+- **Context:** D-004 says `events` rows are never updated or deleted, but that was only a rule in a comment. The
+  database allowed both, and `ON DELETE CASCADE` from `missions` meant deleting one mission silently erased its whole
+  trail. `agents/scripts/check_db.py` did exactly that after each run.
+- **Decision:** `db/migrations/001_events_append_only.sql` adds a statement-level trigger, `events_append_only`, that
+  raises `restrict_violation` on any `UPDATE`, `DELETE` or `TRUNCATE` of `events`, and changes both foreign keys on
+  `events` (`mission_id` and `task_id`) to `ON DELETE RESTRICT`. Deleting a mission or task that has events now fails;
+  one with no events can still be deleted (the web tests rely on that for their "Test: real scoreboard" mission).
+  `task_id` had `ON DELETE SET NULL`, which is an update of an event row, so it moves to `RESTRICT` too.
+- **Migrations convention (new):** numbered SQL files in `db/migrations/` (`001_...sql`, `002_...sql`), each safe to
+  run again (`IF EXISTS`, `CREATE OR REPLACE`, drop-then-create). `agents/scripts/apply_schema.py` runs
+  `db/schema.sql` and then every migration in file-name order, so a fresh install and an existing database end up the
+  same. There is no tracking table: every run re-applies them all, which is cheap at this size. `schema.sql` also
+  carries the new foreign-key wording so the table definition reads true on its own; the trigger lives only in the
+  migration. `psql -f db/schema.sql` alone is no longer a full install.
+- **Tests:** `agents/tests/test_events_append_only.py` (insert works; update, delete and truncate are rejected;
+  deleting a mission or task with events is blocked; a mission without events can be deleted; applying twice keeps the
+  rules). They read `TEST_DATABASE_URL`, not `DATABASE_URL`, because `cafe_agents.db` loads `.env` and a test must
+  never reach the hosted database; without it they skip. CI runs them against its Postgres service after the schema
+  step.
+- **Consequences:** `check_db.py` no longer deletes its setup mission: it marks it `done` and leaves it, as a
+  demo mission titled "Test: setup check", so the latency eval and the web test helpers skip it like the other
+  "Test: ..." missions. Test and setup missions with events now stay in the database for good; cleaning them up needs a
+  deliberate step by the database owner. A superuser can still disable the trigger, so this guards against mistakes
+  and agent bugs, not against the owner. The hosted database gets the change the next time `apply_schema.py` runs.
+- **Alternatives:** revoke `UPDATE`/`DELETE` on `events` from the app's role (stronger, but the app and the owner
+  share one role today); a row-level trigger (would let a zero-row `UPDATE` through, which hides bugs); keep it as a
+  convention (what D-004 left open).
+## D-055: the ops POSTs have no login; the host, origin and content-type guard is the only check (2026-12-19)
+
+- **Decision:** `POST /api/ops/missions` (queue a mission) and `POST /api/ops/approvals/[id]` (decide an approval)
+  rely on `guard()` in `web/app/api/ops/guard.ts`: production answers 404, the Host must be `127.0.0.1:3000` or
+  `localhost:3000`, and a POST needs a same-host `Origin` and `Content-Type: application/json`. There is no login,
+  session or token. `GET /api/crew` now calls the same `guard()` (a security review found it skipped the Host
+  allow-list, which left the dev server open to DNS rebinding).
+- **Why this is acceptable:** the ops view is a single-owner, localhost-only, dev-only tool (D-040, D-041). The guard
+  stops other websites in the owner's browser (CSRF) and rebinding hostnames from reaching it.
+- **Limit:** this is not enough for any hosting. Before the ops view or its API is served anywhere but the owner's
+  machine, add a session or token check to `guard()` and to every ops route, and test it.
+- **Tests:** `web/tests/dev-only-production.spec.ts` asserts 404 in production for the ops and crew pages, their GET
+  endpoints and both POST endpoints. `web-qa` owns that spec (docs/WEB.md); the change was made by `web-data` at the
+  request of the security review.
+
+## D-056: the manager texts Kai on Telegram when a mission ends, send-only (2026-12-21, Kai chose Telegram)
+
+- **Decision:** When the worker finishes a mission as `done`, `waiting_approval` or `failed`, `cafe_agents/phone.py`
+  sends Kai one Telegram message through the Bot API (`sendMessage`, HTTPS, 5 s timeout). The text is one of three
+  fixed templates: no mission title, prompt, figures or names. It is logged as a `tool_call` and a `tool_result`
+  event with `payload.tool` `"telegram"`, which `TOOL_BUILDINGS` maps to the phone booth (D-053), so the cafe shows
+  the manager making the call. Only real missions send; a demo mission logs the booth visit with `sent: false` and
+  reason `demo`, with or without a bot set up, so the demo shows the call. At most 6 texts an hour; past that the
+  manager logs a `thought` instead of calling. With no `TELEGRAM_BOT_TOKEN` or `TELEGRAM_CHAT_ID` in `.env`, real
+  missions send and log nothing. Only missions the worker ran (or refused to run) are texted; missions it marks stuck
+  or stale are not. `agents/scripts/telegram_setup.py` reads the last private message to the bot, names its sender
+  and saves that chat id to `.env` only after Kai confirms it is him (a bot's username is public, so a stranger could
+  message it too); it does not replace a saved id without `--force`, and it sends a test text.
+- **Why:** Kai wanted the agents to reach his phone. Five ways were compared (Telegram, a push app, Twilio SMS, a
+  Discord webhook, email). Telegram is free, needs no carrier registration (US SMS needs A2P 10DLC or toll-free
+  verification first) and can take replies later. The design-critic review set the rules: a plain function, not an
+  MCP tool (the MCP server stays read-only); fixed templates, because bot chats are not end-to-end encrypted; send
+  after the mission's status is saved, and a failed send never fails a mission; the token is part of the request URL,
+  so only the exception type and HTTP status are logged (standard-library `urllib`, which logs no URLs), and a test
+  checks that no event holds the token; the hourly cap stays well under Telegram's limits.
+- **Not in v1:** approving or rejecting by reply. A reply would let anyone holding Kai's unlocked phone approve a
+  send or a spend, so approvals stay on the ops page until that is designed.

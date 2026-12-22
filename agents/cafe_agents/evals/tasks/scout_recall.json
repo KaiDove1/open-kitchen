@@ -1,0 +1,99 @@
+{
+ "_note": "INVENTED fixture for the offline scout recall eval. Every event, page and link is made up (.example domains). Not real data.",
+ "today": "2027-02-01",
+ "region": "cville",
+ "known_events": [
+  {"id": "k01", "name": "Lantern Hill Spring Market", "city": "Charlottesville", "start_date": "2027-03-06"},
+  {"id": "k02", "name": "Willowbend Campus Welcome Fair", "city": "Charlottesville", "start_date": "2027-03-10"},
+  {"id": "k03", "name": "Copperleaf Night Market", "city": "Charlottesville", "start_date": "2027-03-13"},
+  {"id": "k04", "name": "Juniper Street Music Fair", "city": "Charlottesville", "start_date": "2027-03-20"},
+  {"id": "k05", "name": "Fernbrook Kite Festival", "city": "Crozet", "start_date": "2027-03-27"},
+  {"id": "k06", "name": "Tinbox Makers Pop-up", "city": "Charlottesville", "start_date": "2027-04-03"},
+  {"id": "k07", "name": "Marigold Saturday Market", "city": "Charlottesville", "start_date": "2027-04-03"},
+  {"id": "k08", "name": "Driftwood Earth Day Gathering", "city": "Charlottesville", "start_date": "2027-04-17"},
+  {"id": "k09", "name": "Northgrove Campus Spring Day", "city": "Charlottesville", "start_date": "2027-04-21"},
+  {"id": "k10", "name": "Stonecrest Food Truck Rally", "city": "Charlottesville", "start_date": "2027-04-24"},
+  {"id": "k11", "name": "Bluebell Wine and Art Festival", "city": "Scottsville", "start_date": "2027-05-01"},
+  {"id": "k12", "name": "Hollow Oak Craft Fair", "city": "Charlottesville", "start_date": "2027-05-08"},
+  {"id": "k13", "name": "Pinecone Graduation Week Market", "city": "Charlottesville", "start_date": "2027-05-15"},
+  {"id": "k14", "name": "Riverbend Summer Kickoff", "city": "Charlottesville", "start_date": "2027-05-29"}
+ ],
+ "turns": [
+  {
+   "searches": [
+    {"query": "Charlottesville farmers markets vendors spring 2027", "results": [
+     {"url": "https://lantern-hill-market.example/vendors", "title": "Lantern Hill Spring Market: vendors wanted"},
+     {"url": "https://marigold-market.example/", "title": "Marigold Saturday Market opens April 3"},
+     {"url": "https://copperleaf.example/night-market", "title": "Copperleaf Night Market returns"},
+     {"url": "https://coffee-blog.example/top-10-cafes", "title": "Top 10 coffee shops in Charlottesville"}
+    ]},
+    {"query": "Charlottesville university events vendors March April 2027", "results": [
+     {"url": "https://willowbend.example/welcome-fair", "title": "Willowbend Campus Welcome Fair"},
+     {"url": "https://northgrove.example/spring-day", "title": "Northgrove Campus Spring Day vendor info"},
+     {"url": "https://northgrove.example/graduation-market", "title": "Pinecone Graduation Week Market"}
+    ]}
+   ],
+   "fetches": [
+    {"url": "https://lantern-hill-market.example/vendors", "text": "Lantern Hill Spring Market. Opening day Saturday March 6, 2027. Food and drink vendors wanted; apply by February 20."},
+    {"url": "https://willowbend.example/welcome-fair", "text": "The Willowbend Campus Welcome Fair is on March 10, 2027 on the main lawn. Student groups and local vendors are welcome."}
+   ],
+   "saves": [
+    {"name": "Lantern Hill Spring Market", "start_date": "2027-03-06", "event_type": "farmers_market", "url": "https://lantern-hill-market.example/vendors", "quote": "Food and drink vendors wanted; apply by February 20"},
+    {"name": "Marigold Saturday Market", "start_date": "2027-04-03", "event_type": "farmers_market", "url": "https://marigold-market.example/", "quote": "Marigold Saturday Market opens April 3"},
+    {"name": "Copperleaf Night Market", "start_date": "2027-03-13", "event_type": "city_event", "url": "https://copperleaf.example/night-market", "quote": "Copperleaf Night Market returns on March 13"},
+    {"name": "Willowbend Campus Welcome Fair", "start_date": "2027-03-10", "event_type": "university", "url": "https://willowbend.example/welcome-fair", "quote": "Student groups and local vendors are welcome"},
+    {"name": "Northgrove Campus Spring Day", "start_date": "2027-04-21", "event_type": "university", "url": "https://northgrove.example/spring-day", "quote": "Northgrove Campus Spring Day vendor info"},
+    {"name": "Charlottesville Coffee Crawl", "start_date": "2027-03-01", "event_type": "other", "url": "https://coffee-blog.example/top-10-cafes", "quote": "Top 10 coffee shops in Charlottesville"},
+    {"name": "Lantern Hill Spring Market", "start_date": "2027-03-06", "event_type": "farmers_market", "url": "https://lantern-hill-market.example/vendors", "quote": "Food and drink vendors wanted; apply by February 20"}
+   ]
+  },
+  {
+   "searches": [
+    {"query": "Charlottesville festivals spring 2027 vendor application", "results": [
+     {"url": "https://fernbrook-kites.example/", "title": "Fernbrook Kite Festival in Crozet"},
+     {"url": "https://bluebell-fest.example/vendors", "title": "Bluebell Wine and Art Festival vendors"},
+     {"url": "https://juniper-fair.example/", "title": "Juniper Street Music Fair 2027"},
+     {"url": "https://winter-lights.example/", "title": "Winter Lights Walk (January 2027)"}
+    ]},
+    {"query": "Charlottesville pop-up markets food truck rally 2027", "results": [
+     {"url": "https://tinbox.example/popup", "title": "Tinbox Makers Pop-up, April 3"},
+     {"url": "https://stonecrest-rally.example/", "title": "Stonecrest Food Truck Rally"},
+     {"url": "https://hollow-oak.example/craft-fair", "title": "Hollow Oak Craft Fair"},
+     {"url": "https://driftwood-earthday.example/", "title": "Driftwood Earth Day Gathering"}
+    ]}
+   ],
+   "fetches": [
+    {"url": "https://juniper-fair.example/", "text": "Juniper Street Music Fair, Saturday March 20, 2027. Twelve bands and twenty food vendors on Juniper Street."},
+    {"url": "https://hollow-oak.example/craft-fair", "text": "Hollow Oak Craft Fair. May 8, 2027. Over 80 artisans and a small food court for local vendors."},
+    {"url": "https://stonecrest-rally.example/", "text": "Stonecrest Food Truck Rally on April 24, 2027. Trucks and drink carts can apply online."}
+   ],
+   "saves": [
+    {"name": "Fernbrook Kite Festival", "city": "Crozet", "start_date": "2027-03-27", "event_type": "festival", "url": "https://fernbrook-kites.example/", "quote": "Fernbrook Kite Festival in Crozet"},
+    {"name": "Bluebell Wine and Art Festival", "city": "Scottsville", "start_date": "2027-05-01", "event_type": "festival", "url": "https://bluebell-fest.example/vendors", "quote": "Bluebell Wine and Art Festival vendors"},
+    {"name": "Juniper Street Music Fair", "start_date": "2027-03-20", "event_type": "city_event", "url": "https://juniper-fair.example/", "quote": "Twelve bands and twenty food vendors on Juniper Street"},
+    {"name": "Tinbox Makers Pop-up", "start_date": "2027-04-03", "event_type": "brand_popup", "url": "https://tinbox.example/popup", "quote": "Tinbox Makers Pop-up, April 3"},
+    {"name": "Hollow Oak Craft Fair", "start_date": "2027-05-08", "event_type": "festival", "url": "https://hollow-oak.example/craft-fair", "quote": "More than eighty artisans and a food court"},
+    {"name": "Stonecrest Food Truck Rally", "start_date": "2027-04-24", "event_type": "city_event", "url": "https://stonecrest-rally.example/", "quote": "Trucks and drink carts can apply online"},
+    {"name": "Driftwood Earth Day Gathering", "start_date": "2027-04-17", "event_type": "other", "url": "https://driftwood-earthday.example/", "quote": "Driftwood Earth Day Gathering"},
+    {"name": "Winter Lights Walk", "start_date": "2027-01-15", "event_type": "city_event", "url": "https://winter-lights.example/", "quote": "Winter Lights Walk (January 2027)"},
+    {"name": "Stonecrest Food Truck Rally", "start_date": "2027-04-24", "event_type": "city_event", "url": "https://stonecrest-rally.example/", "quote": "Trucks and drink carts can apply online", "end_date": "2027-04-20"}
+   ]
+  },
+  {
+   "searches": [
+    {"query": "events near Charlottesville May 2027 vendors", "results": [
+     {"url": "https://northgrove.example/graduation-market", "title": "Pinecone Graduation Week Market"},
+     {"url": "https://canal-fair.example/", "title": "Canal Walk Spring Fair, Richmond"}
+    ]}
+   ],
+   "fetches": [],
+   "saves": [
+    {"name": "Pinecone Graduation Week Market", "start_date": "2027-05-15", "event_type": "university", "url": "https://northgrove.example/graduation-market", "quote": "Pinecone Graduation Week Market"},
+    {"name": "The 2027 Lantern Hill Spring Market (Saturdays)", "start_date": "2027-03-06", "event_type": "farmers_market", "url": "https://lantern-hill-market.example/vendors", "quote": "Opening day Saturday March 6, 2027"},
+    {"name": "Canal Walk Spring Fair", "city": "Richmond", "region": "richmond", "start_date": "2027-04-10", "event_type": "festival", "url": "https://canal-fair.example/", "quote": "Canal Walk Spring Fair, Richmond"},
+    {"name": "Riverbend Summer Kickoff", "start_date": "2027-05-29", "event_type": "city_event", "url": "https://riverbend-kickoff.example/", "quote": "Riverbend Summer Kickoff vendor applications are open"},
+    {"name": "Bluebell Wine and Art Festival", "city": "Scottsville", "start_date": "2027-05-01", "event_type": "festival", "url": "https://bluebell-fest.example/vendors", "quote": "vendors"}
+   ]
+  }
+ ]
+}

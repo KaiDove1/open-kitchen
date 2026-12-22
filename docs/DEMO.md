@@ -31,6 +31,31 @@ Every beat shows something that is built. Speed is the replay speed control (1x,
 
 Press play at 20x in the cafe view -> scouts walk out -> pins drop on the wall map -> scouts return and a handoff line is drawn -> click "Ops view" -> the owner approves (approving sends nothing) -> end card with the repo link.
 
+## 90-second video: recorded cut (shot list and voice-over)
+
+A silent, captioned cut recorded by a script from `/demo` (demo data only, a production build on a spare port, never `/ops`). Kai can narrate over it with the lines below. Every line describes something on screen that is built. Timings are those of the recorded file.
+
+| Time | Shot (what is recorded) | On-screen text | Voice-over |
+|---|---|---|---|
+| 0:00-0:03.5 | Title card | "Open Kitchen. AI agents that find pop-up events, price the menu and draft the application for a small matcha business. A replay of one recorded mission. Made-up demo data." | "This is Open Kitchen: a team of AI agents that does the back-office work for a small matcha business." |
+| 0:03.5-0:10 | **Hook.** Cafe view, pixel art, night, replay at 1x: the scouts are out and the first leads are saved. | "Every robot is an agent. Every move is drawn from one event log." | "Every robot here is an agent, and everything they do is drawn from one append-only event log." |
+| 0:10-0:12.5 | Card "1 The mission request" | | |
+| 0:12.5-0:21.5 | **The mission request.** Ops view, top of the replay: the title "Demo: spring events in Virginia", then the feed starts with "Mission received" and the manager sending 3 scouts (Charlottesville, Richmond, DC and Northern Virginia). | "The owner asks for spring events in Virginia. The manager sends 3 scouts." | "The owner asks for spring events in Virginia. The manager splits the request by region and sends three scouts out in parallel." |
+| 0:21.5-0:24 | Card "2 Robots walk to the tool buildings and plug in" | | |
+| 0:24-0:34.5 | **Walking to the tools.** Cafe view, line art, day, 1x from the start: the scouts walk out to the Web building, speech bubbles show each saved lead. | "Scouts walk out to the Web building to search. Line art, day." | "When an agent calls a tool, it walks to that tool's building: web search is the Web building." |
+| 0:34.5-0:44 | **Plugging in.** Cafe view, pixel art, night, from about 19.5 s of the replay: the menu agent goes to the Web building, then the pricer, forecaster and drafter take their turns while agents dock at the buildings they call. | "Each agent plugs into the building of the tool it calls. Pixel art, night." | "At the building it plugs in, and the building lights up while the call runs. The pricer, forecaster and drafter take their turns after it." |
+| 0:44-0:46.5 | Card "3 The ops feed" | | |
+| 0:46.5-0:56.5 | **The ops feed.** Ops view, 1x from 1.5 s: pins drop on the Virginia map, the feed fills with tool calls, findings and handoffs. | "The same log as a plain list: tool calls, findings, handoffs. Pins are city level." | "The same mission as a plain list. It is the same log, so the cafe is just a view of it. The pins are city level, because that is as exact as the data is." |
+| 0:56.5-0:59 | Card "4 The checker and the approval gate" | | |
+| 0:59-1:10.3 | **Checker and approval gate.** Ops view from 24.5 s: the drafter hands draft attempt 1 to the checker, "Check of attempt 1 passed", "The checked application waits for Kai's approval", then the owner's decision and the line "The owner approved this application. Approving sends nothing by itself". | "A separate checker reads the draft. Only the owner approves, and that sends nothing." | "A separate checker reads the draft before anyone sees it. Then it waits: only the owner can approve, and approving sends nothing by itself. The owner pastes it into the organiser's form by hand." |
+| 1:10.3-1:12.8 | Card "5 The replay" | | |
+| 1:12.8-1:24.9 | **The replay.** Cafe view, pixel art, day: the scrubber is dragged forward and back, play resumes, the light switch goes to night, then the art toggle to line. | "Scrub to any second. Line or pixel, day or night. No model is called." | "The replay reads the stored log only. You can scrub to any second, and no model is called, so it costs nothing." |
+| 1:24.9-1:30.4 | Close card | "Open Kitchen. github.com/KaiDove1/open-kitchen. Made-up demo data. Replayed from the event log; nothing is spent." | "The code is on GitHub." |
+
+**15-second vertical cut (X).** 1080x1920: title card (2.5 s), line art by day "Robots walk to the tools" (5 s), pixel art by night "...and plug in" (5 s), end card "Every move is one row in an append-only event log" with the repo link (2.5 s).
+
+**How to remake it.** In `web/`, with a production build running on a spare port (`DEMO_MODE=true`, for example `npx next start -H 127.0.0.1 -p 3317`): `npx playwright test -c tests/capture/video.config.ts` records one shot per test into `demo-capture/.raw/video-shots/` (a webm and its start, length and crop), then `node tests/capture/stitchVideo.mjs` writes `demo-capture/open-kitchen-90s.mp4` (1280x720, 30 fps) and `demo-capture/open-kitchen-15s-vertical.mp4`. Title cards use ffmpeg `drawtext` with Windows' Segoe UI. No music, no audio. `demo-capture/` is git-ignored; no video is committed. The shots block every `/api` and `/ops` request and fail if one is attempted.
+
 ## Do not show or say
 
 - No `/ops` page, no real mission, no ops scoreboard, no dollar figure other than the page's cost line, no real business name or number.

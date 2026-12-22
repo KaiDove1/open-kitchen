@@ -118,6 +118,7 @@ The app runs only on Kai's PC. The database is on Neon, so its password is the l
   (a small export script, step 11 to 13). It holds **no database URL and no model key**. Replay runs in the browser.
   Nothing private can leak and no visitor can spend money.
 - Before each export: check that every exported mission has `is_demo = true` and was run with `DEMO_MODE=true`.
+- How to deploy it (steps, no env vars, security headers, `.vercelignore` allow-list, checklist, rollback): `docs/DEPLOY.md`.
 - If a live demo is ever added: a separate Claude Console workspace with a low spend limit
   ([spend limits](https://platform.claude.com/docs/en/api/rate-limits)), a Vercel WAF rate-limit rule
   ([rate limiting](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting)) and Vercel BotID

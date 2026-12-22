@@ -139,6 +139,9 @@ class CheckResult(BaseModel):       # checker -> manager (kind = 'check_result')
     problems: list[Problem]         # kind ('number', 'source', 'private', 'structure', 'paragraph', 'claim',
                                     # 'review_unavailable') + a fixed sentence written by code; empty when passed
     checked: dict[str, str]         # what was recomputed: 'price.latte' -> '$4.50', 'lead.start_date' -> 'May 2, 2027'
+    flags: list[str]                # warnings for the owner that do not fail the check: a lead whose quotes were
+                                    # never found on a fetched page (the claim, offer, approval, payment and
+                                    # long-number words run over every slot of the letter: docs/EVALS.md)
 ```
 
 A passed check makes one `approvals` row (kind `send_application`; payload: draft_id, check_id, lead_id,
@@ -150,7 +153,10 @@ price_plan_id, text_sha256) and the mission waits in `waiting_approval` until Ka
 Every step is one row in `events`. Types: mission_started, task_started, thought, tool_call, tool_result, handoff,
 finding, approval_requested, approval_decided, task_finished, mission_finished, error.
 `summary` is one plain sentence for the feed. `payload` holds full detail. Cost and tokens are recorded per event.
-The table is append-only, and `id` is the replay order.
+The table is append-only, and `id` is the replay order. The database enforces it (D-054): the trigger
+`events_append_only` (`db/migrations/001_events_append_only.sql`) rejects any `UPDATE`, `DELETE` or `TRUNCATE` of
+`events`, and its foreign keys to `missions` and `tasks` are `ON DELETE RESTRICT`, so a mission or task that has
+events cannot be deleted. Inserts through `cafe_agents.db.log_event` are the only way in.
 
 ## 4. Business data tools (MCP server, read-only)
 
@@ -158,17 +164,22 @@ Step 2 built the first three; step 7 added the two price tools; `weather_forecas
 Later ones are added when an agent needs them. Every agent that uses a tool calls it through the in-process MCP
 client (`analyst._ask`), which logs a `tool_call` and a `tool_result` with `payload.tool` and, on the result,
 `payload.duration_ms`. The pricer reads its two tools this way too since D-049 (before, it read the source directly).
+Each of the three builds its server with its own role (`analyst`, `forecaster`, `pricer`), so it sees only the tools
+in its row below, and in a mission every call is also written to `mcp_audit` (`docs/MCP.md`).
 
 | Tool | Input | Output | Used by |
 | --- | --- | --- | --- |
 | sales_for_event | event id or date + location | sales by drink and by hour | analyst, forecaster |
-| similar_past_events | event type, city, month, attendance | list of past events with profit band | analyst |
+| similar_past_events | event type, city, month, attendance | list of past events with profit band | analyst, forecaster |
 | calendar | date range | booked events and free days | manager, analyst |
 | drink_costs | drink | the price floor (lowest price that meets the target margin); never the cost itself | pricer |
 | price_history | drink | today's price, since when, and the latest past events it was charged at | pricer |
 | weather_forecast | city, day | max temperature (C) and chance of rain (%) for that day; "no forecast available yet" beyond 16 days. Demo: made-up, the same per city and day, no network. Real: Open-Meteo, only the city name and day are sent (`weather.py`) | forecaster |
 
 In demo mode every tool returns made-up data of the same shape, from `agents/demo_data/`.
+
+Transports (in-process, stdio, streamable HTTP on 127.0.0.1), per-role bearer tokens, the role allowlist, the
+`mcp_audit` table and the threat model are in `docs/MCP.md`.
 
 ## 5. The stack and where each part lives
 
@@ -192,7 +203,7 @@ flowchart TD
         SEARCH["Web search tool"]
     end
     DATA[("private business data<br/>stays on your side")]
-    TRACE["Langfuse<br/>traces and cost per run"]
+    TRACE["OpenTelemetry traces, off by default<br/>Langfuse or Jaeger over OTLP (docs/OBSERVABILITY.md)"]
     WEB -- "reads, and writes approvals" --> DB
     AG -- "writes every step" --> DB
     AG --> MCP
@@ -236,6 +247,8 @@ erDiagram
         text type "tool_call, handoff, finding"
         text summary "one readable sentence"
         num cost_usd
+        int cache_read_tokens "prompt cache reads (003)"
+        int cache_write_tokens "prompt cache writes (003)"
     }
     FINDINGS {
         uuid id
@@ -249,6 +262,13 @@ erDiagram
         text status "pending, approved, rejected"
     }
 ```
+
+Schema changes: `db/schema.sql` creates the tables; numbered, re-runnable files in `db/migrations/` change them.
+`agents/scripts/apply_schema.py` runs the schema and then every migration in file-name order, so a fresh database
+and an existing one end up the same. `EVENTS` rows are never updated or deleted, and deleting a mission or task with
+events is refused (section 3). Migrations today: `001_events_append_only.sql`, `002_mcp_audit.sql` (the append-only
+`mcp_audit` table of MCP tool calls, `docs/MCP.md`; not drawn above, it has no foreign keys) and
+`003_event_cache_tokens.sql` (the two cache-token columns on `events`).
 
 ## 7. The two views
 

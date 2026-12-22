@@ -1,4 +1,4 @@
-import { BACK_WALL, DOOR, DOORMAT, FLOOR, LEFT_WALL, SHELF_KINDS, WALL, WALL_CLOCK, WALL_MAP, variant } from "@/lib/cafe/layout";
+import { BACK_WALL, DOOR, DOORMAT, FLOOR, LEFT_WALL, SHELF_KINDS, TOOL_STREET, WALL, WALL_CLOCK, WALL_MAP, variant } from "@/lib/cafe/layout";
 import { Pen, type Block } from "./block";
 import { clock, menuBoard, print, shelfOf, stringLights, windowPots } from "./decor";
 import { sconceBulb, sconceShade } from "./furniture";
@@ -144,6 +144,6 @@ export function floorAndEdges(p: Pen, withFloor: boolean) {
   if (withFloor) p.slab(X0, X1, -FLOOR.thickness, 0, Z0, Z1, "floor");
   p.slab(X0, X1 + 0.15, -0.2, 0, Z1, Z1 + 0.15, "rim"); // front edge
   p.slab(X1, X1 + 0.15, -0.2, 0, Z0, Z1, "rim"); // right edge
-  p.slab(X0 - 2.2, X0 - T, -0.2, -0.02, Z0 - T, Z1 + 0.15, "kerb"); // pavement
-  p.slab(X0 - 4.5, X0 - 2.2, -0.2, -0.04, Z0 - T, Z1 + 0.15, "street"); // road
+  p.slab(X0 - 2.2, X0 - T, -0.2, -0.02, Z0 - T, TOOL_STREET.z1, "kerb");
+  p.slab(X0 - 4.5, X0 - 2.2, -0.2, -0.04, Z0 - T, TOOL_STREET.z1, "street");
 }

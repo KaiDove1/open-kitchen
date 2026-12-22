@@ -10,13 +10,16 @@ if that would cross a limit. It is an estimate: a single page fetch larger than 
 """
 from __future__ import annotations
 
+import json
 import os
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import anthropic
 from pydantic import BaseModel, ValidationError
+
+from cafe_agents import tracing
 
 # Dollars per million tokens (input, output). Haiku 5.5 costs 5x for prompts above 100K input tokens.
 # Every model an agent may use must be listed here, or its spend would be counted at the wrong price.
@@ -25,6 +28,8 @@ PRICES = {"claude-haiku-5-5": (0.10, 0.50),
           "claude-opus-5-5": (4.00, 20.00)}
 LONG_PROMPT = 100_000
 CACHE_WRITE_X, CACHE_READ_X = 1.25, 0.10   # cache write / read, as a multiple of the input price
+CACHE_READ_X_BY_MODEL = {"claude-sonnet-5-5": 0.05, "claude-opus-5-5": 0.05}
+EPHEMERAL = {"type": "ephemeral"}
 SEARCH_USD = 0.01                           # $10 per 1,000 web searches; page fetches cost only tokens
 
 
@@ -43,6 +48,20 @@ def total_input(usage) -> int:
             + usage_value(usage, "cache_read_input_tokens"))
 
 
+def usage_fields(usage) -> dict:
+    return {"tokens_in": total_input(usage), "tokens_out": usage_value(usage, "output_tokens"),
+            "cache_read_tokens": usage_value(usage, "cache_read_input_tokens"),
+            "cache_write_tokens": usage_value(usage, "cache_creation_input_tokens")}
+
+
+def cache_read_x(model: str) -> float:
+    return CACHE_READ_X_BY_MODEL.get(model, CACHE_READ_X)
+
+
+def cached_system(text: str) -> list[dict]:
+    return [{"type": "text", "text": text, "cache_control": EPHEMERAL}]
+
+
 def _prices(model: str) -> tuple[float, float]:
     # An unknown model is priced at the dearest known price: over-counting is safe, a crash here is not.
     return PRICES.get(model, max(PRICES.values()))
@@ -56,7 +75,7 @@ def cost_of(model: str, usage) -> float:
         price_in, price_out = price_in * 5, price_out * 5
     dollars = (tokens_in * price_in
                + usage_value(usage, "cache_creation_input_tokens") * price_in * CACHE_WRITE_X
-               + usage_value(usage, "cache_read_input_tokens") * price_in * CACHE_READ_X
+               + usage_value(usage, "cache_read_input_tokens") * price_in * cache_read_x(model)
                + usage_value(usage, "output_tokens") * price_out) / 1_000_000
     searches = usage_value(usage_value(usage, "server_tool_use", {}), "web_search_requests")
     return dollars + searches * SEARCH_USD
@@ -174,14 +193,75 @@ def json_format(model: type[BaseModel]) -> dict:
     return {"type": "json_schema", "schema": anthropic.transform_schema(model)}
 
 
+def sdk_has_structured_outputs() -> bool:
+    return hasattr(anthropic, "transform_schema")
+
+
+def supports_structured_outputs(model: str) -> bool:
+    return model in PRICES and sdk_has_structured_outputs()
+
+
+def schema_instruction(schema: type[BaseModel]) -> str:
+    return ("Reply with one JSON object only, no other text, matching this JSON schema: "
+            + json.dumps(schema.model_json_schema(), separators=(",", ":")))
+
+
+def structured_request(schema: type[BaseModel], system: str, output_config: dict | None = None,
+                       enforced: bool = True) -> dict:
+    if enforced:
+        return {"system": cached_system(system),
+                "output_config": {**(output_config or {}), "format": json_format(schema)}}
+    request = {"system": cached_system(f"{system}\n\n{schema_instruction(schema)}")}
+    return request | ({"output_config": output_config} if output_config else {})
+
+
+SCHEMA_REJECTION_MARKERS = ("output_config", "output_format", "json_schema", "schema")
+FALLBACK_REASON_CHARS = 200
+
+
+def schema_rejection_reason(exc: anthropic.BadRequestError) -> str | None:
+    message = str(getattr(exc, "message", "") or exc)
+    text = f"{message} {getattr(exc, 'body', '') or ''}".lower()
+    if any(marker in text for marker in SCHEMA_REJECTION_MARKERS):
+        return message[:FALLBACK_REASON_CHARS]
+    return None
+
+
+def create_structured(client, model: str, schema: type[BaseModel], system: str, output_config: dict | None = None,
+                      waits=(2, 5), **request) -> "Timed":
+    fallback_reason = None
+    if supports_structured_outputs(model):
+        try:
+            timed = create_timed(client, waits, model=model,
+                                 **structured_request(schema, system, output_config), **request)
+            return replace(timed, structured="schema")
+        except anthropic.BadRequestError as exc:
+            fallback_reason = schema_rejection_reason(exc)
+            if fallback_reason is None:
+                raise
+    timed = create_timed(client, waits, model=model,
+                         **structured_request(schema, system, output_config, enforced=False), **request)
+    return replace(timed, structured="prompt", structured_fallback_reason=fallback_reason)
+
+
+def reply_text(response) -> str:
+    return "".join(getattr(b, "text", "") for b in response.content if getattr(b, "type", "") == "text")
+
+
+def json_part(text: str) -> str:
+    stripped = text.strip()
+    if stripped.startswith("```"):
+        stripped = stripped.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+    return stripped
+
+
 def structured_reply(response, model: type[BaseModel]):
     if response.stop_reason in ("max_tokens", "refusal"):
         raise NoStructuredReply(response.stop_reason)
     if response.stop_reason != "end_turn":
         raise NoStructuredReply(f"stop_reason {response.stop_reason}")
-    text = "".join(getattr(b, "text", "") for b in response.content if getattr(b, "type", "") == "text")
     try:
-        return model.model_validate_json(text)
+        return model.model_validate_json(json_part(reply_text(response)))
     except ValidationError as exc:
         raise NoStructuredReply("reply did not match the schema") from exc
 
@@ -201,12 +281,30 @@ class Timed:
     response: object
     duration_ms: int
     retries: int
+    structured: str | None = None
+    structured_fallback_reason: str | None = None
 
     def latency(self, **extra) -> dict:
-        return {"duration_ms": self.duration_ms, "retries": self.retries, **extra}
+        found = {"structured": self.structured} if self.structured else {}
+        if self.structured_fallback_reason:
+            found["structured_fallback_reason"] = self.structured_fallback_reason
+        return {"duration_ms": self.duration_ms, "retries": self.retries, **found, **extra}
 
 
 def create_timed(client, waits=(2, 5), **request) -> Timed:
+    model = request.get("model", "unknown")
+    with tracing.model_call(model) as span:
+        timed = _create_timed(client, waits, **request)
+        usage = getattr(timed.response, "usage", None)
+        tokens_in = total_input(usage) if usage is not None else 0
+        tokens_out = usage_value(usage, "output_tokens") if usage is not None else 0
+        cost = cost_of(model, usage) if usage is not None else 0.0
+        tracing.record_model_usage(span, model, tokens_in, tokens_out, cost, timed.duration_ms, timed.retries,
+                                   getattr(timed.response, "stop_reason", None))
+        return timed
+
+
+def _create_timed(client, waits=(2, 5), **request) -> Timed:
     for retries, wait in enumerate((*waits, None)):
         started = time.perf_counter()
         try:

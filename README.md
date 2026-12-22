@@ -93,6 +93,8 @@ Not claimed: forecaster or analyst accuracy (those rows are pipeline checks on r
 
 Windows and PowerShell. You need Python 3.11 or newer, Node, Git and a PostgreSQL database (a free hosted one works).
 
+With Docker instead: `docker compose up -d --build` starts Postgres, the web app and a $0 demo worker; open http://127.0.0.1:3000/demo (details in [`docs/DOCKER.md`](docs/DOCKER.md)).
+
 ```powershell
 # 1. Python side, from the repo root
 python -m venv .venv

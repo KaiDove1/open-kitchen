@@ -1,4 +1,5 @@
 // The public demo: one recorded mission, replayed with the same player as the ops replay. Made-up data only.
+import Link from "next/link";
 import { Suspense } from "react";
 import type { CSSProperties } from "react";
 import { DEMO_TEXT, DEMO_TEST_IDS, demoCostText } from "@/lib/contracts/demo";
@@ -28,6 +29,9 @@ export default function DemoPage() {
       </p>
       <p className={styles.intro} data-testid={DEMO_TEST_IDS.cost}>
         {demoCostText(DEMO_BUNDLE.mission.costUsd)}
+      </p>
+      <p className={styles.intro}>
+        <Link href="/demo/trace" style={{ textDecoration: "underline" }}>See the same mission as a trace</Link>
       </p>
       <Suspense fallback={null}>
         <DemoView />

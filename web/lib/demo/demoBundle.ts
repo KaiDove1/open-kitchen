@@ -1876,9 +1876,9 @@ export const DEMO_BUNDLE: ReplayBundle = {
     {
       "id": "14320",
       "agent": "checker",
-      "type": "finding",
-      "summary": "Check of attempt 1 passed: it can go to Kai for approval.",
-      "createdAt": "2026-12-17T13:09:38.313Z",
+      "type": "thought",
+      "summary": "Checker compares the paragraph with the price plan: it calls the latte \"under $4\", the plan prices it at $4.25.",
+      "createdAt": "2026-12-17T13:09:38.303Z",
       "taskId": "8b8a5ef0-8469-40ad-adf3-b1e1976f5cd6",
       "handoffFrom": null,
       "handoffTo": null,
@@ -1886,6 +1886,17 @@ export const DEMO_BUNDLE: ReplayBundle = {
     },
     {
       "id": "14321",
+      "agent": "checker",
+      "type": "finding",
+      "summary": "Check of attempt 1 found a problem in the paragraph: back to the drafter (1 problem(s)).",
+      "createdAt": "2026-12-17T13:09:38.313Z",
+      "taskId": "8b8a5ef0-8469-40ad-adf3-b1e1976f5cd6",
+      "handoffFrom": null,
+      "handoffTo": null,
+      "tool": null
+    },
+    {
+      "id": "14322",
       "agent": "checker",
       "type": "task_finished",
       "summary": "Checker is done ($0.0000).",
@@ -1896,22 +1907,132 @@ export const DEMO_BUNDLE: ReplayBundle = {
       "tool": null
     },
     {
-      "id": "14322",
+      "id": "14323",
+      "agent": "manager",
+      "type": "handoff",
+      "summary": "Checker sends the draft back to the drafter (attempt 2).",
+      "createdAt": "2026-12-17T13:09:38.366Z",
+      "taskId": "7bc41fbb-25bb-49e0-8c14-7158132cfcb7",
+      "handoffFrom": "checker",
+      "handoffTo": "drafter",
+      "tool": null
+    },
+    {
+      "id": "14324",
+      "agent": "drafter",
+      "type": "task_started",
+      "summary": "Drafter is writing the application again (attempt 2) for Campus Quad Spring Day.",
+      "createdAt": "2026-12-17T13:09:38.406Z",
+      "taskId": "9d2c5e0a-6f31-4b7e-8a54-3c1e7b90d2f6",
+      "handoffFrom": null,
+      "handoffTo": null,
+      "tool": null
+    },
+    {
+      "id": "14325",
+      "agent": "drafter",
+      "type": "thought",
+      "summary": "Drafter rewrites the paragraph: the latte is $4.25 in the price plan, so the \"under $4\" claim is gone.",
+      "createdAt": "2026-12-17T13:09:39.826Z",
+      "taskId": "9d2c5e0a-6f31-4b7e-8a54-3c1e7b90d2f6",
+      "handoffFrom": null,
+      "handoffTo": null,
+      "tool": null
+    },
+    {
+      "id": "14326",
+      "agent": "drafter",
+      "type": "finding",
+      "summary": "Draft application ready (7 numbers, each from a listed field). Nothing is sent.",
+      "createdAt": "2026-12-17T13:09:39.856Z",
+      "taskId": "9d2c5e0a-6f31-4b7e-8a54-3c1e7b90d2f6",
+      "handoffFrom": null,
+      "handoffTo": null,
+      "tool": null
+    },
+    {
+      "id": "14327",
+      "agent": "drafter",
+      "type": "task_finished",
+      "summary": "Drafter is done ($0.0000).",
+      "createdAt": "2026-12-17T13:09:39.871Z",
+      "taskId": "9d2c5e0a-6f31-4b7e-8a54-3c1e7b90d2f6",
+      "handoffFrom": null,
+      "handoffTo": null,
+      "tool": null
+    },
+    {
+      "id": "14328",
+      "agent": "manager",
+      "type": "handoff",
+      "summary": "Drafter hands draft attempt 2 to the checker.",
+      "createdAt": "2026-12-17T13:09:39.886Z",
+      "taskId": "7bc41fbb-25bb-49e0-8c14-7158132cfcb7",
+      "handoffFrom": "drafter",
+      "handoffTo": "checker",
+      "tool": null
+    },
+    {
+      "id": "14329",
+      "agent": "checker",
+      "type": "task_started",
+      "summary": "Checker reads draft attempt 2 from the database.",
+      "createdAt": "2026-12-17T13:09:39.926Z",
+      "taskId": "e07a41b3-52c8-4d19-9b6f-a8d3c5120e47",
+      "handoffFrom": null,
+      "handoffTo": null,
+      "tool": null
+    },
+    {
+      "id": "14330",
+      "agent": "checker",
+      "type": "thought",
+      "summary": "Checker asks the model about claims in the paragraph.",
+      "createdAt": "2026-12-17T13:09:41.426Z",
+      "taskId": "e07a41b3-52c8-4d19-9b6f-a8d3c5120e47",
+      "handoffFrom": null,
+      "handoffTo": null,
+      "tool": null
+    },
+    {
+      "id": "14331",
+      "agent": "checker",
+      "type": "finding",
+      "summary": "Check of attempt 2 passed: it can go to Kai for approval.",
+      "createdAt": "2026-12-17T13:09:41.451Z",
+      "taskId": "e07a41b3-52c8-4d19-9b6f-a8d3c5120e47",
+      "handoffFrom": null,
+      "handoffTo": null,
+      "tool": null
+    },
+    {
+      "id": "14332",
+      "agent": "checker",
+      "type": "task_finished",
+      "summary": "Checker is done ($0.0000).",
+      "createdAt": "2026-12-17T13:09:41.464Z",
+      "taskId": "e07a41b3-52c8-4d19-9b6f-a8d3c5120e47",
+      "handoffFrom": null,
+      "handoffTo": null,
+      "tool": null
+    },
+    {
+      "id": "14333",
       "agent": "checker",
       "type": "approval_requested",
       "summary": "The checked application waits for Kai's approval.",
-      "createdAt": "2026-12-17T13:09:38.489Z",
+      "createdAt": "2026-12-17T13:09:41.627Z",
       "taskId": "8b8a5ef0-8469-40ad-adf3-b1e1976f5cd6",
       "handoffFrom": null,
       "handoffTo": null,
       "tool": null
     },
     {
-      "id": "14323",
+      "id": "14334",
       "agent": "manager",
       "type": "mission_finished",
       "summary": "Mission finished with 7 leads from 3 scouts, 0 duplicates merged, 7 scored, 6 drinks priced, an application drafted (not sent) and checked: it waits for approval.",
-      "createdAt": "2026-12-17T13:09:38.532Z",
+      "createdAt": "2026-12-17T13:09:41.670Z",
       "taskId": "7bc41fbb-25bb-49e0-8c14-7158132cfcb7",
       "handoffFrom": null,
       "handoffTo": null,
@@ -1988,5 +2109,5 @@ export const DEMO_BUNDLE: ReplayBundle = {
     }
   ],
   "truncated": false,
-  "totalEvents": 174
+  "totalEvents": 185
 };

@@ -1,0 +1,9 @@
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; min-height: 44px; padding: 6px 12px; background: var(--ui-bar); color: var(--ui-text); border-bottom: 1px solid var(--ui-border); }
+.title { font-size: 0.9rem; font-weight: 600; letter-spacing: 0.02em; }
+.controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.segmented { display: inline-flex; padding: 2px; gap: 2px; font: inherit; background: var(--ui-raised); border: 1px solid var(--ui-border); border-radius: 999px; color: var(--ui-muted); cursor: pointer; }
+.segmented:hover { border-color: var(--ui-muted); }
+.segmented:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.segment { font-size: 0.8rem; padding: 3px 12px; border-radius: 999px; transition: background 120ms, color 120ms; }
+.segment[data-on="true"] { background: var(--ui-seg-on); color: var(--ui-seg-on-text); font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .segment { transition: none; } }

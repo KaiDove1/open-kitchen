@@ -12,7 +12,7 @@ from __future__ import annotations
 import argparse
 import time
 
-from cafe_agents import db
+from cafe_agents import db, phone
 from cafe_agents.fake_model import FakeClient
 from cafe_agents.run_scout import real_client, run_mission
 
@@ -39,6 +39,7 @@ def run_once(conn, fake: bool) -> bool:
                      "Mission failed: the worker is in demo mode and this mission is real. "
                      "Start the worker without --fake to run it.")
         db.set_status(conn, "missions", mission["id"], "failed")
+        _text_kai(conn, mission)
         return True
     print(f"Running mission {mission['id']}{' (demo, $0)' if use_fake else ''}: {mission['prompt']}")
     try:
@@ -52,7 +53,16 @@ def run_once(conn, fake: bool) -> bool:
         print(f"  failed: {type(exc).__name__}")
         if not isinstance(exc, Exception):
             raise   # Ctrl+C still stops the worker
+    _text_kai(conn, mission)
     return True
+
+
+def _text_kai(conn, mission) -> None:
+    try:
+        outcome = phone.notify_mission(conn, mission["id"], mission["is_demo"])
+    except Exception as exc:
+        outcome = type(exc).__name__
+    print(f"  phone: {outcome}")
 
 
 def _mark_failed(conn, mission_id: str, exc: BaseException) -> None:
@@ -64,6 +74,7 @@ def main(fake: bool) -> None:
     print(f"Worker started ({'demo, $0' if fake else 'real runs'}). Waiting for missions; Ctrl+C to stop.")
     idle_since = time.monotonic()
     with db.connect() as conn:
+        db.require_schema(conn)
         while time.monotonic() - idle_since < IDLE_EXIT_S:
             if run_once(conn, fake):
                 idle_since = time.monotonic()

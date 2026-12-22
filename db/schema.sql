@@ -1,5 +1,4 @@
 -- Open Kitchen: foundation schema
--- Run once on an empty database:  psql "$DATABASE_URL" -f db/schema.sql
 -- Safe to re-run: every statement uses IF NOT EXISTS.
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;  -- gen_random_uuid()
@@ -37,8 +36,8 @@ CREATE TABLE IF NOT EXISTS tasks (
 -- Append-only: never update or delete rows here, so any mission can be replayed.
 CREATE TABLE IF NOT EXISTS events (
     id          bigserial   PRIMARY KEY,            -- increasing id = replay order
-    mission_id  uuid        NOT NULL REFERENCES missions(id) ON DELETE CASCADE,
-    task_id     uuid        REFERENCES tasks(id) ON DELETE SET NULL,
+    mission_id  uuid        NOT NULL REFERENCES missions(id) ON DELETE RESTRICT,
+    task_id     uuid        REFERENCES tasks(id) ON DELETE RESTRICT,
     agent       text        NOT NULL,
     type        text        NOT NULL
                 CHECK (type IN ('mission_started','task_started','thought','tool_call','tool_result',

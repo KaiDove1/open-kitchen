@@ -7,6 +7,8 @@ from contextlib import contextmanager
 import psycopg
 from dotenv import load_dotenv
 
+from cafe_agents import tracing
+
 load_dotenv()
 
 
@@ -19,6 +21,36 @@ def connect():
     # recorded spend, and the ops page can show events live.
     with psycopg.connect(url, autocommit=True) as conn:
         yield conn
+
+
+MIGRATE_FIRST = "run python agents/scripts/apply_schema.py first"
+
+
+def table_exists(conn, name: str) -> bool:
+    return conn.execute("SELECT to_regclass(%s)", (name,)).fetchone()[0] is not None
+
+
+def column_exists(conn, table: str, column: str) -> bool:
+    row = conn.execute(
+        "SELECT 1 FROM information_schema.columns "
+        "WHERE table_schema = current_schema() AND table_name = %s AND column_name = %s",
+        (table, column)).fetchone()
+    return row is not None
+
+
+def missing_schema(conn) -> list[str]:
+    missing = []
+    if not column_exists(conn, "events", "cache_read_tokens"):
+        missing.append("events.cache_read_tokens column")
+    if not table_exists(conn, "mcp_audit"):
+        missing.append("mcp_audit table")
+    return missing
+
+
+def require_schema(conn) -> None:
+    missing = missing_schema(conn)
+    if missing:
+        raise SystemExit(f"The database is missing the {' and the '.join(missing)}: {MIGRATE_FIRST}.")
 
 
 def create_mission(conn, title: str, prompt: str, is_demo: bool = True) -> str:
@@ -41,13 +73,40 @@ def create_task(conn, mission_id: str, agent: str, kind: str, input: dict | None
 
 def log_event(conn, mission_id: str, agent: str, type: str, summary: str, *,
               task_id: str | None = None, payload: dict | None = None, model: str | None = None,
-              tokens_in: int = 0, tokens_out: int = 0, cost_usd: float = 0.0) -> int:
+              tokens_in: int = 0, tokens_out: int = 0, cost_usd: float = 0.0,
+              cache_read_tokens: int = 0, cache_write_tokens: int = 0) -> int:
     """Append one step to the event log. The log is append-only so missions can be replayed."""
     row = conn.execute(
         "INSERT INTO events (mission_id, task_id, agent, type, summary, payload, model, "
-        "tokens_in, tokens_out, cost_usd) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
+        "tokens_in, tokens_out, cost_usd, cache_read_tokens, cache_write_tokens) "
+        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
         (mission_id, task_id, agent, type, summary, json.dumps(payload or {}), model,
-         tokens_in, tokens_out, cost_usd),
+         tokens_in, tokens_out, cost_usd, cache_read_tokens, cache_write_tokens),
+    ).fetchone()
+    tracing.record_event(agent, type, model, tokens_in, tokens_out, cost_usd)
+    return int(row[0])
+
+
+def mission_status(conn, mission_id: str) -> str | None:
+    row = conn.execute("SELECT status FROM missions WHERE id = %s", (mission_id,)).fetchone()
+    return row[0] if row else None
+
+
+def phone_texts_since(conn, minutes: int) -> int:
+    row = conn.execute(
+        "SELECT count(*) FROM events WHERE type = 'tool_result' AND payload->>'tool' = 'telegram' "
+        "AND payload->>'sent' = 'true' AND created_at > now() - make_interval(mins => %s)",
+        (minutes,),
+    ).fetchone()
+    return int(row[0])
+
+
+def log_tool_audit(conn, *, tool: str | None, arguments: dict, caller: str, role: str, transport: str,
+                   outcome: str, duration_ms: int, mission_id: str | None = None) -> int:
+    row = conn.execute(
+        "INSERT INTO mcp_audit (mission_id, caller, role, transport, tool, arguments, outcome, duration_ms) "
+        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
+        (mission_id, caller, role, transport, tool, json.dumps(arguments, default=str), outcome, duration_ms),
     ).fetchone()
     return int(row[0])
 

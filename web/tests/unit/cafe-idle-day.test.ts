@@ -25,9 +25,24 @@ test("idle day: analyst visits square then calendar, forecaster visits weather",
   assert.equal(at(10000, "forecaster").c.destination, "weather");
 });
 
+test("idle day: all four web visitors are out at the web building together", () => {
+  const roles = ["scout_1", "scout_2", "scout_3", "menu"];
+  for (const t of [11000, 14000, 17400]) {
+    for (const role of roles) {
+      const { c, place } = at(t, role);
+      assert.equal(c.destination, "web");
+      assert.equal(place.moving, false);
+      assert.equal(place.atSeat, false);
+    }
+  }
+  assert.equal(at(10000, "menu").place.moving, true);
+  assert.equal(at(18000, "menu").place.moving, true);
+  assert.deepEqual(at(20000, "pricer").c.trip, ["square"]);
+});
+
 test("idle day: others work at their desks and the loop covers every walk", () => {
-  assert.equal(at(18000, "drafter").c.state, "working");
-  assert.equal(at(18000, "pricer").c.state, "working");
+  assert.equal(at(17500, "drafter").c.state, "working");
+  assert.equal(at(17500, "pricer").c.state, "working");
   assert.ok(day.loopMs > day.cafe.durationMs);
   const last = cafeFrameAt(day.cafe, day.cafe.durationMs);
   assert.ok(last.characters.every((c) => c.state === "idle" || c.state === "back_with_results"));

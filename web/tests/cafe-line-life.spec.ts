@@ -3,13 +3,15 @@ import { CAFE_ROLE_LABELS, CAFE_TEST_IDS } from "../lib/contracts/cafe";
 import { CAFE_ART } from "../lib/contracts/cafeLook";
 import { CAFE_MENU_TEST_IDS } from "../lib/contracts/cafeMenu";
 import { LINE_CAMERA } from "../lib/cafe/cameraFrame";
+import { TOOL_BUILDING_SITES } from "../lib/cafe/layout";
+import { cafeBuildingDock } from "../lib/contracts/cafe";
 
 test.setTimeout(120_000);
 test.use({ viewport: { width: 1280, height: 900 } });
 
 const IGNORED = [/GL Driver Message/, /THREE\.Clock/, /PCFSoftShadowMap/, /React DevTools/];
 const LINE_BUDGET = 80;
-const WEB_BUILDING = { x: -2.3, z: 7 };
+const SCOUT_DOCKS = (["scout_1", "scout_2", "scout_3"] as const).map((role) => cafeBuildingDock(TOOL_BUILDING_SITES.web, role));
 const FIRST_BUBBLE = "Starting the morning round";
 const LATE_BUBBLES = ["Round finished", "Costs compared", "Note drafted"];
 const EPSILON = 1e-3;
@@ -274,7 +276,8 @@ test.describe("/cafe line mode is a live loop", () => {
     while (Date.now() < deadline && !wrapped) {
       const points = await agentPoints(page);
       points.forEach((p, i) => {
-        if (Math.hypot(p.x - WEB_BUILDING.x, p.z - WEB_BUILDING.z) < 0.8) reached.add(i);
+        const dock = SCOUT_DOCKS[i - 1];
+        if (dock && Math.hypot(p.x - dock[0], p.z - dock[2]) < 0.4) reached.add(i);
       });
       for (const t of await bubbleText(page)) {
         if (seen[seen.length - 1] !== t) seen.push(t);
@@ -283,7 +286,7 @@ test.describe("/cafe line mode is a live loop", () => {
       }
       await page.waitForTimeout(400);
     }
-    expect([...reached].filter((i) => i >= 1 && i <= 3).sort(), "all three scouts reach the Web building").toEqual([1, 2, 3]);
+    expect([...reached].filter((i) => i >= 1 && i <= 3).sort(), "all three scouts reach their own Web dock").toEqual([1, 2, 3]);
     expect(wrapped, `the loop returned to the start; bubbles seen: ${seen.join(" > ")}`).toBe(true);
   });
 
@@ -356,15 +359,10 @@ test.describe("click and right-click in line mode", () => {
     expect(problems).toEqual([]);
   });
 
-  test("/cafe: clicks, right-clicks and a click after a drag cause no error, the browser menu is blocked", async ({ page }) => {
+  test("/cafe: clicks and right-clicks open the character menu, a click after a drag causes no error, the browser menu is blocked", async ({ page }) => {
     const { problems } = watch(page);
     await openPage(page, "/cafe?art=line");
-    await clickChecks(page, false);
-    expect(problems).toEqual([]);
-  });
-
-  test.fixme("/cafe: left click and right-click on an agent open the character menu in line mode", async ({ page }) => {
-    await openPage(page, "/cafe?art=line");
     await clickChecks(page, true);
+    expect(problems).toEqual([]);
   });
 });

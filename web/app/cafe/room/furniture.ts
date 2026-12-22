@@ -85,8 +85,9 @@ export function chairOf(p: Pen, kind: ChairKind, seat: ColourName, frame: Colour
     p.box([0, 0.74, -0.19], [0.46, 0.46, 0.08], seat);
     for (const sx of [-0.2, 0.2]) {
       p.box([sx, 0.62, 0], [0.04, 0.04, 0.4], frame);
-      p.box([sx, 0.1, 0.17], [0.04, 0.2, 0.04], frame);
-      p.box([sx, 0.1, -0.17], [0.04, 0.2, 0.04], frame);
+      p.box([sx, 0.19, 0.17], [0.04, 0.38, 0.04], frame);
+      p.box([sx, 0.19, -0.17], [0.04, 0.38, 0.04], frame);
+      p.box([sx, 0.555, 0.17], [0.04, 0.14, 0.04], frame);
     }
   }
 }

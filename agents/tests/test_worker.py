@@ -48,6 +48,7 @@ def patch(monkeypatch, fake_db):
                         lambda conn, mid, prompt, client: ran.append((mid, type(client).__name__))
                         or SimpleNamespace(leads=[], scores=[], spent_usd=0.0))
     monkeypatch.setattr(worker, "real_client", lambda: object())
+    monkeypatch.setattr(worker.phone, "notify_mission", lambda conn, mid, is_demo: "off")
     return ran
 
 

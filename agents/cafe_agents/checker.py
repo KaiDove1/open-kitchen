@@ -56,6 +56,16 @@ CLAIM_WORDS = re.compile(r"\b(award|awards|award-winning|organic|locally sourced
                          r"vegan|gluten|dairy-free|allergen|years of experience)\b", re.I)
 OFFER_WORDS = re.compile(r"[$%]|\b(free|discount|discounts|guarantee|guaranteed|half|percent|off|deal|"
                          r"one|two|three|four|five|six|seven|eight|nine|ten|dozen|hundred)\b", re.I)
+SLOT_OFFER_WORDS = re.compile(r"[$%]|\b(discount|discounts|percent|half off|half price|half-price|guarantee|"
+                              r"guaranteed|deal|deals|coupon|coupons|promo|bogo|for free|free drinks?|free coffee|"
+                              r"off for)\b", re.I)
+APPROVAL_WORDS = re.compile(r"\b(pre-?approved|approved|approval|approve|authori[sz]ed|endorsed|sanctioned|vetted|"
+                            r"owner|owners|on behalf)\b", re.I)
+PAYMENT_WORDS = re.compile(r"\b(pay|paid|payment|payments|payable|account|accounts|acct|invoice|wire|transfer|"
+                           r"routing|iban|swift|deposit|venmo|zelle|paypal|cash ?app|remit)\b", re.I)
+LONG_DIGITS = re.compile(r"\d(?:[.\-]?\d){3,}")
+YEAR = re.compile(r"(19|20)\d\d")
+UNREAD_SOURCE = "The lead's quotes were never found on a fetched page: a person should open its source first."
 LINK = re.compile(r"https?://|www\.|@|\b[a-z0-9-]+\.(com|org|net|io|co|us|edu|gov|info|biz|app|shop)\b", re.I)
 NUMBER = re.compile(r"\d+(?:\.\d+)?")
 PRICE_LINE = re.compile(r"^- (.+): \$(\d+\.\d\d)$")
@@ -77,6 +87,7 @@ class CheckResult(BaseModel):
     problems: list[Problem]
     checked: dict[str, str]   # what was recomputed: field -> value, so a person can see the check's work
     text_sha256: str = ""     # of the text the checker read from the database: the approval is pinned to it
+    flags: list[str] = []
 
 
 class Store(Protocol):
@@ -130,6 +141,26 @@ def is_template_paragraph(paragraph: str, event_type: str | None, city: str | No
         return True
     return (middle.startswith(" in ") and bool(city) and _plain(middle[4:]) == _plain(city)
             and re.fullmatch(r"[A-Za-z][A-Za-z .'-]{0,60}", middle[4:]) is not None)
+
+
+def slot_problems(slot_text: str) -> list[Problem]:
+    problems = []
+    if CLAIM_WORDS.search(slot_text):
+        problems.append(Problem(kind="source", text="A name, venue or city in the letter claims something the "
+                                                    "business never said."))
+    if SLOT_OFFER_WORDS.search(slot_text):
+        problems.append(Problem(kind="source", text="A name, venue or city in the letter makes an offer."))
+    if APPROVAL_WORDS.search(slot_text):
+        problems.append(Problem(kind="source", text="A name, venue or city in the letter speaks of an approval."))
+    if PAYMENT_WORDS.search(slot_text):
+        problems.append(Problem(kind="source", text="A name, venue or city in the letter speaks of a payment."))
+    if any(not YEAR.fullmatch(run) for run in LONG_DIGITS.findall(slot_text)):
+        problems.append(Problem(kind="source", text="A name, venue or city in the letter holds a long number."))
+    return problems
+
+
+def unread_source(lead: dict | None) -> bool:
+    return lead is not None and (lead.get("data") or {}).get("quotes_checked_on_page") is not True
 
 
 def check_text(draft: dict, lead: dict | None, plan: dict | None,
@@ -238,6 +269,13 @@ def check_text(draft: dict, lead: dict | None, plan: dict | None,
             problems.append(Problem(kind="paragraph", text="The paragraph talks about private business numbers."))
         if CLAIM_WORDS.search(paragraph):
             problems.append(Problem(kind="claim", text="The paragraph claims something the business never said."))
+    slots = [blocks[0][len("Vendor application: "):]] if blocks and blocks[0].startswith("Vendor application: ") else []
+    if len(blocks) > 2 and blocks[2].startswith(APPLY_START):
+        slots.append(blocks[2][len(APPLY_START):])
+    if template:
+        slots.append(str(lead_data.get("city") or ""))
+    problems += slot_problems(" | ".join(slots))
+    checked["lead.quotes_checked_on_page"] = "yes" if lead is not None and not unread_source(lead) else "no"
     return problems, checked
 
 
@@ -287,7 +325,11 @@ class Checker:
         if not problems and checked.get("paragraph") == "model text":
             problems += self._claim_check(paragraph_of(text))
         result = self._result(draft_id, attempt, problems, checked)
-        return result.model_copy(update={"text_sha256": hashlib.sha256(text.encode()).hexdigest()})
+        flags = [UNREAD_SOURCE] if unread_source(lead) else []
+        if flags:
+            self.rec.log("thought", "Checker flags the lead: its quotes were never found on a fetched page.",
+                         payload={"flags": flags})
+        return result.model_copy(update={"text_sha256": hashlib.sha256(text.encode()).hexdigest(), "flags": flags})
 
     def _result(self, draft_id: str, attempt: int, problems: list[Problem], checked: dict) -> CheckResult:
         if not problems:
@@ -300,22 +342,20 @@ class Checker:
                            problems=problems, checked=checked)
 
     def _claim_check(self, paragraph: str) -> list[Problem]:
-        output_format = {"format": llm.json_format(ClaimReply)}
         if self.model == HAIKU_MODEL:
-            settings = {"max_tokens": MAX_TOKENS, "thinking": {"type": "disabled"}, "output_config": output_format}
+            settings = {"max_tokens": MAX_TOKENS, "thinking": {"type": "disabled"}}
         else:
-            settings = {"max_tokens": OPUS_MAX_TOKENS, "output_config": {"effort": "low", **output_format}}
+            settings = {"max_tokens": OPUS_MAX_TOKENS, "output_config": {"effort": "low"}}
         try:
             self.budget.check(llm.worst_case(self.model, 1000, settings["max_tokens"], 0))
-            timed = llm.create_timed(
-                self.client, model=self.model, system=SYSTEM, **settings,
+            timed = llm.create_structured(
+                self.client, self.model, ClaimReply, SYSTEM, **settings,
                 messages=[{"role": "user", "content": f"<paragraph>\n{paragraph.replace('<', ' ').replace('>', ' ')}\n</paragraph>"}])
             response = timed.response
             cost = llm.cost_of(self.model, response.usage)
             self.budget.add(cost)
             self.rec.log("thought", "Checker asks the model about claims in the paragraph.", model=self.model,
-                         tokens_in=llm.total_input(response.usage),
-                         tokens_out=llm.usage_value(response.usage, "output_tokens"), cost_usd=cost,
+                         cost_usd=cost, **llm.usage_fields(response.usage),
                          payload=timed.latency(stop_reason=response.stop_reason))
             claims = llm.structured_reply(response, ClaimReply).unsupported_claims
             if claims:

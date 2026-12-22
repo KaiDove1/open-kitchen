@@ -28,12 +28,19 @@ import {
   WALL_MAP_PIN_LIFT,
   WALL_MAP_PIN_RADIUS,
 } from "@/lib/cafe/wallMap";
+import { plugBuilding, PLUG, trackPlug } from "@/lib/cafe/plugGlow";
+import { NEON_COLOURS } from "./neonColours";
+import type { PlugSlot, PlugTrack } from "@/lib/cafe/plugGlow";
 import { CafeRoom } from "./room/CafeRoom";
+import { PlugGlows } from "./PlugGlows";
+import { PlugLights } from "./PlugLights";
+import { SunGlow } from "./SunGlow";
 import { InstancedFloor } from "./InstancedFloor";
 import { ALL_BLUEPRINT } from "./Staff";
 import { CafeFigure } from "./CafeFigure";
 import { CafeLights } from "./CafeLights";
 import { BuildingLabelLayer, BuildingLabelProjector } from "./BuildingLabels";
+import { useClockAttr } from "./useClockAttr";
 import { useOnScreen } from "./useOnScreen";
 import { hideHoverLabel, showHoverLabel } from "./hoverLabel";
 import type { Hover } from "./hoverLabel";
@@ -57,12 +64,22 @@ type Bodies = {
   groups: Record<string, THREE.Group | null>;
   pixel: Record<string, THREE.Group | null>;
   blue: Record<string, THREE.Group | null>;
+  neon: Record<string, THREE.Group | null>;
 };
+
+type Plug = {
+  materials: Record<string, THREE.MeshStandardMaterial>;
+  tracks: Record<string, PlugTrack>;
+  slots: Record<string, PlugSlot>;
+  seconds: number;
+};
+
 
 function placeCharacters(
   { frame, selected }: Latest,
   t: number,
   bodies: Bodies,
+  plug: Plug,
   ring: THREE.Mesh | null,
   el: HTMLDivElement | null,
   tmp: THREE.Vector3,
@@ -80,8 +97,20 @@ function placeCharacters(
     const blueprint = isAgentBlueprint(c.state, place.atSeat) || place.moving;
     const px = bodies.pixel[c.role];
     const bp = bodies.blue[c.role];
-    if (px) px.visible = !blueprint;
-    if (bp) bp.visible = blueprint;
+    const nb = bodies.neon[c.role];
+    const plugged = plugBuilding(c.state, place.moving, c.destination);
+    const track = (plug.tracks[c.role] ??= { building: null, since: 0 });
+    const pulse = trackPlug(track, plugged, plug.seconds);
+    plug.slots[c.role] = { building: plugged, x: place.x, z: place.z, pulse };
+    const material = plug.materials[c.role];
+    if (plugged && material) {
+      material.color.copy(NEON_COLOURS[plugged]);
+      material.emissive.copy(NEON_COLOURS[plugged]);
+      material.emissiveIntensity = PLUG.body.baseEmissive + PLUG.body.flashEmissive * pulse;
+    }
+    if (px) px.visible = !blueprint && !plugged;
+    if (bp) bp.visible = blueprint && !plugged;
+    if (nb) nb.visible = !!plugged;
     if (frame.bubble?.role === c.role) bubbleAt = tmp.set(g.position.x, BUBBLE_Y, g.position.z);
   }
   const sel = selected ? bodies.groups[selected] : null;
@@ -115,7 +144,8 @@ function firstHitIsClickable(hits: { object: THREE.Object3D }[]) {
   return false;
 }
 
-function Characters({ latest, tRef, groups, bubbleRef, onSelect, onCharacterMenu, frame, looks, hover }: {
+function Characters({ latest, tRef, groups, bubbleRef, onSelect, onCharacterMenu, frame, looks, hover, plugSlots }: {
+  plugSlots: RefObject<Record<string, PlugSlot>>;
   latest: RefObject<Latest>;
   tRef: Readonly<{ current: number }>;
   groups: RefObject<Record<string, THREE.Group | null>>;
@@ -154,11 +184,22 @@ function Characters({ latest, tRef, groups, bubbleRef, onSelect, onCharacterMenu
 
   const pixel = useRef<Record<string, THREE.Group | null>>({});
   const blue = useRef<Record<string, THREE.Group | null>>({});
+  const neon = useRef<Record<string, THREE.Group | null>>({});
+  const neonMaterials = useMemo(
+    () => Object.fromEntries(CAFE_ROLES.map((role) => [
+      role,
+      new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85, metalness: 0, emissive: "#000000", emissiveIntensity: PLUG.body.baseEmissive }),
+    ])) as Record<string, THREE.MeshStandardMaterial>,
+    [],
+  );
+  useEffect(() => () => Object.values(neonMaterials).forEach((m) => m.dispose()), [neonMaterials]);
+  const tracks = useRef<Record<string, PlugTrack>>({});
   const ring = useRef<THREE.Mesh>(null);
   const tmp = useRef(new THREE.Vector3());
 
-  useFrame(({ camera, size }) => {
-    placeCharacters(latest.current, tRef.current, { groups: groups.current, pixel: pixel.current, blue: blue.current }, ring.current, bubbleRef.current, tmp.current, camera, size);
+  useFrame(({ camera, size, clock }) => {
+    const plug: Plug = { materials: neonMaterials, tracks: tracks.current, slots: plugSlots.current, seconds: clock.elapsedTime };
+    placeCharacters(latest.current, tRef.current, { groups: groups.current, pixel: pixel.current, blue: blue.current, neon: neon.current }, plug, ring.current, bubbleRef.current, tmp.current, camera, size);
   });
 
   const isHidden = (role: CafeRole) => groups.current[role]?.visible === false;
@@ -201,6 +242,9 @@ function Characters({ latest, tRef, groups, bubbleRef, onSelect, onCharacterMenu
             <group ref={(g) => { pixel.current[role] = g; }}><CafeFigure look={looks[role]} /></group>
             <group ref={(g) => { blue.current[role] = g; }} visible={false}>
               <CafeFigure look={looks[role]} blueprint={area} />
+            </group>
+            <group ref={(g) => { neon.current[role] = g; }} visible={false}>
+              <CafeFigure look={looks[role]} material={neonMaterials[role]} />
             </group>
             {c.errored && (
               <mesh position={[0, 1.55, 0]}>
@@ -374,8 +418,10 @@ export default function CafeReplay({
   const wrapper = useRef<HTMLDivElement>(null);
   const hoverLabel = useRef<HTMLDivElement>(null);
   const doorOpen = useRef(0);
+  const plugSlots = useRef<Record<string, PlugSlot>>({});
   const labelLayer = useRef<HTMLDivElement>(null);
   const visible = useOnScreen(wrapper);
+  useClockAttr(wrapper);
   const [reduced] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const looks = useMemo(() => looksFor(appearanceOverrides), [appearanceOverrides]);
   const hover = useMemo<Hover>(() => ({ label: hoverLabel, wrapper }), []);
@@ -426,7 +472,11 @@ export default function CafeReplay({
             frame={frame}
             looks={looks}
             hover={hover}
+            plugSlots={plugSlots}
           />
+          <PlugGlows slots={plugSlots} night={lighting === "night"} pixel />
+          <PlugLights slots={plugSlots} night={lighting === "night"} />
+          <SunGlow style="pixel" night={lighting === "night"} />
           <HandoffLines latest={latest} tRef={tRef} groups={groups} frame={frame} />
         </StyleProvider>
         <BuildingLabelProjector layer={labelLayer} />

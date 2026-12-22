@@ -29,6 +29,7 @@ from cafe_agents.business_data import BusinessData
 from cafe_agents.fake_model import FakeClient
 from cafe_agents.menu import MenuAgent
 from cafe_agents.scout import EventLead, Scout
+from cafe_agents.tracing import traced_node
 
 SCOUT_SEARCHES, SCOUT_TARGET = 6, 3   # each scout covers less ground than the single scout of step 3
 MAX_DRAFTS = 3   # step 9: the first draft and at most two retries; the third uses the template paragraph
@@ -66,7 +67,8 @@ def build_graph(*, client_for: Callable, on_plan: Callable, scout_parts: Callabl
                 menu_parts: Callable | None = None, pricer_parts: Callable | None = None,
                 robots: Callable[[str], bool] | None = None,
                 forecaster_parts: Callable | None = None, drafter_parts: Callable | None = None,
-                checker_parts: Callable | None = None, tamper_draft: Callable | None = None):
+                checker_parts: Callable | None = None, tamper_draft: Callable | None = None,
+                mcp_audit: Callable | None = None):
     """client_for(assignment, None for the analyst, or "menu") -> model client; on_plan(assignments) creates the
     task rows; scout_parts(i), analyst_parts() and menu_parts() -> (recorder, budget); pricer_parts() -> recorder.
     Without menu_parts the mission ends after the analyst (as in step 6); without forecaster_parts, after the
@@ -108,7 +110,7 @@ def build_graph(*, client_for: Callable, on_plan: Callable, scout_parts: Callabl
         manager_log("handoff", f"Manager hands {len(state['leads'])} leads to the analyst.",
                     payload={"from": "manager", "to": "analyst", "lead_ids": state["lead_ids"]})
         recorder, budget = analyst_parts()
-        analyst = Analyst(client_for(None), recorder, budget, source, today=today)
+        analyst = Analyst(client_for(None), recorder, budget, source, today=today, audit=mcp_audit)
         return {"scores": analyst.run(state["leads"], state["lead_ids"])}
 
     def after_merge(state: MissionState) -> str:
@@ -146,7 +148,7 @@ def build_graph(*, client_for: Callable, on_plan: Callable, scout_parts: Callabl
         recorder = pricer_parts()
         recorder.log("task_started", f"Pricer is pricing the menu for {lead.name}.")
         try:   # a pricing error must not throw away the leads and scores already found
-            plan = pricer.make_plan(lead_id, lead.name, lead.city, source, items, recorder)
+            plan = pricer.make_plan(lead_id, lead.name, lead.city, source, items, recorder, mcp_audit)
         except Exception as exc:
             recorder.log("error", f"Pricer stopped: {type(exc).__name__}: {exc}"[:500],
                          payload={"reason": str(exc)[:2000], "kind": type(exc).__name__})
@@ -170,7 +172,8 @@ def build_graph(*, client_for: Callable, on_plan: Callable, scout_parts: Callabl
         recorder.log("task_started", f"Forecaster is looking at {len(score.similar_past_events[:3])} past events.")
         try:
             month = (lead.start_date or today or date.today()).month
-            fc = forecaster.run_forecaster(source, lead, lead_id, score.similar_past_events, recorder, month)
+            fc = forecaster.run_forecaster(source, lead, lead_id, score.similar_past_events, recorder, month,
+                                           mcp_audit)
         except Exception as exc:   # a forecast error must not throw away what the mission already has
             recorder.log("error", f"Forecaster stopped: {type(exc).__name__}: {exc}"[:500])
             return {}
@@ -248,7 +251,7 @@ def build_graph(*, client_for: Callable, on_plan: Callable, scout_parts: Callabl
         recorder.log("finding", f"Check of attempt {attempt} {words}"
                                 + (f" ({len(result.problems)} problem(s))." if result.problems else "."),
                      payload={"check_id": check_id, "verdict": result.verdict,
-                              "problems": [p.model_dump() for p in result.problems]})
+                              "problems": [p.model_dump() for p in result.problems], "flags": result.flags})
         recorder.log("task_finished", f"Checker is done (${budget.spent_in_task:.4f}).",
                      payload={"cost_usd": budget.spent_in_task})
         return {"check": result, "check_id": check_id}
@@ -266,23 +269,23 @@ def build_graph(*, client_for: Callable, on_plan: Callable, scout_parts: Callabl
         return "forecaster" if forecaster_parts and drafter_parts else END
 
     graph = StateGraph(MissionState)
-    graph.add_node("manager", manager_node)
-    graph.add_node("scout", scout_node)
-    graph.add_node("merge", merge_node)
-    graph.add_node("analyst", analyst_node)
-    graph.add_node("menu", menu_node)
-    graph.add_node("pricer", pricer_node)
+    graph.add_node("manager", traced_node("manager", "manager", manager_node))
+    graph.add_node("scout", traced_node("scout", "scout", scout_node))
+    graph.add_node("merge", traced_node("manager", "merge", merge_node))
+    graph.add_node("analyst", traced_node("analyst", "analyst", analyst_node))
+    graph.add_node("menu", traced_node("menu", "menu", menu_node))
+    graph.add_node("pricer", traced_node("pricer", "pricer", pricer_node))
     graph.add_edge(START, "manager")
     graph.add_conditional_edges("manager", send_scouts, ["scout"])
     graph.add_edge("scout", "merge")
     graph.add_conditional_edges("merge", after_merge, ["analyst", END])
     graph.add_conditional_edges("analyst", after_analyst, ["menu", END])
-    graph.add_node("forecaster", forecaster_node)
-    graph.add_node("drafter", drafter_node)
+    graph.add_node("forecaster", traced_node("forecaster", "forecaster", forecaster_node))
+    graph.add_node("drafter", traced_node("drafter", "drafter", drafter_node))
     graph.add_edge("menu", "pricer")
     graph.add_conditional_edges("pricer", after_pricer, ["forecaster", END])
     graph.add_edge("forecaster", "drafter")
-    graph.add_node("checker", checker_node)
+    graph.add_node("checker", traced_node("checker", "checker", checker_node))
     graph.add_conditional_edges("drafter", after_drafter, ["checker", END])
     graph.add_conditional_edges("checker", after_checker, ["drafter", END])
     return graph.compile()

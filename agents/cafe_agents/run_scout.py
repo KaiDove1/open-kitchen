@@ -13,12 +13,13 @@ from dataclasses import dataclass
 
 import anthropic
 
-from cafe_agents import db, llm
+from cafe_agents import db, llm, tracing
 from cafe_agents.analyst import EventScore
 from cafe_agents.business_data import load_source
 from cafe_agents.checker import CheckResult
 from cafe_agents.fake_model import FakeClient, seed_wrong_number
 from cafe_agents.graph import build_graph
+from cafe_agents.mcp_security import db_audit
 from cafe_agents.menu import MenuItem
 from cafe_agents.pricer import PricePlan
 from cafe_agents.robots import RobotsCheck
@@ -141,6 +142,11 @@ MISSION_TARGET = 5
 
 
 def run_mission(conn, mission_id: str, request: str, client) -> MissionResult:
+    with tracing.mission(mission_id):
+        return _run_mission(conn, mission_id, request, client)
+
+
+def _run_mission(conn, mission_id: str, request: str, client) -> MissionResult:
     """Run manager -> parallel scouts -> merge -> analyst (the LangGraph graph) for a mission that already exists
     and is marked running. `client` is the model client; a fake one gives each scout its own copy (for_scout)."""
     manager_task = db.create_task(conn, mission_id, "manager", "plan_mission", {"request": request})
@@ -217,7 +223,7 @@ def run_mission(conn, mission_id: str, request: str, client) -> MissionResult:
         source=load_source(), menu_parts=menu_parts, pricer_parts=pricer_parts,
         robots=getattr(client, "robots", None) or RobotsCheck(),
         forecaster_parts=forecaster_parts, drafter_parts=drafter_parts, checker_parts=checker_parts,
-        tamper_draft=tamper)
+        tamper_draft=tamper, mcp_audit=db_audit(conn, mission_id))
     try:
         state = graph.invoke({"request": request}, config={"max_concurrency": 3})
     except Exception as exc:   # the agents log their own errors; this catches failures in logging itself
@@ -252,12 +258,13 @@ def run_mission(conn, mission_id: str, request: str, client) -> MissionResult:
         # Only a draft that passed can be approved. Approving sends nothing: Kai pastes the text himself (D-038).
         # The hash is of the text the checker read from the database, so the approval is for what was checked.
         gaps = f", incomplete: no {' and no '.join(draft.missing)}" if draft.missing else ""
+        unread = ", lead source page never read: open it first" if check.flags else ""
         approval_id = db.create_approval(
             conn, mission_id, later_tasks.get("checker"), "send_application",
-            f"Approve the application for {draft_lead_name(state)} (checked{gaps}; nothing is sent).",
+            f"Approve the application for {draft_lead_name(state)} (checked{gaps}{unread}; nothing is sent).",
             {"draft_id": check.draft_id, "check_id": state.get("check_id"), "lead_id": draft.lead_id,
              "price_plan_id": draft.inputs.get("price_plan_id"), "text_sha256": check.text_sha256,
-             "missing": draft.missing})
+             "missing": draft.missing, "flags": check.flags})
         db.log_event(conn, mission_id, "checker", "approval_requested",
                      "The checked application waits for Kai's approval.",
                      task_id=later_tasks.get("checker"), payload={"approval_id": approval_id})
@@ -317,6 +324,7 @@ class StatusRecorder:
 
 def main(request: str) -> None:
     with db.connect() as conn:
+        db.require_schema(conn)
         mission_id = db.create_mission(conn, f"Scout: {request}", request, is_demo=False)
         db.set_status(conn, "missions", mission_id, "running")
         result = run_mission(conn, mission_id, request, real_client())

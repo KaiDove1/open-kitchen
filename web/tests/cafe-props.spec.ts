@@ -30,7 +30,7 @@ const HINTS: Record<string, { x: number; y: number }> = {
   cup: { x: 413, y: 155 },
   radio: { x: 356, y: 167 },
   "cookie-jar": { x: 389, y: 185 },
-  clock: { x: 341, y: 128 },
+  clock: { x: 344, y: 143 },
   bell: { x: 425, y: 230 },
   blinds: { x: 512, y: 167 },
   plant: { x: 623, y: 305 },
@@ -161,6 +161,7 @@ test.describe("clickable props on /demo?view=cafe", () => {
       const u = new URL(r.url());
       if (u.pathname.startsWith("/api/")) api.push(u.pathname);
     });
+    await page.clock.install({ time: Date.now() });
     await open(page);
     spots = await scanProps(page);
     const b = await canvas(page).locator("canvas").boundingBox();
@@ -206,7 +207,17 @@ test.describe("clickable props on /demo?view=cafe", () => {
     });
   }
 
-  for (const p of RETURNS) {
+  const matrixOf = (row: string) => row.split("|")[0].split(",").map(Number);
+  const rowGap = (a: string, b: string, index: number) => {
+    const x = matrixOf(a.split("\n")[index]);
+    const y = matrixOf(b.split("\n")[index]);
+    return Math.hypot(...x.map((v, i) => v - y[i]));
+  };
+  const HOUR_ROW = 2;
+  const MINUTE_ROW = 3;
+  const CLOCK_DRIFT = 0.12;
+
+  for (const p of RETURNS.filter((q) => q !== "clock")) {
     test(`${p}: click plays a reaction and it returns to rest`, async () => {
       const s = spots[`prop-${p}`];
       const rest = await snapshot(page, `prop-${p}`);
@@ -221,6 +232,28 @@ test.describe("clickable props on /demo?view=cafe", () => {
       await expect.poll(() => snapshot(page, `prop-${p}`), { timeout: 6000, intervals: [200] }).toBe(rest);
     });
   }
+
+  test("clock: click spins the hands and they settle back on the live time", async () => {
+    const s = spots["prop-clock"];
+    await page.clock.setSystemTime(new Date(Date.UTC(2026, 5, 15, 14, 10, 10)));
+    await page.waitForTimeout(1500);
+    const rest = await snapshot(page, "prop-clock");
+    await page.mouse.move(s.x, s.y, { steps: 3 });
+    await page.mouse.click(s.x, s.y);
+    let moved = false;
+    for (let i = 0; i < 40 && !moved; i++) {
+      await page.waitForTimeout(60);
+      const now = await snapshot(page, "prop-clock");
+      moved = rowGap(rest, now, MINUTE_ROW) > 0.3 || rowGap(rest, now, HOUR_ROW) > 0.05;
+    }
+    expect(moved, "the clock hands never spun after the click").toBe(true);
+    await expect
+      .poll(async () => {
+        const now = await snapshot(page, "prop-clock");
+        return Math.max(rowGap(rest, now, HOUR_ROW), rowGap(rest, now, MINUTE_ROW));
+      }, { timeout: 6000, intervals: [200] })
+      .toBeLessThan(CLOCK_DRIFT);
+  });
 
   for (const p of TOGGLES) {
     test(`${p}: click changes state, a second click changes it back (blinds stay changed until clicked again)`, async () => {

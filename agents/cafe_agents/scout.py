@@ -214,7 +214,7 @@ class Scout:
                 if warned:
                     calls_after_note += 1
                 self.rec.log("thought", f"{name} thinks (step {step}).", model=MODEL,
-                             tokens_in=context, tokens_out=llm.usage_value(response.usage, "output_tokens"),
+                             **llm.usage_fields(response.usage),
                              cost_usd=cost, payload={**timed.latency(includes_search=True),
                                                      "stop_reason": response.stop_reason, "step": step,
                                                      "text": " ".join(_as_dict(b).get("text", "")
