@@ -209,7 +209,7 @@ Fable is not used by any cafe staff agent.
 
 | Agent | Model | Tools | Why | How it is measured | Last changed |
 | --- | --- | --- | --- | --- | --- |
-| Manager | none (plain code, D-035) | none; code creates up to 3 tasks and logs the split with `log_event` | Splitting by keyword is fixed logic, so a model adds cost and randomness for nothing. Regions cville, richmond, dc_nova; none named gives all 3; one named gives 3 source angles in that region (markets, university, festivals/city). | proposed. Unit tests on the keyword split; step 6 real runs: tasks match the mission. Cost $0. | 2026-12-17 |
+| Manager | none (plain code, D-035) | No model tools. Code creates up to 3 tasks and logs the split with `log_event`. D-056: one send-only code tool, `phone` (`cafe_agents/phone.py`, Telegram `sendMessage`), not an MCP tool (see "Manager phone") | Splitting by keyword is fixed logic, so a model adds cost and randomness for nothing. Regions cville, richmond, dc_nova; none named gives all 3; one named gives 3 source angles in that region (markets, university, festivals/city). The phone text is a fixed template, so it needs no model either. | proposed. Unit tests on the keyword split; step 6 real runs: tasks match the mission. Phone: tests with a fake HTTP client (template has no mission data; demo never sends; rate cap; missing env = off; failed send leaves the mission status unchanged). Cost $0. | 2026-12-21 |
 | Scout (x3, parallel) | haiku | web search, fetch page, write finding (unchanged) | High volume, narrow job: turn web pages into `EventLead` fields. Code guardrails carry the quality (below). No private data, cannot send. Step 6: max 6 searches (was 12), target 3 leads (was 5), $0.25 cap each. Agent name stays `scout`; told apart by task id and region. | measured for cost (step 3: $0.04 to $0.10 per run at up to 12 searches). Quality proposed: `docs/EVALS.md` scout row (recall of known events, share of leads with a working source); check that 3 scouts at 6 searches find at least as many good leads as 1 scout at 12. | 2026-12-17 |
 | Menu agent | haiku (Haiku 5.5, D-036) | web search (max ~4), web fetch (max ~4), both with fixed `blocked_domains`; one client tool `save_menu_item` | Same shape as a scout: extract menu items and prices into fixed fields. One run per mission, for the top lead's city. Saves only from pages it fetched; code checks the rest (see "Menu agent and pricer"). No private data, cannot send. | proposed. Cost per mission from `events.cost_usd` (expect $0.04 to $0.10, cap $0.25; first real run $0.043). Count of saves rejected by code, by reason; owner spot check of saved prices. | 2026-12-17 |
 | Analyst | haiku (`claude-haiku-5-5`), text only, thinking off, max_tokens unchanged; structured output (D-046); the score is plain code | Model: none (no tools at all). Code, not the model, calls MCP: similar_past_events, calendar | Step 5 decision (below): the score, band and similar-event ids are computed in Python, so the model only writes a short plain-language reason from fixed fields. That is narrow writing, so haiku, not sonnet. No tools means lead text (web, untrusted) cannot make it call anything. D-046: the reply is constrained by `output_config.format` (JSON schema from `AnalystWords`) and re-validated with Pydantic; `max_tokens` and `refusal` are explicit failures that fall back to the code's reasons. This makes the reply shape a guarantee, not a hope, so it supports keeping haiku; it is not a reason to change model. | proposed. Cost per lead and per mission from `events.cost_usd` (target under $0.01 per mission). Latency from `duration_ms`/`retries` in the payload (D-047, `python -m cafe_agents.evals.latency`). `docs/EVALS.md` analyst row measures the code score (baseline: rank by attendance). Reason text: spot check 2 to 3 missions against the same inputs on sonnet; switch only if haiku's reasons are wrong or misleading. Next: one real Haiku call to confirm the API accepts the schema (D-046 not verified yet); count fallbacks by cause. | 2026-12-17 |
@@ -377,6 +377,22 @@ check, so only the model judges.
   4. Go back to Haiku if the held-out set shows no false-alarm gap; try a Haiku prompt fix only as a new, re-frozen
      eval (prompt wording is the main assistant's, not this file's).
 
+### Manager phone (D-056, 2026-12-21)
+
+The first cafe staff tool that sends anything. It is code the manager runs, not a tool any model can call.
+- **What it does.** After the worker ends a mission (status done, waiting_approval or failed), `cafe_agents/phone.py`
+  sends Kai one Telegram message through the Bot API `sendMessage` over HTTPS, 5 s timeout.
+- **What it can send.** One fixed template only: no mission title, prompt, figures or names, so no private data or
+  untrusted web text can reach it. It approves, spends and prices nothing; approvals still happen in the app.
+- **Limits in code.** Real (non-demo) missions only; demo missions log the booth visit and never send. Max 6 texts an
+  hour. Off when `TELEGRAM_BOT_TOKEN` or `TELEGRAM_CHAT_ID` is missing in `.env`. A failed send is logged and never
+  fails the mission. Not on the MCP server, which stays read-only. No inbound replies (approve by text) in v1.
+- **Logged.** `tool_call` and `tool_result` events with `payload.tool = "telegram"`, so the cafe view shows the
+  manager at the phone booth.
+- **Cost.** No model, no tokens; the Telegram Bot API is free. $0.
+- **Approval.** A new send power, so it is a significant decision: `design-critic` first and Kai's yes (D-056).
+  Inbound approve-by-text would be a new power with its own decision and row.
+
 ### Guardrails in code (part of option B)
 
 These are what make haiku good enough for the scouts and menu agent. Each is checked by a test.
@@ -541,3 +557,7 @@ Nothing here has been measured live: no claim about cache hit rates or savings u
   scheduled task, a `/demo`-only recording script and a plain-code draft check. New agent, small cost increase and a
   Write power: `design-critic` first and Kai's yes ("Waiting on Kai" item 9). Built the same day: see "x-poster
   (2026-12-18, built)" for how the guards ended up.
+- 2026-12-21: D-056. Manager (still plain code, no model) gets a send-only `phone` code tool: one fixed-template
+  Telegram text to Kai per finished real mission, max 6 an hour, off without the two `.env` keys, never fails a
+  mission, not on the MCP server, no inbound replies. $0. New send power: `design-critic` and Kai's yes. See
+  "Manager phone".

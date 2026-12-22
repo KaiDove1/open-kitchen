@@ -87,6 +87,20 @@ def log_event(conn, mission_id: str, agent: str, type: str, summary: str, *,
     return int(row[0])
 
 
+def mission_status(conn, mission_id: str) -> str | None:
+    row = conn.execute("SELECT status FROM missions WHERE id = %s", (mission_id,)).fetchone()
+    return row[0] if row else None
+
+
+def phone_texts_since(conn, minutes: int) -> int:
+    row = conn.execute(
+        "SELECT count(*) FROM events WHERE type = 'tool_result' AND payload->>'tool' = 'telegram' "
+        "AND payload->>'sent' = 'true' AND created_at > now() - make_interval(mins => %s)",
+        (minutes,),
+    ).fetchone()
+    return int(row[0])
+
+
 def log_tool_audit(conn, *, tool: str | None, arguments: dict, caller: str, role: str, transport: str,
                    outcome: str, duration_ms: int, mission_id: str | None = None) -> int:
     row = conn.execute(

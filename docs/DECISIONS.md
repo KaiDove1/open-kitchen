@@ -1047,3 +1047,26 @@ Status is **made** unless marked **proposed** (waiting for Kai).
 - **Tests:** `web/tests/dev-only-production.spec.ts` asserts 404 in production for the ops and crew pages, their GET
   endpoints and both POST endpoints. `web-qa` owns that spec (docs/WEB.md); the change was made by `web-data` at the
   request of the security review.
+
+## D-056: the manager texts Kai on Telegram when a mission ends, send-only (2026-12-21, Kai chose Telegram)
+
+- **Decision:** When the worker finishes a mission as `done`, `waiting_approval` or `failed`, `cafe_agents/phone.py`
+  sends Kai one Telegram message through the Bot API (`sendMessage`, HTTPS, 5 s timeout). The text is one of three
+  fixed templates: no mission title, prompt, figures or names. It is logged as a `tool_call` and a `tool_result`
+  event with `payload.tool` `"telegram"`, which `TOOL_BUILDINGS` maps to the phone booth (D-053), so the cafe shows
+  the manager making the call. Only real missions send; a demo mission logs the booth visit with `sent: false` and
+  reason `demo`, with or without a bot set up, so the demo shows the call. At most 6 texts an hour; past that the
+  manager logs a `thought` instead of calling. With no `TELEGRAM_BOT_TOKEN` or `TELEGRAM_CHAT_ID` in `.env`, real
+  missions send and log nothing. Only missions the worker ran (or refused to run) are texted; missions it marks stuck
+  or stale are not. `agents/scripts/telegram_setup.py` reads the last private message to the bot, names its sender
+  and saves that chat id to `.env` only after Kai confirms it is him (a bot's username is public, so a stranger could
+  message it too); it does not replace a saved id without `--force`, and it sends a test text.
+- **Why:** Kai wanted the agents to reach his phone. Five ways were compared (Telegram, a push app, Twilio SMS, a
+  Discord webhook, email). Telegram is free, needs no carrier registration (US SMS needs A2P 10DLC or toll-free
+  verification first) and can take replies later. The design-critic review set the rules: a plain function, not an
+  MCP tool (the MCP server stays read-only); fixed templates, because bot chats are not end-to-end encrypted; send
+  after the mission's status is saved, and a failed send never fails a mission; the token is part of the request URL,
+  so only the exception type and HTTP status are logged (standard-library `urllib`, which logs no URLs), and a test
+  checks that no event holds the token; the hourly cap stays well under Telegram's limits.
+- **Not in v1:** approving or rejecting by reply. A reply would let anyone holding Kai's unlocked phone approve a
+  send or a spend, so approvals stay on the ops page until that is designed.
