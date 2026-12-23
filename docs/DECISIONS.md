@@ -986,7 +986,9 @@ Status is **made** unless marked **proposed** (waiting for Kai).
   with one docking slot on the sidewalk in front of the booth. It stands across the street north of Square, in place
   of the last generic west backdrop building (footprint z -5.3..-3.7, front on x -11.2, slot at x -10.6, z -4.15).
   Its sign says "Phone"; its accent is a soft lime, `#a0ad4a`. `BUILDING_VISITORS.phone` is empty, no tool maps to
-  it, and the idle day does not change, so no agent goes there yet. The slot is the site's stand point, drawn with
+  it, and the idle day does not change, so no agent goes there yet (changed by D-056: the manager calls from the
+  booth; the 2026-12-19 respacing moved the booth to the far end of the street). The slot is the site's stand point,
+  drawn with
   the same dock as the others.
 - **Why:** Kai asked for an old-school telephone pole made futuristic, with one booth, and said not to send any agent
   there for now. There is no phone tool today; the building is a placeholder for a future one (for example, calling
@@ -1068,5 +1070,7 @@ Status is **made** unless marked **proposed** (waiting for Kai).
   after the mission's status is saved, and a failed send never fails a mission; the token is part of the request URL,
   so only the exception type and HTTP status are logged (standard-library `urllib`, which logs no URLs), and a test
   checks that no event holds the token; the hourly cap stays well under Telegram's limits.
+- **In the cafe view:** `telegram` maps to the phone booth, which the street respacing (`docs/CAFE_VIEW.md` 9.15)
+  moved to the far end of the street; the manager's walk there is up to 14 m, the only one over the 10 m limit.
 - **Not in v1:** approving or rejecting by reply. A reply would let anyone holding Kai's unlocked phone approve a
   send or a spend, so approvals stay on the ops page until that is designed.

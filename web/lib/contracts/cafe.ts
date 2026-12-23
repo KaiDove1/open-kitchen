@@ -78,6 +78,7 @@ export const TOOL_BUILDINGS: Record<ReplayTool, CafeBuildingId | null> = {
   web_fetch: "web",
   save_lead: null,
   save_menu_item: null,
+  telegram: "phone",
 };
 
 export function toolBuilding(tool: ReplayTool | null | undefined): CafeBuildingId | null {
@@ -118,7 +119,7 @@ export const BUILDING_VISITORS: Record<CafeBuildingId, readonly CafeRole[]> = {
   web: ["scout_1", "scout_2", "scout_3", "menu"],
   weather: ["forecaster"],
   calendar: ["analyst"],
-  phone: [],
+  phone: ["manager"],
 };
 
 export const CAFE_DOCK = {

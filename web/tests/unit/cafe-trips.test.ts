@@ -1,14 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildCafeTimeline, doorOpenness } from "../../lib/cafe/cafeTimeline.ts";
+import { buildCafeTimeline, doorOpenness, walkProgress } from "../../lib/cafe/cafeTimeline.ts";
 import { legLength, legPath, seatRoute } from "../../lib/cafe/tripRoute.ts";
 import { legProgress, placementAt } from "../../lib/cafe/placement.ts";
 import { TOOL_BUILDING_SITES, TOOL_STREET, WP_OUTSIDE } from "../../lib/cafe/layout.ts";
-import { BUILDING_VISITORS, cafeBuildingDock } from "../../lib/contracts/cafe.ts";
+import { BUILDING_VISITORS, CAFE_TIMING, cafeBuildingDock } from "../../lib/contracts/cafe.ts";
 import type { CafeBuildingId } from "../../lib/contracts/cafe.ts";
 import { buildTimeline } from "../../lib/replay/timeline.ts";
 import { cafeStaffLine } from "../../lib/contracts/cafe.ts";
 import type { CafeCharacterFrame, CafeFrame, CafeTimeline } from "../../lib/contracts/cafe.ts";
+import { REPLAY_LIMITS } from "../../lib/contracts/replay.ts";
 import type { ReplayBundle, ReplayEvent, ReplayTool } from "../../lib/contracts/replay.ts";
 import type { OpsEventType } from "../../lib/contracts/ops.ts";
 
@@ -180,7 +181,7 @@ test("routes: every building path starts at the door and ends in front of its bu
     const home = legPath(role, "web", "seat");
     assert.deepEqual(home, [...out].reverse());
     assert.deepEqual(out.slice(0, seatRoute(role).length), seatRoute(role));
-    assert.ok(legLength(role, "seat", "web") > legLength(role, "seat", "square") - 3 - 1e-6);
+    assert.ok(legLength(role, "seat", "web") > legLength(role, "seat", "square") - 5 - 1e-6);
   }
   const between = legPath("analyst", "web", "calendar");
   assert.ok(between.length >= 2);
@@ -256,4 +257,66 @@ test("docks: a role without a dock at a building uses the old stand and the walk
   const out = legPath("checker", "seat", "weather");
   const stand = TOOL_BUILDING_SITES.weather.path.at(-1)!;
   assert.deepEqual(out.at(-1), { x: stand[0], z: stand[2] });
+});
+
+test("the manager walks to the phone booth on a telegram tool_call and back on its tool_result", () => {
+  const cafe = build([
+    { ms: 0, agent: "manager", type: "mission_started" },
+    call(1000, "manager", "telegram"),
+    result(1500, "manager", "telegram"),
+    { ms: 9000, agent: "manager", type: "mission_finished" },
+  ]);
+  const there = who(cafe.frames[2], "manager");
+  assert.equal(there.state, "away");
+  assert.equal(there.destination, "phone");
+  assert.deepEqual(legPath("manager", "seat", "phone").at(-1), { x: cafeBuildingDock(TOOL_BUILDING_SITES.phone, "manager")[0], z: cafeBuildingDock(TOOL_BUILDING_SITES.phone, "manager")[2] });
+  const back = who(cafe.frames[3], "manager");
+  assert.equal(back.state, "back_with_results");
+  assert.equal(back.leg?.to, "seat");
+  assert.equal(back.leg?.from, "phone");
+  assert.equal(who(cafe.frames[4], "manager").state, "idle");
+});
+
+test("a manager still at the phone when the mission ends comes back", () => {
+  const cafe = build([
+    { ms: 0, agent: "manager", type: "mission_started" },
+    call(1000, "manager", "telegram"),
+    { ms: 3000, agent: "manager", type: "mission_finished" },
+  ], 1, "done");
+  assert.equal(who(cafe.frames[2], "manager").state, "away");
+  assert.equal(who(cafe.frames[3], "manager").state, "back_with_results");
+});
+
+test("a telegram call 5 ms apart: the manager gets the full walk out, a pause at the booth, then the full walk back", () => {
+  const cafe = build([
+    { ms: 0, agent: "manager", type: "mission_started" },
+    call(1000, "manager", "telegram"),
+    result(1005, "manager", "telegram"),
+    { ms: 1010, agent: "owner", type: "approval_decided" },
+  ]);
+  const out = who(cafe.frames[2], "manager").leg!;
+  assert.equal(out.endMs - out.startMs, CAFE_TIMING.walkRealMs);
+  const back = who(cafe.frames[3], "manager").leg!;
+  assert.ok(back.startMs - out.endMs >= REPLAY_LIMITS.phonePauseMs);
+  assert.equal(back.endMs - back.startMs, CAFE_TIMING.walkRealMs);
+  assert.equal(who(cafe.frames[4], "manager").state, "idle");
+});
+
+test("a telegram pair as the last events: the replay is long enough to show both walks and ends with the manager inside", () => {
+  const cafe = build([
+    { ms: 0, agent: "manager", type: "mission_started" },
+    call(1000, "manager", "telegram"),
+    result(1005, "manager", "telegram"),
+  ], 1, "done");
+  const manager = who(cafe.frames[3], "manager");
+  const out = who(cafe.frames[2], "manager").leg!;
+  assert.equal(out.endMs - out.startMs, CAFE_TIMING.walkRealMs);
+  assert.equal(manager.leg!.endMs - manager.leg!.startMs, CAFE_TIMING.walkRealMs);
+  assert.equal(manager.leg!.endMs, cafe.durationMs);
+  assert.equal(walkProgress(manager.walk, cafe.durationMs), 0);
+  assert.equal(walkProgress(manager.walk, manager.leg!.startMs), 1);
+});
+
+test("the phone hold in the replay clock matches the cafe walk time", () => {
+  assert.equal(REPLAY_LIMITS.phoneWalkMs, CAFE_TIMING.walkRealMs);
 });

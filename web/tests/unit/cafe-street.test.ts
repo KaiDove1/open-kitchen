@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { TOOL_BUILDING_SITES, TOOL_STREET, WP_OUTSIDE, FLOOR, DOOR, TELEPHONE_POLE, TELEPHONE_POLE_HALF } from "../../lib/cafe/layout.ts";
+import { BUILDING_SCALE, TOOL_BUILDING_SITES, TOOL_STREET, WP_OUTSIDE, FLOOR, DOOR, TELEPHONE_POLE, TELEPHONE_POLE_HALF } from "../../lib/cafe/layout.ts";
 import { BUILDING_VISITORS, CAFE_BUILDING_IDS, CAFE_DOCK, TOOL_BUILDINGS, cafeBuildingDock, cafeBuildingStand } from "../../lib/contracts/cafe.ts";
 import type { CafeBuildingId, CafeRole } from "../../lib/contracts/cafe.ts";
 import { legLength, legPath } from "../../lib/cafe/tripRoute.ts";
@@ -9,6 +9,9 @@ import { cafeBuildingAccent } from "../../lib/theme.ts";
 import { LINE_STYLE } from "../../lib/cafe/lineStyle.ts";
 import { loadRoomBlocks } from "../helpers/roomBlocks.ts";
 
+const DOOR_WALK_LIMIT = 10;
+const FAR_BUILDING: CafeBuildingId = "phone";
+const FAR_BUILDING_WALK_LIMIT = 14;
 const ids = Object.keys(TOOL_BUILDING_SITES) as CafeBuildingId[];
 const visitorsOf = (id: CafeBuildingId) => BUILDING_VISITORS[id] ?? [];
 const dockPoints = ids.flatMap((id) => Object.entries(TOOL_BUILDING_SITES[id].docks ?? {}).map(([role, at]) => ({ id, role: role as CafeRole, at: at! })));
@@ -23,6 +26,12 @@ function turnedFootprint(id: CafeBuildingId) {
   return { x0: site.at[0] - halfX, x1: site.at[0] + halfX, z0: site.at[2] - halfZ, z1: site.at[2] + halfZ };
 }
 
+function drawnFootprint(id: CafeBuildingId) {
+  const f = turnedFootprint(id);
+  const site = TOOL_BUILDING_SITES[id];
+  return { z0: site.at[2] - (site.at[2] - f.z0) * BUILDING_SCALE, z1: site.at[2] + (f.z1 - site.at[2]) * BUILDING_SCALE };
+}
+
 test("street: every site faces +x and its turned footprint lies at x <= -11.2", () => {
   for (const id of ids) {
     assert.ok(Math.abs(TOOL_BUILDING_SITES[id].facing - Math.PI / 2) < 1e-9, id);
@@ -30,10 +39,10 @@ test("street: every site faces +x and its turned footprint lies at x <= -11.2", 
   }
 });
 
-test("street: footprints do not overlap and are 0.2 m apart along z", () => {
-  const boxes = ids.map((id) => ({ id, ...turnedFootprint(id) })).sort((a, b) => a.z0 - b.z0);
+test("street: footprints do not overlap and the drawn (scaled) buildings are at least 0.9 m apart along z", () => {
+  const boxes = ids.map((id) => ({ id, ...drawnFootprint(id) })).sort((a, b) => a.z0 - b.z0);
   for (let i = 1; i < boxes.length; i++) {
-    assert.ok(boxes[i].z0 - boxes[i - 1].z1 >= 0.2 - 1e-9, `${boxes[i - 1].id} and ${boxes[i].id}`);
+    assert.ok(boxes[i].z0 - boxes[i - 1].z1 >= 0.9 - 1e-9, `${boxes[i - 1].id} and ${boxes[i].id}`);
   }
 });
 
@@ -43,7 +52,7 @@ test("street: the nine docks are at x -10.6, on the far sidewalk, outside every 
   for (const d of dockPoints) {
     assert.equal(d.at[0], -10.6);
     assert.ok(d.at[0] >= TOOL_STREET.farWalk.x0 && d.at[0] <= TOOL_STREET.farWalk.x1);
-    assert.ok(d.at[2] >= TOOL_STREET.z0 && d.at[2] <= TOOL_STREET.z1);
+    assert.ok(d.at[2] >= TOOL_STREET.farWalk.z0 && d.at[2] <= TOOL_STREET.farWalk.z1);
     for (const id of ids) {
       const f = turnedFootprint(id);
       const inside = d.at[0] > f.x0 && d.at[0] < f.x1 && d.at[2] > f.z0 && d.at[2] < f.z1;
@@ -88,13 +97,13 @@ test("street: a role with no dock uses the last path point", () => {
   assert.deepEqual(cafeBuildingDock(site, "checker"), cafeBuildingStand(site));
 });
 
-test("street: the walk from the door to any dock is at most 9 m, and the point before it is on the walk line at the dock's z", () => {
+test("street: the walk from the door to any dock is at most 10 m (14 m to the far phone booth), and the point before it is on the walk line at the dock's z", () => {
   for (const d of dockPoints.filter((p) => visitorsOf(p.id).includes(p.role))) {
     const out = legPath(d.role, "seat", d.id);
     const fromDoor = legPath(d.role, "seat", d.id).slice(out.findIndex((p) => p.x === WP_OUTSIDE[0] && p.z === WP_OUTSIDE[2]));
     let length = 0;
     for (let i = 1; i < fromDoor.length; i++) length += Math.hypot(fromDoor[i].x - fromDoor[i - 1].x, fromDoor[i].z - fromDoor[i - 1].z);
-    assert.ok(length <= 9, `${d.role} at ${d.id}: ${length}`);
+    assert.ok(length <= (d.id === FAR_BUILDING ? FAR_BUILDING_WALK_LIMIT : DOOR_WALK_LIMIT), `${d.role} at ${d.id}: ${length}`);
     assert.ok(legLength(d.role, "seat", d.id) > length);
     const before = out.at(-2)!;
     assert.equal(before.x, TOOL_STREET.walkX);
@@ -162,31 +171,32 @@ test("street: the four buildings carry accent tags on their blocks", async () =>
   for (const id of ids) assert.ok(tools.filter((b) => b.accent === id).length >= 3, id);
 });
 
-test("phone: a fifth building with no visitors and no docks, standing clear of every dock", () => {
+test("phone: a fifth building for the manager, with one dock at its slot, standing clear of every other dock", () => {
   assert.equal(CAFE_BUILDING_IDS.length, 5);
-  assert.deepEqual(BUILDING_VISITORS.phone, []);
-  assert.ok(!Object.values(TOOL_BUILDINGS).includes("phone"));
+  assert.deepEqual(BUILDING_VISITORS.phone, ["manager"]);
+  assert.equal(TOOL_BUILDINGS.telegram, "phone");
   const site = TOOL_BUILDING_SITES.phone;
   assert.ok(Math.abs(site.facing - Math.PI / 2) < 1e-9);
   const f = turnedFootprint("phone");
   assert.ok(f.x1 <= TOOL_STREET.frontX + 1e-9);
-  assert.ok(f.z0 >= -5.6 - 1e-9);
-  assert.ok(turnedFootprint("square").z0 - f.z1 >= 0.2 - 1e-9);
-  assert.deepEqual(site.docks ?? {}, {});
+  assert.ok(f.z1 <= TOOL_STREET.farWalk.z1);
+  assert.ok(drawnFootprint("phone").z0 - drawnFootprint("calendar").z1 >= 0.9 - 1e-9);
+  assert.deepEqual(Object.keys(site.docks ?? {}), ["manager"]);
   assert.ok(site.height <= 3.1);
   assert.ok(site.sign[1] >= CAFE_DOCK.minSignHeight);
   assert.ok(site.sign[0] <= TOOL_STREET.frontX + 0.25);
   const stand = cafeBuildingStand(site);
   assert.equal(stand[0], TOOL_STREET.dockX);
   assert.ok(stand[0] >= TOOL_STREET.farWalk.x0 && stand[0] <= TOOL_STREET.farWalk.x1);
-  assert.ok(stand[2] >= TOOL_STREET.z0 - 1.5 && stand[2] <= TOOL_STREET.z1);
+  assert.ok(stand[2] >= TOOL_STREET.z0 && stand[2] <= TOOL_STREET.z1);
   for (const id of ids) {
     const box = turnedFootprint(id);
     assert.ok(!(stand[0] > box.x0 && stand[0] < box.x1 && stand[2] > box.z0 && stand[2] < box.z1), id);
   }
-  for (const d of dockPoints) assert.ok(Math.hypot(d.at[0] - stand[0], d.at[2] - stand[2]) >= 0.8 - 1e-9, `${d.role}@${d.id}`);
+  for (const d of dockPoints.filter((p) => p.id !== "phone")) assert.ok(Math.hypot(d.at[0] - stand[0], d.at[2] - stand[2]) >= 0.8 - 1e-9, `${d.role}@${d.id}`);
+  assert.deepEqual(cafeBuildingDock(site, "manager"), stand);
   for (const role of ["analyst", "scout_1", "checker"] as const) assert.deepEqual(cafeBuildingDock(site, role), stand);
-  assert.ok(stand[2] < -3.65);
+  assert.ok(stand[2] > drawnFootprint("calendar").z1);
 });
 
 test("phone: the accent is at least 30 degrees of hue from the working accent and the night accent", () => {

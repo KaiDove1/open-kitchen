@@ -26,15 +26,15 @@ type Prop = (typeof PROPS)[number];
 const TOGGLES: Prop[] = ["radio", "lamp", "blinds"];
 const RETURNS: Prop[] = ["cup", "cookie-jar", "plant", "bell", "vacuum", "clock"];
 const HINTS: Record<string, { x: number; y: number }> = {
-  switch: { x: 314, y: 176 },
-  cup: { x: 413, y: 155 },
-  radio: { x: 356, y: 167 },
-  "cookie-jar": { x: 389, y: 185 },
-  clock: { x: 344, y: 143 },
-  bell: { x: 425, y: 230 },
-  blinds: { x: 512, y: 167 },
-  plant: { x: 623, y: 305 },
-  vacuum: { x: 575, y: 311 },
+  switch: { x: 389, y: 206 },
+  cup: { x: 476, y: 188 },
+  radio: { x: 428, y: 200 },
+  "cookie-jar": { x: 455, y: 215 },
+  clock: { x: 416, y: 179 },
+  bell: { x: 488, y: 260 },
+  blinds: { x: 563, y: 206 },
+  plant: { x: 662, y: 329 },
+  vacuum: { x: 617, y: 332 },
 };
 
 const canvas = (p: Page) => p.getByTestId(CAFE_TEST_IDS.canvas);

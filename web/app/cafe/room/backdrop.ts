@@ -89,7 +89,6 @@ export function buildBackdrop(): { blocks: Block[]; bulbs: Block[] } {
   rotunda(p);
 
   tree(p, X0 - 1.6, -3.0, true, 0);
-  tree(p, X0 - 1.6, 2.9, false, 1);
   [-3.4, 3.8].forEach((x, i) => tree(p, x, Z0 - 1.2, false, i + 2));
   streetLamp(p, bulbPen, X0 - 0.6, -1.0);
   streetLamp(p, bulbPen, X0 - 0.6, 3.6);
