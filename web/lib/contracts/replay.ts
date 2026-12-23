@@ -46,6 +46,8 @@ export const REPLAY_LIMITS = {
   maxEvents: 5000,
   // A quiet stretch between two events longer than this (mission time, ms) is shortened to exactly this.
   gapCapMs: 10_000,
+  phoneWalkMs: 2500,
+  phonePauseMs: 1500,
 } as const;
 
 // Playback speeds: plain multipliers on the compressed timeline. 20x is the step 11 "done when" speed.
@@ -96,6 +98,7 @@ export const REPLAY_TOOLS = [
   "web_fetch",
   "save_lead",
   "save_menu_item",
+  "telegram",
 ] as const;
 export type ReplayTool = (typeof REPLAY_TOOLS)[number];
 
@@ -201,7 +204,7 @@ export type ReplayTimeline = {
   eventIds: string[]; // same order as ReplayBundle.events
   replayMs: number[]; // per event, compressed time from the first event; non-decreasing
   missionMs: number[]; // per event, real (running-max) time from the first event; non-decreasing
-  durationMs: number; // replayMs of the last event (0 for 0 or 1 events); speed 1x plays this long
+  durationMs: number; // replayMs of the last event (0 for 0 or 1 events), plus a phone-call tail when the last event is a telegram event; speed 1x plays this long
   realDurationMs: number; // missionMs of the last event: the real mission length, shown too
   skippedMs: number; // realDurationMs - durationMs: the waiting that was cut ("skipped N of waiting")
 };

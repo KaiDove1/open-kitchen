@@ -721,22 +721,21 @@ Run D (route, facing, camera).
 ### 9.14 A fifth tool building, "phone" (2026-12-18, follow-up 6, D-053)
 
 Kai asked for a futuristic telephone pole and a phone booth. cafe-builder built them as a fifth tool building, "phone".
-It is a placeholder for a future phone tool: no agent visits it. The plan is in `docs/WEB.md` "Cafe follow-up 6".
+It began as a placeholder with no visitors; since D-056 the manager visits it (section 9.15). The plan is in `docs/WEB.md` "Cafe follow-up 6".
 
-- **Site.** It replaces the last west backdrop building. Position `[-11.8, 0, -4.5]`, facing pi/2, footprint `[1.2, 1.6]`
-  (x -12.4 to -11.2, z -5.3 to -3.7).
+- **Site.** It replaces the last west backdrop building. Position first `[-11.8, 0, -4.5]` (footprint z -5.3 to -3.7); moved by the street spacing of 2026-12-21 to z 9.93, the far end of the street (see 9.15). Facing pi/2, footprint `[1.2, 1.6]`.
 - **Pole.** A futuristic telephone pole. It first stood at x -11.4, z -5.0. By Kai's choice on 2026-12-18 it moved to beside
   the red post box at the cafe's front-door corner, at `TELEPHONE_POLE` (x -6.5, z 4.1) in `layout.ts`, with two cables to the
   cafe roof edge (x -5.55). It has a thicker shaft, glowing lime bands at y 1.2 and 2.2, a crossarm with three glowing nubs
   at y 2.7, and a tilted holo dish up to about 3.08 m. `TELEPHONE_POLE_HALF` (x 1, z 0.4) is its footprint half-size
   (shaft, crossarm and cable start), used by the street test.
-- **Booth.** Glass, at z -4.6 to -3.7, with a handset and a holo screen inside.
-- **Slot and sign.** One slot (the site's stand) at `[-10.6, 0, -3.95]`, set with the new optional `slotZ` on `ToolSpot`.
-  `docks` is `{}` and `BUILDING_VISITORS.phone` is `[]`, so no agent walks there. The sign is at z -3.95. The accent is
+- **Booth.** Glass, first at z -4.6 to -3.7 (it moved with the site), with a handset and a holo screen inside.
+- **Slot and sign.** One slot (the site's stand), first at `[-10.6, 0, -3.95]`, now at z 10.48 (`slotZ`), set with the new optional `slotZ` on `ToolSpot`.
+  It began with `docks` `{}` and `BUILDING_VISITORS.phone` `[]`; since D-056 the manager has the dock (9.15). The sign was at z -3.95 and moved with the site. The accent is
   `cafeBuildingAccent.phone` `#a0ad4a` (pixel colour `signal` `#b9c94a`).
 - **Street changes.** `TOOL_STREET.farWalk` z0 is now -5.6. The near-pavement tree moved from z -2.3 to -3.0 so it does not
   hide a robot at the slot.
-- **Cameras.** No reframe. Draw calls did not change from the cafe-builder's own count (line 49 and pixel 58 on /cafe).
+- **Cameras.** No reframe at the time (2026-12-18; the 2026-12-21 respacing was framed again by cafe-builder). Draw calls did not change from the cafe-builder's own count (line 49 and pixel 58 on /cafe).
 - **Street layout note.** Section 9.13 lists four buildings. The street now has five; the others are unchanged.
 
 web-qa results for follow-ups 4 and 5 (headless, software GL, busiest moment). These replace the older "measured" lines in
@@ -751,10 +750,9 @@ web-qa results for follow-ups 4 and 5 (headless, software GL, busiest moment). T
 Section 9.13 and 9.14 give the first street numbers; these replace them where they differ.
 - **Respacing.** Each building has a `TOOL_SPOTS` entry (centre z, reach, sign height and reach) and a `DOCK_ZS` entry (dock
   z values in `BUILDING_VISITORS` order) in `layout.ts`: Square z -2.2 (docks -1.4, -2.2, -3.0), Web 0.8 (2.0, 1.2, 0.4, -0.4),
-  Weather 3.35 (3.35), Calendar 5.65 (5.65), Phone -4.8 (slot z -4.25, no docks). `BUILDING_SCALE` (1.35) moved from
+  Weather 3.35 (3.35), Calendar 5.65 (5.65), Phone -4.8 (slot z -4.25, no docks). These numbers are from 2026-12-18; the street was respaced on 2026-12-21: Square -3.95 (docks -2.8, -3.6, -4.4), Web -0.1 (1.1, 0.3, -0.5, -1.3), Weather 3.4, Calendar 6.63, Phone 9.93 (slot 10.48, manager dock), `TOOL_STREET.z1` 12.2. `BUILDING_SCALE` (1.35) moved from
   `toolBuildings.ts` to `layout.ts`. `TOOL_STREET.z1` changed from 6.5 to 7.2 (the road and near pavement run further
-  south). The gaps are limited by the 9 m walk cap: a path from the door to any dock must stay within it, so the buildings
-  cannot be spread further.
+  south). At that time the gaps were limited by a 9 m walk cap. Now the cap is 10 m for every building except the far phone booth, which has 14 m (9.15).
 - **Street decor.** `STREET_DECOR` in `layout.ts` is the list (kind, position, optional turn): trees, lamp posts, a bike rack,
   bollards, a bin and a bench on the far and near strips. `web/app/cafe/room/streetDecor.ts` has one small maker per kind and
   places every item. Kinds: tree, planter, bench, bikeRack, bollards, lampPost, bin.
@@ -851,6 +849,25 @@ hands and digits in Eastern Time, and for a matcha set behind the manager.
 - **Tests.** `cafe-clock.spec` pins UTC instants (10:10 EDT in June, 10:10 EST in January) and checks a Tokyo browser
   still shows Eastern Time.
 
+### 2026-12-19: more room between the street buildings
+
+- **Why.** The buildings are drawn at BUILDING_SCALE 1.35, but the old layout and its test measured unscaled footprints
+  0.2 m apart, so the drawn gaps were only 0.05 to 0.17 m. The test now measures the scaled footprints and needs at least
+  0.9 m. The buildings keep their size; they moved apart (about 1 m of visible gap between each pair).
+- **New order along the street.** Square, Web, Weather, Calendar, then the phone booth at the far end. The phone moved from
+  the cafe-back end (z -4.8) to the end (z 9.93, stand at z 10.48), because the cross street runs at the old spot and the
+  nine docks must stay close to the door. The street (`TOOL_STREET` z1 12.2, far sidewalk to z 11.9) and the street decor
+  were extended and moved into the gaps between docks so nothing stands on a dock.
+- **Walk limit raised from 9 m to 10 m.** Five buildings with 1 m gaps need about 16 m of street; with the door at z 1.0 the
+  furthest dock (Square at z -4.4, Calendar at z 6.63) is about 9.9 m of walking from the door. Docks inside a building
+  were also shifted toward the door end to keep it under 10 m. Docks may now sit on the far sidewalk anywhere in its z range,
+  not only in front of the road.
+- **Cameras.** The street is now about 16 m long, so the Phone chip fell off the default frames. `cameraFrame.ts` moved both
+  targets about 2 m up the street and zoomed out about 20 percent (pixel position and target, line fit width 22.4 and
+  height 14.7).
+- **Tree removed.** The backdrop tree at (-7.1, 2.9), 1.3 m from the telephone pole (-6.5, 4.1), next to the door. The near
+  strip tree at the old z 6.95 was a different, farther tree and stays (now at z 11.7, the end of the strip).
+
 ## Sources
 - Blender glTF exporter options for 5.2: https://github.com/KhronosGroup/glTF-Blender-IO/blob/blender-v5.2-release/addons/io_scene_gltf2/__init__.py
 - npm registry (`npm view`), 2026-12-16: https://www.npmjs.com/package/three, https://www.npmjs.com/package/@react-three/fiber,
@@ -863,3 +880,32 @@ hands and digits in Eastern Time, and for a matcha set behind the manager.
 - Blender 5.2 LTS: https://www.blender.org/releases/5-2/
 - three.js `AnimationAction` and `SkeletonUtils`: https://threejs.org/docs/
 - Asset pages: linked in section 3 tables. Poly Pizza licence mix: https://app.cinevva.com/guides/free-3d-model-sites
+
+### 9.15 The manager calls from the phone booth (2026-12-21, D-056)
+
+When a mission ends the worker texts Kai on Telegram and logs a `tool_call` then a `tool_result` for tool `telegram`,
+both by agent "manager". The cafe view now shows this as a trip.
+
+- `telegram` is in `REPLAY_TOOLS`; `TOOL_BUILDINGS.telegram` is `"phone"`; `BUILDING_VISITORS.phone` is `["manager"]`.
+- The phone has one dock at the booth slot, z 10.48 (`DOCK_ZS.phone` in `layout.ts`).
+- The timeline needed one change. `visit()` already works for any character, so the `tool_call` sends the manager away
+  to the phone. Nobody else logs a `task_finished` for the manager, so the matching `telegram` `tool_result` brings it
+  back (it walks in as "back with results"). If the replay ends first, the mission-end rule brings it back as for
+  everyone.
+- The walk from the door to the booth is about 13.8 m, longer than the 10 m limit for the other docks, because the
+  booth is at the far end of the street. The street test names two limits, `DOOR_WALK_LIMIT` (10 m) and
+  `FAR_BUILDING_WALK_LIMIT` (14 m, phone only). Every walk takes the same time, so the speed is distance divided by
+  walk time: the longer street makes the walker cover more metres in that time, nothing is special about the manager.
+- The worker logs the call and the result back to back (a few ms apart; demo has no network call) and they are the
+  last events of a mission. A walk is capped by the gap to its next state change and by the end of the replay, so the
+  trip would have shrunk to nothing. The replay clock (`buildTimeline` in `lib/replay/timeline.ts`) now holds time for
+  it: at least `phoneWalkMs + phonePauseMs` (2.5 s + 1.5 s) after a telegram call, at least `phoneWalkMs` (2.5 s)
+  after a telegram result, and the same added to `durationMs` when such an event is the last one. At 1x the manager
+  walks out for 2.5 s, stands at the booth for 1.5 s, and walks back for 2.5 s. At faster speeds the walk is capped by
+  the gap like every other walk. `REPLAY_LIMITS.phoneWalkMs` must equal `CAFE_TIMING.walkRealMs` (a unit test checks it).
+  This lengthens the ops timeline by up to 4 s for a mission that ends with a text.
+- The test margin in `cafe-trips.test.ts` (web leg longer than square leg minus N) went from 3 to 5 because the Square
+  docks moved in the respacing (z -2.8, -3.6, -4.4 instead of -1.4, -2.2, -3.0), so the Square walk got longer.
+- The demo bundle has no telegram event. It is generated by `npm run demo:export` from a recorded mission and marked
+  "do not edit"; a hand-added event would not be a recording. Re-export after a demo mission that logs the pair
+  (sent false, reason "demo") and the demo shows the call.

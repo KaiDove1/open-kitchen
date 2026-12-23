@@ -430,8 +430,8 @@ test("a scout standing at the Web building can be clicked on the canvas, which o
   const canvas = page.getByTestId(CAFE_TEST_IDS.canvas);
   const box = (await canvas.boundingBox())!;
   let opened = false;
-  for (let fy = 0.1; fy < 0.95 && !opened; fy += 0.05) {
-    for (let fx = 0.05; fx < 0.95 && !opened; fx += 0.05) {
+  for (let fy = 0.1; fy < 0.95 && !opened; fy += 0.025) {
+    for (let fx = 0.05; fx < 0.95 && !opened; fx += 0.025) {
       await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy);
       opened = (await staff(page, "scout_1").getAttribute("aria-pressed")) === "true";
     }

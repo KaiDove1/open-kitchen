@@ -374,6 +374,9 @@ export function buildCafeTimeline(bundle: ReplayBundle, timeline: ReplayTimeline
         if (own !== null && building !== null) visit(INDEX_OF_ROLE[own], building);
         break;
       }
+      case "tool_result":
+        if (own === "manager" && e.tool === "telegram" && cur[INDEX_OF_ROLE.manager].state === "away") returnIn(manager);
+        break;
       default:
         break;
     }

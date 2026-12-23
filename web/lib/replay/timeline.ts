@@ -6,7 +6,17 @@ import { REPLAY_LIMITS } from "../contracts/replay.ts";
 // events: id ascending (as the bundle sends them). Timestamps can go backwards between rows written by different
 // connections, so mission time is the RUNNING MAXIMUM of createdAt. An unparseable createdAt counts as the previous
 // event's time (gap 0). Gaps longer than REPLAY_LIMITS.gapCapMs are shortened to it.
-export function buildTimeline(events: readonly Pick<ReplayEvent, "id" | "createdAt">[]): ReplayTimeline {
+type TimelineEvent = Pick<ReplayEvent, "id" | "createdAt"> & Partial<Pick<ReplayEvent, "type" | "tool">>;
+
+const isTelegram = (e: TimelineEvent | undefined, type: "tool_call" | "tool_result"): boolean => e?.type === type && e.tool === "telegram";
+
+function phoneHoldAfter(e: TimelineEvent | undefined): number {
+  if (isTelegram(e, "tool_call")) return REPLAY_LIMITS.phoneWalkMs + REPLAY_LIMITS.phonePauseMs;
+  if (isTelegram(e, "tool_result")) return REPLAY_LIMITS.phoneWalkMs;
+  return 0;
+}
+
+export function buildTimeline(events: readonly TimelineEvent[]): ReplayTimeline {
   const times = events.map((e) => Date.parse(e.createdAt));
   const base = times.find((t) => Number.isFinite(t));
   const eventIds: string[] = [];
@@ -20,16 +30,17 @@ export function buildTimeline(events: readonly Pick<ReplayEvent, "id" | "created
     if (Number.isFinite(t)) runningMax = runningMax === null ? t : Math.max(runningMax, t);
     const mission = runningMax === null || base === undefined ? 0 : runningMax - base;
     const gap = Math.max(0, mission - prevMission);
-    const replay = i === 0 ? 0 : prevReplay + Math.min(gap, REPLAY_LIMITS.gapCapMs);
+    const replay = i === 0 ? 0 : prevReplay + Math.max(Math.min(gap, REPLAY_LIMITS.gapCapMs), phoneHoldAfter(events[i - 1]));
     eventIds.push(events[i].id);
     missionMs.push(mission);
     replayMs.push(replay);
     prevMission = mission;
     prevReplay = replay;
   }
-  const durationMs = replayMs.length > 1 ? replayMs[replayMs.length - 1] : 0;
+  const lastReplay = replayMs.length > 1 ? replayMs[replayMs.length - 1] : 0;
+  const durationMs = lastReplay + phoneHoldAfter(events[events.length - 1]);
   const realDurationMs = missionMs.length > 1 ? missionMs[missionMs.length - 1] : 0;
-  return { eventIds, replayMs, missionMs, durationMs, realDurationMs, skippedMs: realDurationMs - durationMs };
+  return { eventIds, replayMs, missionMs, durationMs, realDurationMs, skippedMs: Math.max(0, realDurationMs - durationMs) };
 }
 
 // How many events are shown at replay time t (ms): those with replayMs <= t, in order. Binary search.

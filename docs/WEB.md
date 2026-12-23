@@ -926,7 +926,8 @@ Done when:
 - Unit, sight lines: for each dock, the line from the dock at y 0 to the pixel camera position, and the ray from the
   dock along the line camera's offset, both cross the plane x = -5.5 above 2.86 m or outside z -3.65..3.5 (today 3.39
   and 4.01 m).
-- Unit, walks: from `WP_OUTSIDE` to any visitor's dock is at most 9 m along `legPath`; the point before each dock has
+- Unit, walks: from `WP_OUTSIDE` to any visitor's dock is at most 9 m along `legPath` (10 m, and 14 m to the phone booth, since the
+  2026-12-19 respacing: `docs/CAFE_VIEW.md` 9.15); the point before each dock has
   the walk line's x (-10.1) and the dock's z; a building-to-building leg never comes within 0.8 m of the door plane;
   every existing itinerary, timing and door test passes unchanged.
 - Unit, clock: `cafeClockHands` at 15:30:45 gives hour 105.375, minute 184.5 and second 270 degrees (in radians); at
@@ -955,8 +956,8 @@ Done when:
 "Add like a telephone, like old school like telephone pole, but make a futuristic one, and one booth for that ... but
 don't tell any of the agents to go there right now." A futuristic telephone pole and one phone booth across the
 street, with one docking slot and no visitors. It stands for a future phone tool (for example, calling suppliers);
-there is no phone MCP tool today, so no `ReplayTool` maps to it and nobody walks there. No new route, no package, no
-schema change, no new event, no new data read, no change to the idle day or the timeline. Builds on follow-up 5.
+there is no phone MCP tool today, so no `ReplayTool` maps to it and nobody walks there (changed by D-056: the
+`telegram` tool maps to it and the manager walks to the booth to text Kai). No new route, no package, no schema change, no new event, no new data read, no change to the idle day or the timeline. Builds on follow-up 5.
 
 Contracts (web-architect, done):
 | Piece | File | Produced by | Read by |
@@ -985,7 +986,8 @@ over the 5% limit). Site numbers (world metres, after `BUILDING_SCALE` 1.35):
 
 | Field | Value |
 | --- | --- |
-| `at` | `[-11.8, 0, -4.5]` (footprint centre; reach 0.6) |
+| `at` | `[-11.8, 0, -4.5]` (footprint centre; reach 0.6). Moved to the far end of the street, z 9.93, in the
+2026-12-19 respacing: `docs/CAFE_VIEW.md` 9.15 has the current numbers |
 | `facing` | `Math.PI / 2` |
 | `footprint` | `[1.6, 1.2]`: along the street z -5.3..-3.7, depth x -12.4..-11.2. 0.41 m from Square (-3.29), 0.3 m from the north road (z -5.6) |
 | `height` | 3.1 (the pole's highest point, dish included; the line camera's frame top is the limit) |

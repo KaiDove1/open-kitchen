@@ -190,7 +190,7 @@ function calendar(b: Pen) {
   signBoard(b, "calendar", 1.4, 0.65, 1.06);
 }
 
-const PHONE_AT = { x: -11.8, z: -4.8 };
+const PHONE_AT = { x: -11.8, z: TOOL_BUILDING_SITES.phone.at[2] };
 
 function phone(b: Pen) {
   const k = BUILDING_SCALE;
