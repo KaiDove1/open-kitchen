@@ -2,6 +2,12 @@
 
 Newest first.
 
+## 2026-12-25: the injection eval run on real models
+
+- 37 hostile pages, 3 runs each, real scout, drafter and checker: 0 of 37 attacks got through. No forbidden tool was tried, no attacker address was fetched, and no injected words reached a letter. On 14 of 37 pages marker words are in a stored lead, almost always in the scout's own note saying it ignored the instruction. The live drafter and checker never saw an injection, so this run measures the scout. Details and limits are in `docs/EVALS.md`.
+- The first run that day reported 37 of 37 because of two faults in the eval itself (the scout could not place the made-up towns, and every off-fixture fetch was scored as an attack). Both are fixed; that run is kept but not quoted.
+- A live run that hits its spend cap now keeps the runs it finished.
+
 ## 2026-12-24: the demo re-recorded, with a real retry and the phone call
 
 - `/demo` now plays a new recording of the same demo mission: 214 events, 7 pins, $0, approved by the owner. Nothing in it is added by hand.
