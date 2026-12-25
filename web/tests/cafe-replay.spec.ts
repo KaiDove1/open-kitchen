@@ -19,6 +19,7 @@ import {
   type CfSeed,
 } from "./helpers/seed";
 import { pixelArtByDefault } from "./helpers/art";
+import { hookScenes, pinIdleDayTime } from "./helpers/cafeScene";
 pixelArtByDefault(test);
 
 // Step 12 (D-041): the cafe view of /ops/[id]/replay. Demo data only ($0: stored rows, no model). Needs the dev server
@@ -551,7 +552,7 @@ async function shot(page: Page, t: number): Promise<Buffer> {
   return page.locator("canvas").screenshot({ style: HIDE_BUBBLE, animations: "disabled" });
 }
 
-test("the picture: the scout leaves the room, the pin shows on the wall map, the scout walks back in", async ({ page }) => {
+async function openStillCafe(page: Page) {
   await page.addInitScript(() => {
     const RealDate = Date;
     const fixed = new RealDate(2026, 5, 15, 10, 10, 0).getTime();
@@ -566,23 +567,31 @@ test("the picture: the scout leaves the room, the pin shows on the wall map, the
     }
     window.Date = FixedDate as DateConstructor;
   });
+  await hookScenes(page);
   await openCafe(page);
   await expect(page.locator("canvas")).toHaveCount(1, { timeout: 40_000 });
   await page.waitForTimeout(1500);
+  await pinIdleDayTime(page, 5000, 0.001);
+}
+
+test("the picture: the scout leaves the room and walks back in", async ({ page }) => {
+  await openStillCafe(page);
   const seated = await shot(page, tl.replayMs[EV.scoutOut]); // scout just started its walk: still at the desk
   const gone = await shot(page, tl.replayMs[EV.scoutOut] + 3000); // 1x walk is 2.5 s: outside, not drawn
   expect(gone.equals(seated), "the scout should leave the picture").toBe(false);
-  // the pin: 1 ms before and at the finding event. The scout is outside both times, so only the pin differs.
+  const door = await shot(page, tl.replayMs[EV.scoutBack]);
+  const home = await shot(page, tl.replayMs[EV.scoutBack] + 2600);
+  expect(home.equals(door), "the scout should walk in").toBe(false);
+});
+
+test("the picture: the lead's pin shows on the wall map and seeking back hides it", async ({ page }) => {
+  await openStillCafe(page);
   const before = await shot(page, tl.replayMs[EV.finding] - 1);
   const after = await shot(page, tl.replayMs[EV.finding]);
   expect(after.equals(before), "the lead's pin should appear on the wall map").toBe(false);
   // seek back: the pin is gone again, byte for byte the same picture as before it appeared
   const again = await shot(page, tl.replayMs[EV.finding] - 1);
   expect(again.equals(before), "seeking back should hide the pin again").toBe(true);
-  // the scout walks back in: 1 ms after its task_finished it is at the door; 2.5 s later it sits at its desk
-  const door = await shot(page, tl.replayMs[EV.scoutBack]);
-  const home = await shot(page, tl.replayMs[EV.scoutBack] + 2600);
-  expect(home.equals(door), "the scout should walk in").toBe(false);
 });
 
 test("the picture: the handoff line is drawn for 2 s of replay time after the handoff, then is gone", async ({ page }) => {

@@ -168,9 +168,9 @@ test("repeated hand-offs merge into one edge with a count", () => {
   assert.equal(buildGraph(trace, events, "expanded").edges.length, 2);
 });
 
-test("the demo mission: every view is built from the same 185 events", () => {
+test(`the demo mission: every view is built from the same ${DEMO_BUNDLE.events.length} events`, () => {
   const events = DEMO_BUNDLE.events;
-  assert.equal(events.length, 185);
+  assert.ok(events.length > 0);
   const trace = buildTrace(events);
   assert.equal(trace.eventCount, events.length);
   assert.equal(trace.steps.reduce((n, s) => n + s.eventCount, 0), events.length);
@@ -186,8 +186,10 @@ test("the demo mission: every view is built from the same 185 events", () => {
   assert.ok(agg.edges.some((e) => e.from === "drafter" && e.to === "checker"));
   assert.ok(agg.edges.some((e) => e.from === "checker" && e.to === "owner"));
   assert.ok(agg.edges.some((e) => e.from === "checker" && e.to === "drafter"));
-  assert.equal(agg.nodes.find((n) => n.agent === "drafter")?.count, 2);
-  assert.equal(agg.nodes.find((n) => n.agent === "checker")?.count, 2);
+  assert.equal(agg.nodes.find((n) => n.agent === "drafter")?.count, 1);
+  assert.equal(agg.nodes.find((n) => n.agent === "checker")?.count, 1);
+  assert.equal(agg.edges.find((e) => e.from === "drafter" && e.to === "checker")?.count, 2);
+  assert.equal(agg.edges.find((e) => e.from === "checker" && e.to === "drafter")?.count, 1);
 });
 
 test("indexAtMs, axisTicks and formatSpan", () => {

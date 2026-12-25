@@ -2,6 +2,7 @@
 
 Run from agents/:   python -m cafe_agents.worker          real scout runs (spends money, within the limits)
                     python -m cafe_agents.worker --fake   a made-up run that costs $0 (for testing the page)
+                    python -m cafe_agents.worker --fake --seed-retry   the same, and the checker sends draft 1 back once
 
 Why a worker and not the website starting Python itself: the website never holds the model API key, runs
 can't overlap (so the overall spend guard sees every earlier run), and Kai decides when it is switched on.
@@ -21,7 +22,7 @@ IDLE_EXIT_S = 15 * 60
 MAX_AGE_MIN = 10   # a mission queued longer ago than this is cancelled, never started
 
 
-def run_once(conn, fake: bool) -> bool:
+def run_once(conn, fake: bool, seed_retry: bool = False) -> bool:
     """Clean up stuck and stale missions, then claim and run one. Returns True if a mission ran."""
     for mission_id in db.fail_stuck(conn):
         db.log_event(conn, mission_id, "manager", "error",
@@ -45,7 +46,7 @@ def run_once(conn, fake: bool) -> bool:
     try:
         # A demo mission whose request says "seed wrong number" shows the checker catching a planted bug ($0).
         seed = use_fake and "seed wrong number" in mission["prompt"].lower()
-        client = FakeClient(seed_wrong_number=seed) if use_fake else real_client()
+        client = FakeClient(seed_wrong_number=seed, claim_once=seed_retry) if use_fake else real_client()
         result = run_mission(conn, mission["id"], mission["prompt"], client)
         print(f"  done: {len(result.leads)} leads, {len(result.scores)} scored, ${result.spent_usd:.4f}")
     except BaseException as exc:   # anything, Ctrl+C included: never leave the mission "running"
@@ -70,13 +71,13 @@ def _mark_failed(conn, mission_id: str, exc: BaseException) -> None:
     db.log_event(conn, mission_id, "manager", "error", f"Mission failed: {type(exc).__name__}")
 
 
-def main(fake: bool) -> None:
+def main(fake: bool, seed_retry: bool = False) -> None:
     print(f"Worker started ({'demo, $0' if fake else 'real runs'}). Waiting for missions; Ctrl+C to stop.")
     idle_since = time.monotonic()
     with db.connect() as conn:
         db.require_schema(conn)
         while time.monotonic() - idle_since < IDLE_EXIT_S:
-            if run_once(conn, fake):
+            if run_once(conn, fake, seed_retry):
                 idle_since = time.monotonic()
             else:
                 time.sleep(POLL_S)
@@ -86,4 +87,7 @@ def main(fake: bool) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--fake", action="store_true", help="made-up runs that cost $0")
-    main(parser.parse_args().fake)
+    parser.add_argument("--seed-retry", action="store_true",
+                        help="demo runs only: the checker sends the first draft back once")
+    args = parser.parse_args()
+    main(args.fake, args.seed_retry)

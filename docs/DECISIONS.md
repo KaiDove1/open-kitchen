@@ -752,6 +752,9 @@ Status is **made** unless marked **proposed** (waiting for Kai).
   re-exported: 174 events, ending with the owner's `approval_decided` event, status done, cost $0. Because the
   approval came about 3 hours after the run, the page's "real mission length" includes that wait; the approved line
   says so. Still open: the README cold read and the video, so step 13 stays unticked.
+- **Update (2026-12-24):** the demo was re-recorded as a new mission (`b6ea8449-e5d3-4b85-a0da-a2e446aabed9`, 214
+  events, 7 pins, done, $0). Kai said yes in chat and Claude pressed Approve on the local ops page, so the 3 hour wait
+  above no longer applies: the approval came about half a minute after the run. See D-057.
 
 ## D-043: the checker's claim check moves from Haiku 5.5 to Opus 5.5 (2026-12-17, approved by Kai)
 
@@ -826,6 +829,7 @@ Status is **made** unless marked **proposed** (waiting for Kai).
   to the Square building. The demo bundle was recorded before D-049, so it has no pricer tool events and on `/demo`
   the pricer stays seated. The approved demo mission was recorded before `weather_forecast`
   existed, so on `/demo` nobody visits the weather building until a new demo mission is recorded and approved.
+  (Update 2026-12-24: that mission was recorded and approved, D-057. It has pricer and `weather_forecast` calls.)
 
 ## D-046: structured outputs for the analyst's write-up and the checker's claim check (2026-12-17, approved by Kai)
 
@@ -1004,10 +1008,11 @@ Status is **made** unless marked **proposed** (waiting for Kai).
   change, no event, no new data read, no new route.
 - **Contracts and plan:** `docs/WEB.md` section 1, "Cafe follow-up 6". `CAFE_BUILDING_IDS`, `BUILDING_SIGNS`,
   `BUILDING_VISITORS` in `web/lib/contracts/cafe.ts`; `cafeBuildingAccent` in `web/lib/theme.ts`.
-## D-054: the database enforces the append-only event log (2026-12-19, proposed: waits on Kai)
+## D-054: the database enforces the append-only event log (2026-12-19, approved by Kai 2026-12-24, applied)
 
-- **Status:** the migration ships on branch `swarm-2026-12-19` for review and is not applied to the hosted database
-  until Kai approves.
+- **Status:** approved by Kai on 2026-12-24 and applied to the hosted database that day with
+  `agents/scripts/apply_schema.py`. Before that (from 2026-12-19) it was proposed: the migration shipped on branch
+  `swarm-2026-12-19` for review and was not applied.
 - **Context:** D-004 says `events` rows are never updated or deleted, but that was only a rule in a comment. The
   database allowed both, and `ON DELETE CASCADE` from `missions` meant deleting one mission silently erased its whole
   trail. `agents/scripts/check_db.py` did exactly that after each run.
@@ -1074,3 +1079,21 @@ Status is **made** unless marked **proposed** (waiting for Kai).
   moved to the far end of the street; the manager's walk there is up to 14 m, the only one over the 10 m limit.
 - **Not in v1:** approving or rejecting by reply. A reply would let anyone holding Kai's unlocked phone approve a
   send or a spend, so approvals stay on the ops page until that is designed.
+- **Update (2026-12-24):** the demo was re-recorded and now holds the `telegram` pair (nothing sent), so `/demo` shows
+  the call (D-057).
+
+## D-057: the demo's checker retry is recorded, not spliced: worker `--seed-retry` (2026-12-24)
+
+- **Context:** since 2026-12-19 (commit `43d3772`) the demo bundle showed the checker sending a draft back. That
+  sequence was invented text spliced into the recorded bundle by hand (174 events became 185). Its "under $4" against
+  "$4.25" problem never happened in any run.
+- **Decision:** `python -m cafe_agents.worker --fake --seed-retry` makes the fake model's claim check report one
+  made-up claim, once. The checker sends draft 1 back, the drafter writes attempt 2 and the checker passes it. The demo
+  was recorded this way, and nothing in the bundle is edited by hand.
+- **Why:** a demo that calls itself a recording should be one.
+- **What is still staged:** the claim itself is planted by the fake model. The retry path through the graph, the checker
+  and the event log is the real code. It does not show that any model catches claims; that is the eval (D-039).
+- **Limits:** only the `FakeClient` has the switch, so a real run cannot use it (`agents/cafe_agents/fake_model.py`).
+  Test: `agents/tests/test_checker.py`, `test_a_claim_reported_once_is_fixed_by_one_retry`.
+- **Alternatives:** keep the splice (not a recording); record a run with no retry (the demo would not show one agent
+  sending work back to another).

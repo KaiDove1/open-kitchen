@@ -2,7 +2,11 @@ import { test, expect, type Page } from "@playwright/test";
 import { DEMO_BUNDLE } from "../lib/demo/demoBundle";
 import { DEMO_TEST_IDS, DEMO_TEXT, demoCostText, demoPagePath } from "../lib/contracts/demo";
 import { CAFE_ROLES, CAFE_TEST_IDS, CAFE_TEXT, cafeStaffTestId } from "../lib/contracts/cafe";
-import { REPLAY_TEXT } from "../lib/contracts/replay";
+import { REPLAY_LIMITS, REPLAY_TEXT } from "../lib/contracts/replay";
+import { buildCafeTimeline, cafeFrameAt } from "../lib/cafe/cafeTimeline";
+import { placementAt } from "../lib/cafe/placement";
+import { buildTimeline } from "../lib/replay/timeline";
+import { agentPoints, nearest, openScenePage, waitFrames } from "./helpers/cafeScene";
 
 // Step 13 (D-042): the public /demo page. Made-up demo data only. Needs the dev server on 3000 (the page itself needs
 // no database). The production check is tests/demo-production.spec.ts.
@@ -122,6 +126,44 @@ test("plays to the end in the ops view and the pause button reads Play again", a
   // restart plays again from the start
   await page.getByTestId("replay-restart").click();
   await expect(page.getByTestId("replay-play")).toHaveText(REPLAY_TEXT.pause);
+});
+
+test("cafe view: on the telegram call the manager walks to the phone booth, stands there, then walks back", async ({ page }) => {
+  const tl = buildTimeline(DEMO_BUNDLE.events);
+  const cafe = buildCafeTimeline(DEMO_BUNDLE, tl, 1);
+  const call = DEMO_BUNDLE.events.findIndex((e) => e.tool === "telegram" && e.type === "tool_call");
+  expect(call).toBeGreaterThan(0);
+  const callMs = tl.replayMs[call];
+  const managerAt = (t: number) => {
+    const c = cafeFrameAt(cafe, t).characters.find((x) => x.role === "manager")!;
+    return { ...placementAt(c, t), destination: c.destination, leg: c.leg };
+  };
+  const walking = callMs + REPLAY_LIMITS.phoneWalkMs / 2;
+  const atBooth = callMs + REPLAY_LIMITS.phoneWalkMs + REPLAY_LIMITS.phonePauseMs / 2;
+  const home = tl.replayMs[call + 1] + REPLAY_LIMITS.phoneWalkMs;
+  expect(managerAt(walking)).toMatchObject({ destination: "phone", moving: true });
+  expect(managerAt(atBooth)).toMatchObject({ moving: false, atSeat: false, leg: { to: "phone" } });
+  expect(managerAt(home)).toMatchObject({ atSeat: true });
+
+  await openScenePage(page, `${demoPagePath("cafe")}&art=pixel`);
+  await page.getByTestId("replay-speed-1").click();
+  const play = page.getByTestId("replay-play");
+  if ((await play.textContent()) === REPLAY_TEXT.pause) await play.click();
+  await expect(play).toHaveText(REPLAY_TEXT.play);
+  for (const t of [walking, atBooth, home]) {
+    await page.getByTestId("replay-scrubber").evaluate((el, v) => {
+      const input = el as HTMLInputElement;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, String(v));
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }, t);
+    const want = managerAt(t);
+    await expect
+      .poll(async () => {
+        await waitFrames(page, 5);
+        return nearest(await agentPoints(page), want.x, want.z, 0.5) !== null;
+      }, { message: `manager drawn at its ${t} ms spot`, timeout: 15_000 })
+      .toBe(true);
+  }
 });
 
 test("one <main>; headings in order; buttons have names", async ({ page }) => {

@@ -144,8 +144,8 @@ export function demoOwnerDecided(events: readonly Pick<ReplayEvent, "agent" | "t
 // The status line under the view toggle on /demo (ReplayPlayerProps.statusNote). Reads the bundle, not a fixed value.
 // - "waiting_approval": DEMO_TEXT.waitingForOwner. The run logged mission_finished; only the owner's decision is
 //   missing, and the demo says so instead of pretending it was approved.
-// - "done" with the owner's approval_decided event: DEMO_TEXT.ownerApproved. Kai approved the demo mission
-//   (2026-12-17); the line says that approving sent nothing, and that the real length includes the wait for it.
+// - "done" with the owner's approval_decided event: DEMO_TEXT.ownerApproved. The line says that
+//   approving sent nothing, and that the real length includes the wait for it.
 // - anything else (a "done" mission with no owner event): no line. The step 11 "not finished" line is never shown on
 //   /demo, because the export only accepts DEMO_ENDED_STATUSES.
 // Produced by: web-architect. Read by: web-ui (web/app/demo/DemoView.tsx passes DEMO_BUNDLE), web-qa.

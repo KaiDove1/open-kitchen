@@ -2,6 +2,13 @@
 
 Newest first.
 
+## 2026-12-24: the demo re-recorded, with a real retry and the phone call
+
+- `/demo` now plays a new recording of the same demo mission: 214 events, 7 pins, $0, approved by the owner. Nothing in it is added by hand.
+- The checker sending a draft back is now part of the recording (`worker --fake --seed-retry`, D-057). It replaces the hand-added sequence from 2026-12-19. The problem it finds is planted by the scripted model.
+- The manager walks to the phone booth at the end. It is a demo, so no text is sent.
+- The hosted database now has the lock that refuses to change or delete the event log (D-054, approved by Kai).
+
 ## 2026-12-19 (swarm): a safer database, a locked-down MCP server, offline evals and new public pages
 
 - The database now refuses to change or delete the event log, and a numbered migrations folder is applied by apply_schema.py (D-054, waiting on Kai before it touches the hosted database).

@@ -1089,3 +1089,50 @@ not tick the step, because the check is a stranger reading the README, and I hav
 mission is approved and re-exported or shown waiting, whether to show a dollar cost, and whether to keep the real
 home region on the public map. Later: an automated test for the export success path, and closing the `is_demo` and
 `DEMO_MODE` gap at step 2b.
+
+---
+
+## Re-recorded the demo with the phone call (2026-12-24, step 13 follow-up, uncommitted)
+
+**Goal.** Make `/demo` show what is built now, including the manager's phone call (D-056), with nothing added by hand.
+Step 13 stays unticked. Its check ("someone who has never seen the project understands it from the README and video
+alone") has still not been done.
+
+**What was built.**
+- `python -m cafe_agents.worker --fake --seed-retry` (`agents/cafe_agents/worker.py:90`). The fake claim check reports
+  one made-up claim, once (`agents/cafe_agents/fake_model.py:156`).
+- A test: one retry, then a pass (`agents/tests/test_checker.py:99`).
+- A new `web/lib/demo/demoBundle.ts`, written by the export script.
+
+**How to do it again.**
+1. Run `python agents/scripts/apply_schema.py` against the hosted database. Kai said yes first; this run also added the
+   event log lock (D-054).
+2. Check that the mission queue is empty. A stale demo test mission was waiting; the worker's normal 10-minute rule
+   cancelled it (`agents/cafe_agents/worker.py:22`).
+3. Create the mission with `db.create_mission(conn, "Demo: spring events in Virginia", "spring events in Virginia",
+   is_demo=True)` (`agents/cafe_agents/db.py:56`).
+4. From `agents/`, run `python -m cafe_agents.worker --fake --seed-retry`.
+5. Approve it on the local ops page. Kai said yes in chat and Claude pressed Approve.
+6. From `web/`, with the dev server on 127.0.0.1:3000, run `npm run demo:export -- <mission id>`.
+
+**Decisions.** D-057 (record the retry instead of splicing it). D-054 marked approved and applied.
+
+**Problems hit and how they were fixed.**
+- The retry in the old bundle was hand-written text spliced into a recording. Fix: the worker option above.
+- The phone-walk commit was not on `main`: pull request #2 was merged before that commit landed. Fix: it was
+  cherry-picked (copied) onto the new branch `demo-phone-call` (`e5d9f2d` became `28e5fe6`).
+
+**Measured.** Demo data only, read from the new bundle.
+- Mission `b6ea8449-e5d3-4b85-a0da-a2e446aabed9`: 214 events, 7 pins, status done, cost $0.
+- It ends: the checker asks for approval, the mission finishes, the manager makes the `telegram` call (nothing sent),
+  and the owner approves about half a minute after the run finished.
+- The bundle before it had 185 events, 11 of them added by hand, and an approval about 3 hours after the run.
+- Test results for this change are not recorded here yet.
+
+**Honest limits.** The problem the checker finds is planted by the fake model. It shows the retry path, not that a
+model catches claims. The video was not remade.
+
+**Explain it in 30 seconds.** "The demo is a recording, so everything in it should have happened. Before, I had added
+the part where the checker sends a draft back by hand. Now the scripted model plants one bad claim, the real checker
+code sends the draft back, the drafter rewrites it, and that is what got recorded. It also shows the manager going to
+the phone booth to text me, without sending anything, because it is a demo."

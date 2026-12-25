@@ -96,6 +96,16 @@ def test_an_invented_claim_is_retried_and_the_last_try_uses_the_template():
     assert [b["attempt"] for b in backs] == [2, 3] and backs[0]["problems"]
 
 
+def test_a_claim_reported_once_is_fixed_by_one_retry():
+    client = fake_model.FakeClient(delay_s=0, today=TODAY, claim_once=True)
+    state, store, manager = mission(client=client)
+    assert state["attempts"] == 2 and state["check"].verdict == "passed"
+    drafts = [r["data"] for r in store.rows.values() if r["kind"] == "draft"]
+    assert [d["attempt"] for d in drafts] == [1, 2] and drafts[-1]["paragraph_from"] != "template"
+    backs = [f["payload"] for t, s, f in manager if t == "handoff" and f["payload"].get("from") == "checker"]
+    assert [b["attempt"] for b in backs] == [2]
+
+
 def test_the_checker_reads_the_database_not_the_drafters_memory():
     state, store, _ = mission()
     draft_row = store.rows[state["draft_id"]]

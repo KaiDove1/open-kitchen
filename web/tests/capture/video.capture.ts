@@ -3,12 +3,32 @@ import { join } from "node:path";
 import { test, expect, type Page } from "@playwright/test";
 import { CAFE_ART, CAFE_ART_TEST_IDS, CAFE_LIGHTING, CAFE_LIGHTING_TEST_IDS, CAFE_LINE_TINT } from "../../lib/contracts/cafeLook";
 import { DEMO_TEST_IDS } from "../../lib/contracts/demo";
+import { REPLAY_LIMITS, type ReplayEvent } from "../../lib/contracts/replay";
+import { DEMO_BUNDLE } from "../../lib/demo/demoBundle";
+import { buildTimeline } from "../../lib/replay/timeline";
 
 const MARKER_DIR = join(process.cwd(), "demo-capture", ".raw", "video-shots");
 const LOOK_KEYS = { art: CAFE_ART.storageKey, lighting: CAFE_LIGHTING.storageKey, tint: CAFE_LINE_TINT.storageKey };
 
 type Look = { art: "line" | "pixel"; lighting: "day" | "night"; tint?: "grey" | "colour" };
 type Crop = { x: number; y: number; w: number; h: number } | null;
+
+const TIMELINE = buildTimeline(DEMO_BUNDLE.events);
+
+function replayTimeOf(what: string, match: (e: ReplayEvent) => boolean): number {
+  const index = DEMO_BUNDLE.events.findIndex(match);
+  if (index < 0) throw new Error(`the demo bundle has no event for: ${what}`);
+  return TIMELINE.replayMs[index];
+}
+
+const FIRST_SEARCH_MS = replayTimeOf("first web search", (e) => e.type === "tool_call" && e.tool === "web_search");
+const SECOND_SCOUT_STEP_MS = replayTimeOf("scout step 2", (e) => e.agent === "scout" && e.type === "thought" && e.summary.includes("step 2"));
+const ANALYST_TOOL_MS = replayTimeOf("first analyst tool call", (e) => e.agent === "analyst" && e.type === "tool_call");
+const MENU_LEAVES_MS = replayTimeOf("menu agent leaves", (e) => e.agent === "menu" && e.type === "task_started");
+const DRAFT_STARTS_MS = replayTimeOf("drafter starts", (e) => e.agent === "drafter" && e.type === "task_started");
+const FIRST_CHECK_MS = replayTimeOf("first check result", (e) => e.agent === "checker" && e.type === "finding");
+const PHONE_CALL_MS = replayTimeOf("phone call", (e) => e.type === "tool_call" && e.tool === "telegram");
+const PHONE_RESULT_MS = replayTimeOf("phone call result", (e) => e.type === "tool_result" && e.tool === "telegram");
 
 let pageOpenedAt = 0;
 let blocked: string[] = [];
@@ -96,7 +116,7 @@ test("hook: pixel art at night, scouts out", async ({ page }) => {
   await openDemo(page, "cafe", { art: "pixel", lighting: "night" });
   await scrollToTestId(page, "cafe-toolbar", 80);
   const crop = await roomCrop(page);
-  await seek(page, 1500);
+  await seek(page, FIRST_SEARCH_MS - 200);
   const start = startMark();
   await play(page);
   await page.waitForTimeout(6500);
@@ -127,7 +147,7 @@ test("robots plug in at the tool buildings, pixel art at night", async ({ page }
   await openDemo(page, "cafe", { art: "pixel", lighting: "night" });
   await scrollToTestId(page, "cafe-toolbar", 80);
   const crop = await roomCrop(page);
-  await seek(page, 19500);
+  await seek(page, MENU_LEAVES_MS - 500);
   await page.waitForTimeout(1500);
   const start = startMark();
   await play(page);
@@ -138,7 +158,7 @@ test("robots plug in at the tool buildings, pixel art at night", async ({ page }
 test("the ops feed fills in", async ({ page }) => {
   await openDemo(page, "ops");
   await scrollToTestId(page, "replay-play", 12);
-  await seek(page, 1500);
+  await seek(page, FIRST_SEARCH_MS - 200);
   const start = startMark();
   await play(page);
   await page.waitForTimeout(10000);
@@ -148,7 +168,7 @@ test("the ops feed fills in", async ({ page }) => {
 test("the checker passes the draft and the owner decides", async ({ page }) => {
   await openDemo(page, "ops");
   await scrollToTestId(page, "replay-play", 12);
-  await seek(page, 24500);
+  await seek(page, DRAFT_STARTS_MS + 400);
   await page.waitForTimeout(600);
   const start = startMark();
   await play(page);
@@ -160,21 +180,35 @@ test("the checker passes the draft and the owner decides", async ({ page }) => {
   await saveShot(page, "checker", start, null);
 });
 
+test("the manager walks to the phone booth to text the owner", async ({ page }) => {
+  await openDemo(page, "cafe", { art: "pixel", lighting: "night" });
+  await scrollToTestId(page, "cafe-toolbar", 80);
+  const crop = await roomCrop(page);
+  const from = PHONE_CALL_MS - 600;
+  await seek(page, from);
+  await page.waitForTimeout(1500);
+  const start = startMark();
+  await play(page);
+  await page.waitForTimeout(PHONE_RESULT_MS + REPLAY_LIMITS.phoneWalkMs + 500 - from);
+  await saveShot(page, "phone", start, crop);
+});
+
 test("the replay: scrub, switch art and lighting", async ({ page }) => {
   await openDemo(page, "cafe", { art: "pixel", lighting: "day" });
   await scrollToTestId(page, "replay-play", 12);
-  await seek(page, 9000);
+  const from = ANALYST_TOOL_MS + 500;
+  await seek(page, from);
   await page.waitForTimeout(1200);
   const scrubber = await page.getByTestId("replay-scrubber").boundingBox();
   if (!scrubber) throw new Error("scrubber has no box");
   const y = scrubber.y + scrubber.height / 2;
-  const at = (ms: number) => scrubber.x + (scrubber.width * ms) / 37500;
+  const at = (ms: number) => scrubber.x + (scrubber.width * ms) / TIMELINE.durationMs;
   const start = startMark();
-  await page.mouse.move(at(9000), y);
+  await page.mouse.move(at(from), y);
   await page.mouse.down();
-  await page.mouse.move(at(26000), y, { steps: 60 });
+  await page.mouse.move(at(FIRST_CHECK_MS), y, { steps: 60 });
   await page.waitForTimeout(400);
-  await page.mouse.move(at(3000), y, { steps: 80 });
+  await page.mouse.move(at(SECOND_SCOUT_STEP_MS - 400), y, { steps: 80 });
   await page.mouse.up();
   await play(page);
   await page.waitForTimeout(1500);

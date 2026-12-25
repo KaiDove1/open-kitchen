@@ -118,19 +118,23 @@ def text_reply(text: str) -> SimpleNamespace:
     return SimpleNamespace(stop_reason="end_turn", usage=_usage(), content=[SimpleNamespace(type="text", text=text)])
 
 
+ONE_DEMO_CLAIM = "a made-up claim the fake model reports once"
+
+
 class FakeClient:
     """Same shape as anthropic.Anthropic() for the one call the scout makes: client.messages.create().
 
     It plays back a script, so parallel scouts must not share one: for_scout() gives each scout its own copy.
     """
     def __init__(self, delay_s: float = 1.5, today: date | None = None, region: str = "cville",
-                 seed_wrong_number: bool = False, claims: list[str] | None = None):
+                 seed_wrong_number: bool = False, claims: list[str] | None = None, claim_once: bool = False):
         self.today, self.delay_s = today, delay_s
         self.responses = scripted_responses(today, region)
         self.messages = SimpleNamespace(create=self._create)
         # Step 9 demos: change one price in the draft (the checker must catch it), or have the claim check
         # report made-up claims. Only a FakeClient has these, so a real run can never use them.
         self.seed_wrong_number, self.claims = seed_wrong_number, claims or []
+        self.claim_once = claim_once
 
     def for_scout(self, region: str) -> "FakeClient":
         return FakeClient(self.delay_s, self.today, region)
@@ -148,7 +152,10 @@ class FakeClient:
         time.sleep(self.delay_s)
         asked_for = structured_fields(kwargs)
         if "unsupported_claims" in asked_for:
-            return text_reply(json.dumps({"unsupported_claims": self.claims}))
+            claims = self.claims
+            if self.claim_once:
+                self.claim_once, claims = False, [ONE_DEMO_CLAIM]
+            return text_reply(json.dumps({"unsupported_claims": claims}))
         if "reasons" in asked_for:
             return text_reply(json.dumps({"reasons": ["Demo: a made-up reason from the fake model."], "risks": []}))
         if "tools" not in kwargs and "one short paragraph" in system_text(kwargs):

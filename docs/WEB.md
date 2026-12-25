@@ -80,6 +80,13 @@ writes attempt 2, hands it over, and the checker passes it before `approval_requ
 wording as `graph.py` / `checker.py`; invented content; 185 events instead of 174 (the sequence is spliced into the
 recorded bundle, then ids and later timestamps are renumbered; `unit/demo-bundle.test.ts` pins the order).
 
+**Demo re-recorded (2026-12-24, D-057).** This replaces the splice above and the mission id and counts in the step 13
+follow-up. The bundle is now one unedited export of mission `b6ea8449-e5d3-4b85-a0da-a2e446aabed9`, recorded with
+`worker --fake --seed-retry`: 214 events, 7 pins, `done`, cost 0. The checker's retry is part of the recording. So are
+the manager's `telegram` pair (nothing sent) and the pricer and `weather_forecast` tool calls. The owner's approval
+came about half a minute after `mission_finished`. To export it again:
+`npm run demo:export -- b6ea8449-e5d3-4b85-a0da-a2e446aabed9`.
+
 Order, one at a time: `web-data` (re-export) --> `web-ui` (page) --> `web-qa` (tests). `cafe-3d` and `cafe-builder`
 are skipped: `cafeTimeline.ts` already gives `owner` no character (its `approval_decided` only sets the manager
 idle, and it comes after `mission_finished`), and the feed already shows it as "Owner" through `opsAgentLabel()`.
@@ -414,8 +421,8 @@ allow-list is typed `satisfies Record<keyof ReplayEvent, true>`, so it must), an
   square-in-square mark that we draw in block style (`squareMark` in `web/app/cafe/room/toolBuildings.ts`), at Kai's
   request; it is not Square's official logo file. README carries the trademark line ("Square is a trademark of Block,
   Inc.; this project is not affiliated with it."). The analyst, forecaster and (since D-049) the pricer call these
-  tools through MCP and log each `tool_call`, so all three walk here. The demo bundle was recorded before D-049, so it
-  has no pricer tool events and on `/demo` the pricer stays seated until a new demo mission is recorded.
+  tools through MCP and log each `tool_call`, so all three walk here. The first demo bundle was recorded before D-049
+  and had no pricer tool events; the one recorded on 2026-12-24 (D-057) has them.
 - `web`: `web_search` and `web_fetch` (scouts and menu agent).
 - `weather`: `weather_forecast`, a new MCP tool the Python side is adding now (live Open-Meteo). The name here must
   match the logged `payload.tool` exactly; a different name falls outside `REPLAY_TOOLS` and simply never walks.
@@ -517,6 +524,8 @@ New paths (all inside folders that already have an owner):
   and no other change; the demo unit tests pass (all 240 unit tests pass). No re-recording: the demo mission keeps its 174
   events and Kai's approval. It has no `weather_forecast` call (recorded before the tool existed), so on `/demo`
   nobody visits the weather building until a new demo mission is recorded (open question for Kai).
+  (Closed 2026-12-24: the new recording has a `weather_forecast` call, D-057. The mission id in the table above is the
+  old one.)
 
 Order (waves; members in one wave share no file):
 ```

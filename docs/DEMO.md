@@ -11,6 +11,12 @@ An optional silent browser capture of `/demo` may exist in `web/demo-capture/`. 
 - Dollar figures: only the cost line the page itself shows (this mission $0, and the measured cost of real missions). Kai decided to show it (2026-12-17).
 - Nothing here is deployed. Do not say "live" or show a public URL.
 
+## A line viewers may ask about
+
+The recording shows "Checker flags the lead: its quotes were never found on a fetched page." on both checks, also on
+the one that passes. It is a warning for the person who approves, not a failed check. It appears because the scripted
+demo scout never fetches a real page, so there is no page to find the quotes on.
+
 ## 90-second video
 
 Every beat shows something that is built. Speed is the replay speed control (1x, 5x, 20x, 60x). Timings are a target, not measured.
@@ -27,6 +33,11 @@ Every beat shows something that is built. Speed is the replay speed control (1x,
 10. **(1:18) The owner approves.** Show the approval line and the cost line on the page. Say: "Nothing goes out until the owner approves, and approving sends nothing by itself. This recording cost nothing; a real mission costs about ten cents."
 11. **(1:25) End card.** The checker numbers from `docs/RESULTS.md`, exactly as written there, and the repo link: code layer 22 of 22 seeded errors caught, 10 of 10 clean letters passed (tests the code's own word lists); model layer (Haiku, the baseline; the live checker is now Opus, run once on the eval) claims caught in 61 of 63 runs, false alarms in 7 of 33 (labels written by Claude, not Kai). Do not add any other number.
 
+**The recording changed on 2026-12-24 (D-057).** The demo now holds two more things to show. In beat 8, the checker
+sends draft 1 back and passes draft 2: say "The checker sent the first draft back. In this recording the scripted model
+planted that problem, so the retry can be seen." Between beats 9 and 10, in the cafe view, the manager walks to the
+phone booth: say "When a real mission ends, the manager texts me. This is a demo, so nothing is sent."
+
 ## 20-second cut
 
 Press play at 20x in the cafe view -> scouts walk out -> pins drop on the wall map -> scouts return and a handoff line is drawn -> click "Ops view" -> the owner approves (approving sends nothing) -> end card with the repo link.
@@ -34,6 +45,8 @@ Press play at 20x in the cafe view -> scouts walk out -> pins drop on the wall m
 ## 90-second video: recorded cut (shot list and voice-over)
 
 A silent, captioned cut recorded by a script from `/demo` (demo data only, a production build on a spare port, never `/ops`). Kai can narrate over it with the lines below. Every line describes something on screen that is built. Timings are those of the recorded file.
+
+This table describes the cut made from the recording before 2026-12-24. Remake the video before using it: the replay offsets and what is on screen at them may have moved (the retry, the phone booth and the extra tool walks are new).
 
 | Time | Shot (what is recorded) | On-screen text | Voice-over |
 |---|---|---|---|
@@ -60,7 +73,8 @@ A silent, captioned cut recorded by a script from `/demo` (demo data only, a pro
 
 - No `/ops` page, no real mission, no ops scoreboard, no dollar figure other than the page's cost line, no real business name or number.
 - No claim of forecaster or analyst accuracy (they are pipeline checks on random demo data), scout recall, "used weekly", a booked pop-up, Blender models, a counter light for approvals, a scoreboard on the wall, or any live URL.
-- The checker's claim check moved to Opus on 2026-12-17 (D-043), after this demo was recorded with the scripted model. Opus has been run once on the eval; do not claim more than that.
+- The checker's claim check uses Opus since 2026-12-17 (D-043), but this demo was recorded with the scripted model, so no Opus call is in it. Opus has been run once on the eval; do not claim more than that.
+- Do not say the model caught a mistake in the demo. The claim behind the retry is planted by the fake model (D-057).
 - Do not say the drafter fixes a wrong number. Per D-038, number problems go to a person, not back to the drafter. Only paragraph problems go back to the drafter, and the third draft uses the template.
 - The demo mission has no wrong-number moment on screen. Do not describe one.
 

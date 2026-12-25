@@ -10,10 +10,8 @@ import { DC_RING, VIRGINIA_RINGS } from "../replay/outline.ts";
 // How far in front of the paper (towards the room, +z) the outline and pins are drawn, in metres.
 export const WALL_MAP_OUTLINE_LIFT = 0.004;
 export const WALL_MAP_PIN_LIFT = 0.008;
-// A pin is a flat disc this wide (metres); an approximate pin (region centre) is drawn smaller, since one instanced
-// mesh cannot be hollow.
-export const WALL_MAP_PIN_RADIUS = 0.028;
-export const WALL_MAP_APPROX_SCALE = 0.55;
+export const WALL_MAP_PIN_RADIUS = 0.13;
+export const WALL_MAP_APPROX_SCALE = 0.8;
 
 // A map point (SVG units) on the paper, `lift` metres in front of it.
 export function wallPoint(x: number, y: number, lift = 0): Vec3 {
