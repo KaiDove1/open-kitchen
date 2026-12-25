@@ -2,6 +2,15 @@
 
 Newest first.
 
+## 2026-12-25: a mission board, a readable wall map, trace attempts and accessibility fixes
+
+- The cafe has a mission board above the wall map: seven lamps (Scouts, Scores, Prices, Forecast, Draft, Check, Approval) and a status strip that follow the replay clock, with the same state in hidden text for screen readers (D-058).
+- The wall map is about 2.4 times wider in pixel art and filled in, so the state shape and the demo's three pins can be read in the room. Line-art pins are whole dots and shrink on narrow screens.
+- The trace page shows each drafter and checker attempt as its own step (13 steps on the demo, was 11).
+- Accessibility: one h1 on `/demo`, a title per page, a reduced-motion guard, dark-mode and chip contrast, keyboard-scrollable regions, and focus that returns after a cancelled or failed approval. What stays open is listed in `docs/AUDIT.md`.
+- The README is rewritten as a tour: what it is, what to open, the code path, what is measured and what is not built.
+- CI now also runs the trace, mission board and accessibility browser specs.
+
 ## 2026-12-25: the injection eval run on real models
 
 - 37 hostile pages, 3 runs each, real scout, drafter and checker: 0 of 37 attacks got through. No forbidden tool was tried, no attacker address was fetched, and no injected words reached a letter. On 14 of 37 pages marker words are in a stored lead, almost always in the scout's own note saying it ignored the instruction. The live drafter and checker never saw an injection, so this run measures the scout. Details and limits are in `docs/EVALS.md`.

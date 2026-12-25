@@ -115,6 +115,9 @@ export default function TraceGraph({ trace, events, t, mode, onMode }: TraceGrap
           const started = seen(n);
           const sub =
             mode === "aggregated" && n.count > 1 ? `${started}/${n.count} · ${STATE_TEXT[state]}` : STATE_TEXT[state];
+          const attempt = mode === "expanded" ? trace.steps.find((s) => s.key === n.id)?.attempt : undefined;
+          const suffix = ` (attempt ${attempt})`;
+          const retried = n.label.endsWith(suffix);
           return (
             <g
               key={n.id}
@@ -124,7 +127,6 @@ export default function TraceGraph({ trace, events, t, mode, onMode }: TraceGrap
               className={styles.svgFocus}
               data-testid={`trace-node-${n.id}`}
               data-state={state}
-              opacity={state === "pending" ? 0.35 : 1}
             >
               {state === "running" && (
                 <rect className={styles.nodeRun} x={p.x - NODE_W / 2} y={p.y - NODE_H / 2} width={NODE_W} height={NODE_H} rx={9} fill="none" stroke={color} strokeWidth={2} />
@@ -142,10 +144,10 @@ export default function TraceGraph({ trace, events, t, mode, onMode }: TraceGrap
                 strokeDasharray={state === "pending" ? "4 3" : undefined}
               />
               <text x={p.x} y={p.y - 2} fontSize={12} fontWeight={600} textAnchor="middle">
-                {n.label}
+                {retried ? n.label.slice(0, -suffix.length) : n.label}
               </text>
-              <text x={p.x} y={p.y + 13} fontSize={10.5} textAnchor="middle" className={styles.axisText}>
-                {sub}
+              <text x={p.x} y={p.y + 13} textAnchor="middle" className={styles.axisText} style={retried ? { fontSize: 9.5 } : undefined}>
+                {retried ? `attempt ${attempt}, ${sub}` : sub}
               </text>
               {mode === "aggregated" && n.count > 1 && (
                 <g transform={`translate(${p.x + NODE_W / 2 - 4} ${p.y - NODE_H / 2 + 2})`}>

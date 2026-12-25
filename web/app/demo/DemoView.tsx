@@ -15,6 +15,7 @@ export default function DemoView() {
       initialView={parseReplayView(searchParams.get(REPLAY_VIEW_PARAM))}
       showStats={searchParams.has("stats")}
       showCost={false}
+      titleLevel={2}
       artOverride={parseCafeArtParam(searchParams.get(CAFE_ART.param))}
       statusNote={demoStatusNote(DEMO_BUNDLE)}
     />

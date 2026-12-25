@@ -1,4 +1,4 @@
-import type { CafeCharacterFrame } from "../contracts/cafe.ts";
+import type { CafeCharacterFrame, CafeRole } from "../contracts/cafe.ts";
 import { buildingFacing, legPath, seatPoint } from "./tripRoute.ts";
 import { pathLength, pointAlongPath } from "./walk.ts";
 
@@ -27,4 +27,8 @@ export function placementAt(c: Pick<CafeCharacterFrame, "role" | "leg">, t: numb
   const dockedAt = p <= 0 ? leg.from : p >= 1 || pathLength(path) === 0 ? leg.to : "seat";
   if (dockedAt !== "seat") return { x: at.x, z: at.z, heading: buildingFacing(dockedAt), moving: p > 0 && p < 1, atSeat };
   return { x: at.x, z: at.z, heading: atSeat ? 0 : at.heading, moving: p > 0 && p < 1, atSeat };
+}
+
+export function bubbleHangsBelow(role: CafeRole): boolean {
+  return role === "manager";
 }

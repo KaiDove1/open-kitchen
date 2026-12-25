@@ -2,15 +2,14 @@
 // All text (lead name, flags, reason, cafe names, quotes) is untrusted: React text only.
 import type { PricedItemView, PricePlanView } from "@/lib/contracts/ops";
 import { PRICE_PLAN_NOTE } from "@/lib/contracts/ops";
-import { priceChangeColor } from "@/lib/theme";
 import { money, SourceLink } from "./MenuItemsList";
 import styles from "./PricePlanTable.module.css";
 
-function changeText(change: number | null): { text: string; color: string } {
-  if (change === null || !Number.isFinite(change)) return { text: "-", color: priceChangeColor.same };
-  if (change > 0) return { text: `+$${change.toFixed(2)}`, color: priceChangeColor.up };
-  if (change < 0) return { text: `-$${Math.abs(change).toFixed(2)}`, color: priceChangeColor.down };
-  return { text: "no change", color: priceChangeColor.same };
+function changeText(change: number | null): { text: string; tone: string } {
+  if (change === null || !Number.isFinite(change)) return { text: "-", tone: styles.same };
+  if (change > 0) return { text: `+$${change.toFixed(2)}`, tone: styles.up };
+  if (change < 0) return { text: `-$${Math.abs(change).toFixed(2)}`, tone: styles.down };
+  return { text: "no change", tone: styles.same };
 }
 
 function rangeText(it: PricedItemView): string {
@@ -30,7 +29,7 @@ function Row({ it }: { it: PricedItemView }) {
       </th>
       <td className={styles.num}>{money(it.currentPrice)}</td>
       <td className={styles.num}>{money(it.proposedPrice)}</td>
-      <td className={`${styles.num} ${styles.change}`} style={{ color: ch.color }}>
+      <td className={`${styles.num} ${styles.change} ${ch.tone}`}>
         {ch.text}
       </td>
       <td>{rangeText(it)}</td>

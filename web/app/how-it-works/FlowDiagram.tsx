@@ -23,7 +23,7 @@ export default function FlowDiagram() {
   const drafter = nodeById("drafter");
   const checker = nodeById("checker");
   return (
-    <div className={styles.flowScroll}>
+    <div className={styles.flowScroll} role="group" aria-label="Mission flow diagram, scrolls sideways" tabIndex={0}>
       <svg
         className={styles.flow}
         viewBox="0 0 1160 500"

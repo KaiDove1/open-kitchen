@@ -20,11 +20,13 @@ import { doorOpenness, handoffVisible } from "@/lib/cafe/cafeTimeline";
 import { PIXEL_CAMERA } from "@/lib/cafe/cameraFrame";
 import { DESKS, MANAGER } from "@/lib/cafe/layout";
 import type { Vec3 } from "@/lib/cafe/layout";
-import { placementAt } from "@/lib/cafe/placement";
+import { bubbleHangsBelow, placementAt } from "@/lib/cafe/placement";
 import {
+  landRings,
   outlineSegments,
   wallPoint,
   WALL_MAP_APPROX_SCALE,
+  WALL_MAP_LAND_COLOUR,
   WALL_MAP_PIN_LIFT,
   WALL_MAP_PIN_RADIUS,
 } from "@/lib/cafe/wallMap";
@@ -32,6 +34,7 @@ import { plugBuilding, PLUG, trackPlug } from "@/lib/cafe/plugGlow";
 import { NEON_COLOURS } from "./neonColours";
 import type { PlugSlot, PlugTrack } from "@/lib/cafe/plugGlow";
 import { CafeRoom } from "./room/CafeRoom";
+import { MissionBoardLamps } from "./room/MissionBoardLamps";
 import { PlugGlows } from "./PlugGlows";
 import { PlugLights } from "./PlugLights";
 import { SunGlow } from "./SunGlow";
@@ -87,6 +90,7 @@ function placeCharacters(
   size: { width: number; height: number },
 ) {
   let bubbleAt: THREE.Vector3 | null = null;
+  let below = false;
   for (const c of frame.characters) {
     const g = bodies.groups[c.role];
     if (!g) continue;
@@ -111,7 +115,10 @@ function placeCharacters(
     if (px) px.visible = !blueprint && !plugged;
     if (bp) bp.visible = blueprint && !plugged;
     if (nb) nb.visible = !!plugged;
-    if (frame.bubble?.role === c.role) bubbleAt = tmp.set(g.position.x, BUBBLE_Y, g.position.z);
+    if (frame.bubble?.role === c.role) {
+      below = bubbleHangsBelow(c.role);
+      bubbleAt = tmp.set(g.position.x, below ? 0 : BUBBLE_Y, g.position.z);
+    }
   }
   const sel = selected ? bodies.groups[selected] : null;
   if (ring) {
@@ -124,7 +131,7 @@ function placeCharacters(
     return;
   }
   bubbleAt.project(camera);
-  el.style.transform = `translate(${((bubbleAt.x + 1) / 2) * size.width}px, ${((1 - bubbleAt.y) / 2) * size.height}px) translate(-50%, -100%)`;
+  el.style.transform = `translate(${((bubbleAt.x + 1) / 2) * size.width}px, ${((1 - bubbleAt.y) / 2) * size.height}px) translate(-50%, ${below ? "6px" : "-100%"})`;
   el.style.opacity = "1";
 }
 
@@ -323,7 +330,7 @@ function updateHandoff(frame: CafeFrame, t: number, groups: Record<string, THREE
   }
 }
 
-const LAND = new THREE.Color(replayMapColor.land);
+const LAND = new THREE.Color(WALL_MAP_LAND_COLOUR);
 const PIN = new THREE.Color(replayMapColor.pin);
 const FADED = LAND.clone().lerp(PIN, replayMapColor.fadedOpacity);
 
@@ -334,6 +341,12 @@ function WallMap({ pins }: { pins: CafeFrame["pins"] }) {
     return g;
   }, []);
   useEffect(() => () => geometry.dispose(), [geometry]);
+  const land = useMemo(() => {
+    const rings = landRings();
+    const shapes = rings.map((ring) => new THREE.Shape(ring.map(([x, y]) => new THREE.Vector2(x, y))));
+    return new THREE.ShapeGeometry(shapes).translate(0, 0, rings[0][0][2]);
+  }, []);
+  useEffect(() => () => land.dispose(), [land]);
 
   const mesh = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
@@ -360,6 +373,9 @@ function WallMap({ pins }: { pins: CafeFrame["pins"] }) {
 
   return (
     <group>
+      <mesh geometry={land} frustumCulled={false}>
+        <meshBasicMaterial color={WALL_MAP_LAND_COLOUR} toneMapped={false} />
+      </mesh>
       <lineSegments geometry={geometry} frustumCulled={false}>
         <lineBasicMaterial color={replayMapColor.outline} />
       </lineSegments>
@@ -462,6 +478,7 @@ export default function CafeReplay({
           />
           <DoorDriver latest={latest} tRef={tRef} doorOpenRef={doorOpen} wrapper={wrapper} reduced={reduced} />
           <WallMap pins={frame.pins} />
+          {frame.board && <MissionBoardLamps board={frame.board} />}
           <Characters
             latest={latest}
             tRef={tRef}

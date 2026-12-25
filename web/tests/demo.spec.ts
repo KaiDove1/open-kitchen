@@ -31,7 +31,8 @@ test("loads with no console errors; heading, banner and status line", async ({ p
   const { problems } = watch(page);
   await page.goto(demoPagePath());
   await expect(page.getByTestId(DEMO_TEST_IDS.page)).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(2); // page heading and the player's title
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  await expect(page.getByRole("heading", { level: 2, name: `${REPLAY_TEXT.title}: ${DEMO_BUNDLE.mission.title}` })).toBeVisible();
   await expect(page.getByTestId("replay-title")).toHaveText(`${REPLAY_TEXT.title}: ${DEMO_BUNDLE.mission.title}`);
   const banner = page.getByTestId(DEMO_TEST_IDS.banner);
   await expect(banner).toHaveText(DEMO_TEXT.banner);

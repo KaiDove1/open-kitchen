@@ -152,11 +152,11 @@ export const DOORMAT = { x: -4.65, z: DOOR.z, width: 1.0, depth: 0.8 };
 // Back wall (brick) features: windows [x0, x1], art and chalkboards [centre x, width], beams [x].
 export const BACK_WALL = {
   windows: [[-1.5, 0.5], [2.3, 4.3]] as [number, number][],
-  art: [{ x: -1.9, w: 0.5, h: 0.65 }] as { x: number; w: number; h: number }[],
-  chalkboards: [{ x: -2.85, w: 0.9, h: 0.8, y: 1.9 }] as { x: number; w: number; h: number; y: number }[],
-  shelves: [{ x: -4.2, y: 1.45 }, { x: -3.3, y: 1.45 }, { x: -4.2, y: 1.85 }, { x: -3.3, y: 1.85 }],
-  beams: [-2.4, 1.0, 4.9],
-  menuBoard: { x: -5.0, y: 2.0, w: 0.5, h: 0.8 },
+  art: [{ x: 0.9, w: 0.5, h: 0.65 }] as { x: number; w: number; h: number }[],
+  chalkboards: [] as { x: number; w: number; h: number; y: number }[],
+  shelves: [{ x: 1.85, y: 1.45 }, { x: 1.85, y: 1.85 }],
+  beams: [1.0, 4.9],
+  menuBoard: { x: 4.65, y: 2.0, w: 0.5, h: 0.8 },
   prints: [{ x: 5.2, y: 1.2, w: 0.3, h: 0.4 }, { x: 4.85, y: 1.05, w: 0.22, h: 0.22 }] as { x: number; y: number; w: number; h: number }[],
   sconces: [{ x: 5.3, y: 1.9 }] as { x: number; y: number }[],
   stringLights: [{ x0: 2.45, x1: 5.35, y: 2.47, sag: 0.05 }] as { x0: number; x1: number; y: number; sag: number }[],
@@ -172,16 +172,24 @@ export const LEFT_WALL = {
   stringLights: [{ z0: -3.2, z1: -1.3, y: 2.53, sag: 0.04 }] as { z0: number; z1: number; y: number; sag: number }[],
 };
 
-// The wall map (step 12, D-041): a framed paper map on the back wall between the two windows (gap x 0.53..2.27).
-// `centre` is the middle of the paper's front surface (the paper's front is 0.055 m off the wall, z = -3.5 + 0.055).
-// cafe-3d draws the outline and pins in front of it. Height keeps the replay map's aspect ratio (800 x 348).
-const MAP_WIDTH = 1.4;
+const MAP_WIDTH = 3.4;
 export const WALL_MAP = {
   wall: "back" as const,
-  centre: [1.4, 1.75, -3.445] as Vec3,
+  centre: [-3.3, 1.7, -3.445] as Vec3,
   width: MAP_WIDTH,
   height: (MAP_WIDTH * MAP.height) / MAP.width,
 };
+
+export const MISSION_BOARD = {
+  case: { centre: [-3.45, 3.4, -3.5] as Vec3, width: 3.7, height: 0.95, depth: 0.08 },
+  posts: { x: [-4.65, -2.25] as const, size: 0.08 },
+  lamp: { x0: -4.95, step: 0.5, y: 3.52, width: 0.36, height: 0.5, stoppedHeight: 0.45 },
+  strip: { x: -3.45, y: 3.08, width: 3.36, height: 0.2 },
+  plateDepth: 0.015,
+  faceZ: -3.44,
+};
+
+export const missionLampX = (i: number) => MISSION_BOARD.lamp.x0 + i * MISSION_BOARD.lamp.step;
 
 export type PlantKind = "fiddle" | "monstera" | "snake" | "cactus" | "palm" | "fern";
 

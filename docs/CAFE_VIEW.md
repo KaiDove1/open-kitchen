@@ -480,13 +480,30 @@ replay time. Files: `web/lib/cafe/cafeTimeline.ts` (the function), `web/lib/cafe
   `durationMs` (a jump when the event is the last one), so the last frame always shows everyone seated.
 - Wall map: `WALL_MAP` (layout.ts) is the paper; the outline is one `LineSegments` and the pins are one `InstancedMesh` of flat
   discs (hidden and off-map pins have scale 0; a faded pin mixes towards the land colour; an approximate pin is drawn smaller).
-  The map can only be read in the HTML `ReplayMap` of the ops view.
-- Pin size in pixel art (2026-12-24): the canvas is drawn at 30% resolution, so the whole map is only about 10 rendered
-  pixels wide. The first pin (radius 0.028 m) was about half a pixel wide: it showed only if it happened to cover a pixel
-  centre, so most pins were invisible. This was true before the longer street moved the camera back. The radius is now
-  0.13 m (about 2 rendered pixels wide at the default view) and an approximate pin is 0.8 of that, so both always show.
-  Nearby pins merge into one blob, which is fine for a "something was found here" mark. Line art draws fixed-size screen
-  points and does not use this radius. Open limit: on a phone-width screen the pixel camera crops the wall map out of frame.
+  The enlarged map (next item) is readable in the room: the state shape and the pins. It has no names or details; those
+  are in the HTML `ReplayMap` of the ops view.
+- Line art pins (2026-12-25): a screen point has one depth for all its pixels, so the slanted wall cut off half of each
+  dot. Each frame `LineReplay` moves the pins straight towards the camera by `screenDotWallClearance` (`wallMap.ts`).
+  The camera is orthographic, so this changes only their depth, not their place on screen. A thing closer to the wall
+  than that distance (about half a metre along the view at phone width) would not hide a pin. Pixel art pins are discs
+  on the wall and are unchanged.
+- Wall map size and place (2026-12-25, cafe-builder): in pixel art the canvas is drawn at 30% resolution, and the first
+  map (1.4 m wide between the windows) was about 10 rendered pixels wide, unreadable, and out of frame on a phone. The paper
+  is now 3.4 x 1.48 m, centred at x -3.3, y 1.7, over the counter on the left half of the back wall: about 24 rendered
+  pixels wide at 1280 px, and in frame at 390 px. To make room, the chalkboard on that wall was removed, two of the four
+  shelves and the art moved to the old map spot, the other two shelves were dropped, the menu board moved to the right end,
+  and the beam at x -2.4 was removed because it hid the top of the map. The size is limited by the unit test that keeps the
+  framed map between y 0.9 and 2.5; a wider map (about 4.15 m, 30 pixels) needs that limit raised to the wall top.
+- Wall map fill: the 1-pixel outline alone read as dashes in pixel art, so `WallMap` also fills the state shapes in flat
+  green (`WALL_MAP_LAND_COLOUR`, `landRings` in `wallMap.ts`, one extra draw call, no tone mapping). Line art keeps the
+  outline only.
+- Pin size: `WALL_MAP_PIN_RADIUS` stays 0.13 m (about 2 rendered pixels wide), an approximate pin 0.8 of that. The limit is
+  the pixel grid, not the map size, so a smaller pin could fall between pixel centres. On the bigger map the demo's three
+  places show as three separate pins. Line art draws screen points and does not use this radius. Their width in CSS
+  pixels is `screenDotPixels(canvas width)` in `wallMap.ts`: the width / 72, rounded down, never under 4 or over 9. So a
+  canvas 648 px or wider keeps 9, and the 356 px canvas of `/demo` on a 390 px phone gets 4. At a fixed 9 the
+  Charlottesville and Richmond dots (5 to 8 px apart there) ran together. The same number goes into
+  `screenDotWallClearance`.
 - Handoffs: one plain three.js `Line` per sender-receiver pair at chest height; an away end is drawn to the door.
 - Text equivalent: the canvas wrapper has `role="img"` and `CAFE_TEXT.canvasLabel`; the page's HTML staff list says the same in words.
 - Draw-call budget: under 150 at `busiestMs` (about 90 on `/cafe`; 88 measured at the busiest moment of the seeded mission). Busy bodies are blueprint-only (two draw calls per part: faces and
@@ -874,6 +891,85 @@ hands and digits in Eastern Time, and for a matcha set behind the manager.
   height 14.7).
 - **Tree removed.** The backdrop tree at (-7.1, 2.9), 1.3 m from the telephone pole (-6.5, 4.1), next to the door. The near
   strip tree at the old z 6.95 was a different, farther tree and stays (now at z 11.7, the end of the strip).
+
+### 9.17 The mission board (2026-12-25, D-058)
+
+A lit board above the counter that shows, at a glance, how far the mission in the view has got. It does the job of the
+"mission title banner" and "scoreboard ticks" that section 5 planned and nobody built. Built on 2026-12-25: the rules
+(`web/lib/cafe/missionBoard.ts`), the prop (`room/shell.ts`, `room/MissionBoardLamps.tsx`) and the wiring.
+`buildCafeTimeline` puts one board on every frame, so the board follows the same replay clock as the characters and
+goes back when you scrub back.
+
+- **What it shows.** Seven lamps in a row, one per stage of the agent graph, left to right: Scouts, Scores, Prices, Forecast,
+  Draft, Check, Approval. Under them one long strip in the colour of the mission's status. No text on the board: at 30%
+  resolution it would be unreadable (9.5). The words are in visually hidden HTML for screen readers (Text equivalent, below).
+- **Lamp states.**
+
+| State | Colour | Meaning |
+| --- | --- | --- |
+| `todo` | dark plate | not started, or never reached |
+| `active` | orange `#f97316` | an agent is working on it |
+| `waiting` | yellow `#ffe066` | waits for the owner (Approval only) |
+| `done` | light green `#7fe3a0` | finished |
+| `stopped` | red `#dc2626`, and only the bottom 45% of the lamp is lit | an error, a check that did not pass, or a rejection |
+
+  The half-height lamp is there so that red against green is not the only difference.
+- **Strip.** `MISSION_STATUS_LIGHTS`: queued dark, running orange, waiting for approval yellow, done green, failed and
+  cancelled red.
+- **Rules (`buildMissionBoards`, one board per number of shown events).** Everything comes from the event at hand, so the
+  board never shows a result early:
+  - A lamp goes `active` at its agent's `task_started`. Prices starts with the menu agent and ends with the pricer.
+  - Scouts is done at the scout to manager handoff (the merge), because one scout's `task_finished` is not all three.
+    Scores, Prices, Forecast and Draft are done at their agent's `task_finished`.
+  - Check is done only at `approval_requested`. The checker's `task_finished` proves only that it gave a verdict, and the
+    verdict is in the payload, which the browser never gets.
+  - When the drafter starts again, Draft goes back to `active` and Check back to `todo`. On the demo you see the
+    checker send draft 1 back: the row steps from five lamps to four, then on again.
+  - An `error` stops that agent's lamp until it starts again. A scout's or the menu agent's error does not: the mission goes on
+    with what the others found.
+  - `approval_requested` sets the status to waiting for approval, and `mission_finished` right after it does not change
+    that. `approval_decided` makes it done or cancelled. Only then, or at the mission's end, is the stored
+    `mission.status` read. At the end any lamp still `active` becomes `stopped`.
+  - At the end of a `failed` mission where Scores never left `todo`, Scouts is `stopped`, even after the scout to manager
+    handoff: that handoff is also logged when every scout errored and found nothing.
+- **Label.** `missionBoardLabel`: the title of a demo mission, cut at 60 characters; for a real mission always "Owner's mission",
+  so an owner's request text never enters the board. The board holds no cost, no count from the business and no event
+  summary.
+- **Where it stands.** On top of the back wall, above the wall map, on two short posts, like a cafe's overhead menu.
+  Numbers for `MISSION_BOARD` in `layout.ts` (metres):
+
+| Part | Values |
+| --- | --- |
+| Case | centre [-3.45, 3.4, -3.5], 3.7 wide, 0.95 high, 0.08 deep: x -5.3 to -1.6, y 2.925 to 3.875 |
+| Posts | x -4.65 and -2.25, 0.08 square, y 2.86 (the wall's cap) to 2.925 |
+| Lamp i (0 to 6) | centre x -4.95 + 0.5 i, y 3.52; 0.36 wide, 0.5 high |
+| Status strip | centre x -3.45, y 3.08; 3.36 wide, 0.2 high |
+| Lit faces | z -3.44 (the case front is z -3.46, the unlit plates end at z -3.445) |
+
+  - Why there: nothing in the room is above 2.86 m and both cameras look down, so no object can stand between the
+    camera and the board at any allowed angle, and the board, standing in the wall's plane, hides only the street
+    behind the wall. No other free wall is wide enough: the map, windows, shelves and door take the rest.
+  - Calculated from `PIXEL_CAMERA`: in a 738 x 512 canvas a lamp is about 2.3 x 3.6 rendered pixels
+    with a gap just under 1, and the board spans x 460 to 544. In a 358 px wide phone canvas its right edge is at about 354,
+    so it must not get wider or move right.
+  - Known limit: the HTML speech bubble of a robot at the Square building can cover the board's upper left corner.
+- **Drawing.** The case and seven unlit plates plus the strip's plate are ordinary room blocks, so they cost no draw call
+  and appear in both arts. The lit faces are one instanced mesh (8 instances, 1 draw call) shared by both canvases. Nothing
+  animates, so reduced motion needs no special case.
+- **Pages.** `/demo` and the ops replay show the bundle's mission. `/cafe` is not live data: in line art it plays the made-up idle
+  day, whose mission has no checker, so it ends with five lamps of seven. In pixel art `/cafe` has no mission at all, so
+  the board stays dark.
+- **Text equivalent.** The canvas wrapper is `role="img"`, which hides its children from screen readers, so the text sits
+  beside it: `web/app/cafe/MissionBoardAlt.tsx` renders `missionBoardSummary(board)` and one `missionStepLine(id, state)`
+  per step, test id `CAFE_TEST_IDS.missionBoard`. `CafeReplayView` (replay and `/demo`) and `IdleLineReplay` (`/cafe`
+  line) mount it. It is visually hidden. A visible version for sighted users on the replay and demo pages is not built;
+  if one is added with the same test id, this one must be removed from `CafeReplayView`. It is not a live region: at 20x
+  it would talk over everything else.
+- **The manager's bubble hangs below it (2026-12-25).** The manager stands in front of the wall map, so a bubble over its
+  head covered the map and its pins, also in the last frame of the demo. `bubbleHangsBelow(role)` in `placement.ts` puts
+  that one bubble under the robot's feet, in both arts. Every other bubble stays above its robot.
+- **Checked on screen (2026-12-25).** `/demo` at 1280 px by day, both arts, at 0, 35, 65, 85 and 100% of the replay and
+  back at 35%: the lamps and the strip read apart, and the wall map and its pins stay clear.
 
 ## Sources
 - Blender glTF exporter options for 5.2: https://github.com/KhronosGroup/glTF-Blender-IO/blob/blender-v5.2-release/addons/io_scene_gltf2/__init__.py

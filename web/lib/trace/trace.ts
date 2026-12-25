@@ -24,6 +24,7 @@ export type TraceStep = {
   agent: string;
   label: string;
   isRoot: boolean;
+  attempt: number;
   startMs: number;
   endMs: number | null;
   errorMs: number | null;
@@ -61,34 +62,48 @@ const MARK_OF: Partial<Record<ReplayEvent["type"], TraceMarkKind>> = {
   approval_decided: "approval",
 };
 
-function groupKey(e: ReplayEvent): string {
-  return e.agent === "manager" ? "root" : `${e.taskId ?? "none"}|${e.agent}`;
+const REDOABLE_AGENTS: ReadonlySet<string> = new Set(["drafter", "checker"]);
+
+function groupKey(e: ReplayEvent, attempt: number): string {
+  if (e.agent === "manager") return "root";
+  const key = `${e.taskId ?? "none"}|${e.agent}`;
+  return attempt > 1 ? `${key}|${attempt}` : key;
+}
+
+function groupSteps(events: readonly TraceEventInput[]) {
+  const handoffs = new Map<string, number>();
+  const groups = new Map<string, { attempt: number; idx: number[] }>();
+  events.forEach((e, i) => {
+    if (e.type === "handoff" && e.handoffTo && REDOABLE_AGENTS.has(e.handoffTo)) {
+      handoffs.set(e.handoffTo, (handoffs.get(e.handoffTo) ?? 0) + 1);
+    }
+    const attempt = handoffs.get(e.agent) ?? 1;
+    const key = groupKey(e, attempt);
+    const group = groups.get(key);
+    if (group) group.idx.push(i);
+    else groups.set(key, { attempt, idx: [i] });
+  });
+  if (!groups.has("root") && events.length > 0) groups.set("root", { attempt: 1, idx: [0] });
+  return groups;
 }
 
 export function buildTrace(events: readonly TraceEventInput[]): TraceModel {
   const timeline = buildTimeline(events);
   const ms = timeline.replayMs;
   const real = timeline.missionMs;
-  const groups = new Map<string, number[]>();
-  events.forEach((e, i) => {
-    const key = groupKey(e);
-    const list = groups.get(key);
-    if (list) list.push(i);
-    else groups.set(key, [i]);
-  });
-  if (!groups.has("root") && events.length > 0) groups.set("root", [0]);
-
-  const drafts = [...groups.entries()].map(([key, idx]) => ({ key, idx }));
+  const drafts = [...groupSteps(events)].map(([key, group]) => ({ key, ...group }));
   drafts.sort((a, b) => a.idx[0] - b.idx[0]);
 
   const perAgent = new Map<string, number>();
   const totals = new Map<string, number>();
+  const retried = new Set<string>();
   for (const d of drafts) {
     const agent = events[d.idx[0]]?.agent ?? "manager";
     totals.set(agent, (totals.get(agent) ?? 0) + 1);
+    if (d.attempt > 1) retried.add(agent);
   }
 
-  const steps: TraceStep[] = drafts.map(({ key, idx }) => {
+  const steps: TraceStep[] = drafts.map(({ key, attempt, idx }) => {
     const first = idx[0];
     const last = idx[idx.length - 1];
     const agent = events[first]?.agent ?? "manager";
@@ -96,7 +111,8 @@ export function buildTrace(events: readonly TraceEventInput[]): TraceModel {
     const nth = (perAgent.get(agent) ?? 0) + 1;
     perAgent.set(agent, nth);
     const base = agentLabel(agent);
-    const label = (totals.get(agent) ?? 1) > 1 ? `${base} ${nth}` : base;
+    const numbered = (totals.get(agent) ?? 1) > 1 ? `${base} ${nth}` : base;
+    const label = retried.has(agent) ? `${base} (attempt ${attempt})` : numbered;
 
     let finishedAt = -1;
     for (const i of idx) {
@@ -162,6 +178,7 @@ export function buildTrace(events: readonly TraceEventInput[]): TraceModel {
       agent,
       label,
       isRoot,
+      attempt,
       startMs,
       endMs,
       errorMs,
@@ -350,6 +367,11 @@ export type GraphEdge = {
 };
 export type Graph = { nodes: GraphNode[]; edges: GraphEdge[]; cols: number };
 
+function latestAttempt(steps: TraceStep[]): TraceStep[] {
+  const latest = Math.max(...steps.map((s) => s.attempt));
+  return steps.filter((s) => s.attempt === latest);
+}
+
 type RawEdge = { fromAgent: string; toAgent: string; fromSteps: TraceStep[]; toSteps: TraceStep[]; kind: GraphEdgeKind; atMs: number };
 
 export function buildGraph(trace: TraceModel, events: readonly TraceEventInput[], mode: GraphMode): Graph {
@@ -411,7 +433,7 @@ export function buildGraph(trace: TraceModel, events: readonly TraceEventInput[]
     raws.push({
       fromAgent: e.handoffFrom,
       toAgent: e.handoffTo,
-      fromSteps: e.handoffFrom === "manager" ? [trace.root] : fromSteps,
+      fromSteps: e.handoffFrom === "manager" ? [trace.root] : latestAttempt(fromSteps),
       toSteps,
       kind: "handoff",
       atMs: trace.timeline.replayMs[i],

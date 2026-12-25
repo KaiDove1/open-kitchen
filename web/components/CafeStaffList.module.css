@@ -12,5 +12,5 @@
 .actions:hover { background: rgba(0, 0, 0, 0.04); }
 .actions[aria-expanded="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .actions:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.errored { color: var(--cafe-error, #dc2626); }
+.errored { color: var(--d-bad); }
 .handoff { margin-top: var(--sp-sm); font-size: 0.85rem; color: var(--muted); }

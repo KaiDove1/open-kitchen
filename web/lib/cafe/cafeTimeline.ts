@@ -30,10 +30,10 @@ import type {
   CafeTimeline,
   CafeWalk,
 } from "../contracts/cafe.ts";
-import { FINISHED_STATUSES } from "../contracts/ops.ts";
 import type { HandoffAgent, ReplayBundle, ReplayEvent, ReplayTimeline } from "../contracts/replay.ts";
 import type { CharacterState } from "./characterState.ts";
 import { DESKS, FLOOR, MANAGER, WP_DOOR } from "./layout.ts";
+import { buildMissionBoards, missionEndIndex } from "./missionBoard.ts";
 import { legLength } from "./tripRoute.ts";
 import { pathLength } from "./walk.ts";
 import { placePin } from "../replay/cities.ts";
@@ -194,22 +194,13 @@ function newCharacter(role: CafeRole): CafeCharacterFrame {
   };
 }
 
-// Which event (index) ends the mission: the first mission_finished, else the last event of a finished, complete
-// bundle, else -1 (the mission has not ended in this data).
-function missionEndIndex(bundle: ReplayBundle): number {
-  const events = bundle.events;
-  const finished = events.findIndex((e) => e.type === "mission_finished");
-  if (finished >= 0) return finished;
-  if (events.length > 0 && !bundle.truncated && FINISHED_STATUSES.includes(bundle.mission.status)) return events.length - 1;
-  return -1;
-}
-
 export function buildCafeTimeline(bundle: ReplayBundle, timeline: ReplayTimeline, speed: number): CafeTimeline {
   const sp = Number.isFinite(speed) && speed > 0 ? speed : 1;
   const events = bundle.events;
   const n = events.length;
   const seats = scoutSeats(events);
   const endIdx = missionEndIndex(bundle);
+  const boards = buildMissionBoards(bundle);
 
   const cur: CafeCharacterFrame[] = CAFE_ROLES.map(newCharacter);
   const changes: number[][] = CAFE_ROLES.map(() => []); // per character: event indexes where its state changed
@@ -240,7 +231,7 @@ export function buildCafeTimeline(bundle: ReplayBundle, timeline: ReplayTimeline
   let bubble: CafeBubble | null = null;
   let handoff: CafeHandoffLine | null = null;
   const frames: CafeFrame[] = [
-    { shownCount: 0, characters: cur.slice(), pins, bubble, handoff, missionEnded: false },
+    { shownCount: 0, characters: cur.slice(), pins, bubble, handoff, missionEnded: false, board: boards[0] },
   ];
   const eventRoles: CafeRole[][] = [];
 
@@ -412,6 +403,7 @@ export function buildCafeTimeline(bundle: ReplayBundle, timeline: ReplayTimeline
       bubble,
       handoff,
       missionEnded: endIdx >= 0 && i >= endIdx,
+      board: boards[i + 1],
     });
   }
 

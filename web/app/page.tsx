@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import styles from "./home.module.css";
 
 const ROLE_DOTS = ["#2f4858", "#7a9e7e", "#bc6c25", "#5fa8d3", "#f2e3c6", "#2a9d8f", "#6d3b5e", "#e9c46a", "#3d405b", "#c1416b"];
+
+export const metadata: Metadata = { title: "Home · Open Kitchen" };
 
 export default function Home() {
   return (

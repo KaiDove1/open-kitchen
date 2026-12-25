@@ -18,7 +18,8 @@ import type { ReactNode } from "react";
 import type { CharacterState } from "../cafe/characterState.ts";
 import { STATE_LABEL } from "../cafe/characterState.ts";
 import type { AgentRole } from "../cafe/layout.ts";
-import type { HandoffAgent, PinState, PlacedPin, ReplayEvent, ReplaySpeed, ReplayTool } from "./replay.ts";
+import type { HandoffAgent, PinState, PlacedPin, ReplayEvent, ReplayMission, ReplaySpeed, ReplayTool } from "./replay.ts";
+import { MISSION_STATUS_LABELS, type MissionStatus } from "./ops.ts";
 import type { CafeAppearanceOverrides, CafeArtMode, CafeLightingMode, CafeLineTint } from "./cafeLook.ts";
 import type { CafeCharacterMenuRequest } from "./cafeMenu.ts";
 
@@ -335,7 +336,65 @@ export type CafeFrame = {
   bubble: CafeBubble | null;
   handoff: CafeHandoffLine | null;
   missionEnded: boolean; // the mission's end (rule above) is among the shown events
+  board?: MissionBoardState;
 };
+
+export const MISSION_STEP_IDS = ["scout", "score", "price", "forecast", "draft", "check", "approve"] as const;
+export type MissionStepId = (typeof MISSION_STEP_IDS)[number];
+
+export const MISSION_STEP_LABELS: Record<MissionStepId, string> = {
+  scout: "Scouts",
+  score: "Scores",
+  price: "Prices",
+  forecast: "Forecast",
+  draft: "Draft",
+  check: "Check",
+  approve: "Approval",
+};
+
+export type MissionStepState = "todo" | "active" | "waiting" | "done" | "stopped";
+
+export const MISSION_STEP_STATE_LABELS: Record<MissionStepState, string> = {
+  todo: "not started",
+  active: "in progress",
+  waiting: "waiting for the owner",
+  done: "done",
+  stopped: "stopped",
+};
+
+export type MissionBoardState = {
+  label: string;
+  status: MissionStatus;
+  steps: Readonly<Record<MissionStepId, MissionStepState>>;
+};
+
+export type MissionBoardProps = { board: MissionBoardState };
+
+export const MISSION_BOARD_TEXT = {
+  heading: "Mission board",
+  privateLabel: "Owner's mission",
+  maxLabelChars: 60,
+} as const;
+
+export function missionBoardLabel(mission: Pick<ReplayMission, "title" | "isDemo">): string {
+  const title = mission.title.trim();
+  if (!mission.isDemo || title === "") return MISSION_BOARD_TEXT.privateLabel;
+  const max = MISSION_BOARD_TEXT.maxLabelChars;
+  return title.length <= max ? title : `${title.slice(0, max - 3).trimEnd()}...`;
+}
+
+export function missionStepsDone(board: Pick<MissionBoardState, "steps">): number {
+  return MISSION_STEP_IDS.filter((id) => board.steps[id] === "done").length;
+}
+
+export function missionBoardSummary(board: MissionBoardState): string {
+  const done = `${missionStepsDone(board)} of ${MISSION_STEP_IDS.length} steps done`;
+  return `${MISSION_BOARD_TEXT.heading}: ${board.label}. Status: ${MISSION_STATUS_LABELS[board.status]}. ${done}.`;
+}
+
+export function missionStepLine(id: MissionStepId, state: MissionStepState): string {
+  return `${MISSION_STEP_LABELS[id]}: ${MISSION_STEP_STATE_LABELS[state]}`;
+}
 
 // Built once per (bundle, speed) by buildCafeTimeline(bundle, timeline, speed); rebuilt when the speed changes
 // (walk and handoff lengths are in real time). It replays the events once and keeps one frame per prefix, so
@@ -424,7 +483,7 @@ export const CAFE_TEXT = {
   panelNote: "What this agent did up to this point in the replay.",
   panelEmpty: "No events from this agent yet.",
   panelClose: "Close",
-  wallMapNote: "The wall map shows the same pins as the ops view's map; use the ops view to read it.",
+  wallMapNote: "The wall map shows the same pins as the ops view's map; the ops view has the names.",
 } as const;
 
 // One staff-list line. "Scout 2: Away (outside)", "Analyst: Working", "Menu agent: Back with results (stopped with
@@ -467,6 +526,7 @@ export const CAFE_TEST_IDS = {
   handoff: "cafe-handoff", // the staff list's handoff caption
   panel: "cafe-agent-panel",
   stats: "cafe-stats",
+  missionBoard: "cafe-mission-board",
 } as const;
 export function cafeStaffTestId(role: CafeRole): string {
   return `cafe-staff-${role}`;

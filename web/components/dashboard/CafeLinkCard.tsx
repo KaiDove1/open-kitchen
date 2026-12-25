@@ -19,7 +19,7 @@ export default function CafeLinkCard({ replayMissionId }: { replayMissionId: str
           );
         })}
       </svg>
-      <h3 className={styles.cafeTitle}>The cafe view</h3>
+      <h2 className={styles.cafeTitle}>The cafe view</h2>
       <p className={styles.cafeText}>The same ten agents, walking around a 3D cafe as their events arrive.</p>
       <div className={styles.actions}>
         <Link href="/cafe" className={`${styles.btn} ${styles.btnPrimary}`} data-testid="cafe-link">

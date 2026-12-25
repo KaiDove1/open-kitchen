@@ -1,4 +1,7 @@
-import { BACK_WALL, DOOR, DOORMAT, FLOOR, LEFT_WALL, SHELF_KINDS, TOOL_STREET, WALL, WALL_CLOCK, WALL_MAP, variant } from "@/lib/cafe/layout";
+import {
+  BACK_WALL, DOOR, DOORMAT, FLOOR, LEFT_WALL, MISSION_BOARD, SHELF_KINDS, TOOL_STREET, WALL, WALL_CLOCK, WALL_MAP, missionLampX, variant,
+} from "@/lib/cafe/layout";
+import { MISSION_STEP_IDS } from "@/lib/contracts/cafe";
 import { Pen, type Block } from "./block";
 import { clock, menuBoard, print, shelfOf, stringLights, windowPots } from "./decor";
 import { sconceBulb, sconceShade } from "./furniture";
@@ -46,6 +49,19 @@ export function mapFrame(p: Pen, x: number, y: number, w: number, h: number) {
   p.box([x, y, 0.045], [w, h, 0.02], "paper");
 }
 
+export function missionBoardFrame(p: Pen) {
+  const { case: box, posts, lamp, strip, plateDepth } = MISSION_BOARD;
+  const [x, y, z] = box.centre;
+  const bottom = y - box.height / 2;
+  const top = WALL.height + WALL.capHeight;
+  const plateZ = z + box.depth / 2 + plateDepth / 2;
+  for (const postX of posts.x) p.box([postX, (top + bottom) / 2, z], [posts.size, bottom - top, posts.size], "cap");
+  p.box([x, y, z], [box.width, box.height, box.depth], "cap");
+  p.box([x, y, z + box.depth / 2], [box.width - 0.1, box.height - 0.08, 0.01], "board");
+  MISSION_STEP_IDS.forEach((_, i) => p.box([missionLampX(i), lamp.y, plateZ], [lamp.width, lamp.height, plateDepth], "ledOff"));
+  p.box([strip.x, strip.y, plateZ], [strip.width, strip.height, plateDepth], "ledOff");
+}
+
 export function walls(p: Pen, shades: Pen, bulbs: Pen) {
   // Back wall (brick) and left wall (sage): solid boxes, dark caps, a brown rail, mortar lines, floor-level skirting.
   p.slab(X0 - T, X1, 0, H, Z0 - T, Z0, "brick");
@@ -76,6 +92,7 @@ export function walls(p: Pen, shades: Pen, bulbs: Pen) {
   BACK_WALL.windows.forEach(([a, b]) => windowFrame(back, (a + b) / 2, b - a, 0.9, 2.3));
   BACK_WALL.art.forEach((a) => artFrame(back, a.x, 1.6, a.w, a.h));
   mapFrame(back, WALL_MAP.centre[0], WALL_MAP.centre[1], WALL_MAP.width, WALL_MAP.height);
+  missionBoardFrame(p);
   BACK_WALL.chalkboards.forEach((c) => chalkboard(back, c.x, c.y, c.w, c.h));
   BACK_WALL.windows.forEach(([a, b], i) => windowPots(back, (a + b) / 2, 0.9, i));
   BACK_WALL.shelves.forEach((s, i) => shelfOf(back, s.x, s.y, variant(SHELF_KINDS, i)));

@@ -11,14 +11,15 @@ import { CAFE_MENU_TEST_IDS } from "@/lib/contracts/cafeMenu";
 import { handoffVisible } from "@/lib/cafe/cafeTimeline";
 import { LINE_CAMERA } from "@/lib/cafe/cameraFrame";
 import { LINE_STYLE, type LineMode } from "@/lib/cafe/lineStyle";
-import { placementAt } from "@/lib/cafe/placement";
-import { outlineSegments, wallPoint, WALL_MAP_PIN_LIFT } from "@/lib/cafe/wallMap";
+import { bubbleHangsBelow, placementAt } from "@/lib/cafe/placement";
+import { outlineSegments, screenDotPixels, screenDotWallClearance, wallPoint, WALL_MAP_PIN_LIFT } from "@/lib/cafe/wallMap";
 import { cafeReplayColor } from "@/lib/theme";
 import { BuildingLabelLayer, BuildingLabelProjector } from "../BuildingLabels";
 import { hideHoverLabel, showHoverLabel } from "../hoverLabel";
 import type { Hover } from "../hoverLabel";
 import { useClockAttr } from "../useClockAttr";
 import { useOnScreen } from "../useOnScreen";
+import { MissionBoardLamps } from "../room/MissionBoardLamps";
 import { HOTSPOTS } from "./hotspots";
 import { LineClock } from "./LineClock";
 import { LineAgents, type AgentDrive, type AgentPick, type AgentRegistry } from "./LineAgents";
@@ -60,12 +61,12 @@ function Stats() {
   return null;
 }
 
-function placeBubble(node: HTMLDivElement, at: THREE.Vector3 | null, size: { width: number; height: number }) {
+function placeBubble(node: HTMLDivElement, at: THREE.Vector3 | null, size: { width: number; height: number }, below: boolean) {
   if (!at) {
     node.style.opacity = "0";
     return;
   }
-  node.style.transform = `translate(${(((at.x + 1) / 2) * size.width).toFixed(1)}px, ${(((1 - at.y) / 2) * size.height).toFixed(1)}px) translate(-50%, -100%)`;
+  node.style.transform = `translate(${(((at.x + 1) / 2) * size.width).toFixed(1)}px, ${(((1 - at.y) / 2) * size.height).toFixed(1)}px) translate(-50%, ${below ? "6px" : "-100%"})`;
   node.style.opacity = "1";
 }
 
@@ -78,10 +79,12 @@ function Bubble({ latest, registry, el }: { latest: RefObject<Latest>; registry:
     if (!node) return;
     const role = latest.current.frame.bubble?.role;
     const object = role ? registry.current[role]?.object : null;
+    const below = !!role && bubbleHangsBelow(role);
     placeBubble(
       node,
-      object ? object.getWorldPosition(v.current).add(new THREE.Vector3(0, HEAD_HEIGHT, 0)).project(camera) : null,
+      object ? object.getWorldPosition(v.current).add(new THREE.Vector3(0, below ? 0 : HEAD_HEIGHT, 0)).project(camera) : null,
       size,
+      below,
     );
   });
   return null;
@@ -120,6 +123,7 @@ function Handoff({ latest, tRef, registry, mode }: { latest: RefObject<Latest>; 
 }
 
 function Pins({ pins, mode }: { pins: CafeFrame["pins"]; mode: LineMode }) {
+  const pinPixels = screenDotPixels(useThree((s) => s.size.width));
   const texture = useMemo(() => dotTexture(), []);
   const outline = useMemo(() => {
     const g = new THREE.BufferGeometry();
@@ -144,13 +148,21 @@ function Pins({ pins, mode }: { pins: CafeFrame["pins"]; mode: LineMode }) {
   }, [pins]);
   useEffect(() => () => { texture.dispose(); outline.dispose(); }, [texture, outline]);
   useEffect(() => () => dots.dispose(), [dots]);
+  const points = useRef<THREE.Points>(null);
+  const forward = useRef(new THREE.Vector3());
+  useFrame(({ camera }) => {
+    if (!points.current) return;
+    camera.getWorldDirection(forward.current);
+    const clearance = screenDotWallClearance(forward.current.z, camera.zoom, pinPixels);
+    points.current.position.copy(forward.current).multiplyScalar(-clearance);
+  });
   return (
     <group>
       <lineSegments geometry={outline} frustumCulled={false} raycast={() => null}>
         <lineBasicMaterial color={mode === "night" ? NIGHT.dot : LINE_STYLE.day.edgeStrong} transparent opacity={0.8} />
       </lineSegments>
-      <points geometry={dots} frustumCulled={false} raycast={() => null}>
-        <pointsMaterial vertexColors size={9} sizeAttenuation={false} map={texture} alphaTest={0.3} transparent depthWrite={false} />
+      <points ref={points} geometry={dots} frustumCulled={false} raycast={() => null}>
+        <pointsMaterial vertexColors size={pinPixels} sizeAttenuation={false} map={texture} alphaTest={0.3} transparent depthWrite={false} />
       </points>
     </group>
   );
@@ -264,6 +276,7 @@ export default function LineReplay({
         <SunGlow style="line" night={mode === "night"} />
         <LineClock mode={mode} />
         <Pins pins={frame.pins} mode={mode} />
+        {frame.board && <MissionBoardLamps board={frame.board} />}
         <Handoff latest={latest} tRef={tRef} registry={registry} mode={mode} />
         <Bubble latest={latest} registry={registry} el={bubbleRef} />
         <BuildingLabelProjector layer={labelLayer} />

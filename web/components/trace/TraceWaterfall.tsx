@@ -138,7 +138,7 @@ export default function TraceWaterfall({ trace, t, onSeek }: TraceWaterfallProps
       <div className={styles.info} aria-live="off">
         {info ? <b>{info}</b> : "Click the chart to jump there, or use the time slider. Hover or focus a bar for details."}
       </div>
-      <div className={styles.legend} aria-label="Legend">
+      <div className={styles.legend} role="group" aria-label="Legend">
         <span>
           <svg viewBox="0 0 14 14"><rect x="1" y="4" width="12" height="6" rx="2" fill="currentColor" opacity="0.5" /></svg>
           Agent step

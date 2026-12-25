@@ -13,7 +13,7 @@ export default function ReplayFeed({ events }: { events: ReplayEvent[] }) {
     if (el) el.scrollTop = el.scrollHeight;
   }, [events.length]);
   return (
-    <ol ref={listRef} className={styles.feed} data-testid="replay-feed" aria-label="Events so far">
+    <ol ref={listRef} className={styles.feed} data-testid="replay-feed" aria-label="Events so far" tabIndex={0}>
       {events.map((e) => (
         <li key={e.id} data-testid="replay-event" data-event-id={e.id} className={styles.item}>
           <span className={styles.agent}>{opsAgentLabel(e.agent)}</span> <span className={styles.type}>{e.type}</span>{" "}

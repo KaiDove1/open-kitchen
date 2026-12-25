@@ -179,7 +179,7 @@ export default function OpsList() {
                 )}
               </span>
             </div>
-            <LiveFeed events={focus?.events ?? []} />
+            <LiveFeed key={focus?.mission.id ?? "none"} events={focus?.events ?? []} />
           </section>
 
           <section className={`${styles.card} ${styles.span6} ${styles.rise}`} style={{ "--i": 10 } as React.CSSProperties} aria-label="Per-agent latency and cost">

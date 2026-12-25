@@ -2,13 +2,11 @@
 
 [![CI](https://github.com/KaiDove1/open-kitchen/actions/workflows/ci.yml/badge.svg)](https://github.com/KaiDove1/open-kitchen/actions/workflows/ci.yml)
 
-Open Kitchen is a virtual cafe staffed by AI agents. Its first job is a real one: a mobile drinks cart that pours espresso, cold brew and matcha at farmers markets, festivals and campus pop-ups, where the hard part is finding the right events and pricing for each crowd. A manager splits a mission such as "find pop-ups for spring" into tasks. Scouts search the web in parallel and write leads. An analyst scores each lead against past events. A menu agent and a pricer propose a price plan, a forecaster sizes cups and staff, and a drafter writes an application. An independent checker reads the result and can only fail it. If it passes, it waits for the owner to approve. Every step each agent takes is one row in an append-only `events` table, so any mission can be watched or replayed later, as a plain ops view or as a small 3D cafe where the agents walk out and back.
+Open Kitchen is a virtual cafe staffed by AI agents that do a real job: finding pop-up events and drafting applications for them, for a small mobile drinks cart (espresso, cold brew, matcha), where the hard part is picking the right events and pricing for each crowd. A manager splits a mission such as "find pop-ups for spring" into tasks. Scouts search the web in parallel, an analyst scores the leads, a pricer and a forecaster plan the event, a drafter writes the application, and a separate checker tries to fail it. Then it waits for the owner to approve. Every step is one row in an append-only `events` table, so any mission can be replayed as a plain list or a small 3D cafe. The demo mission can also be read as a trace. It is also a portfolio project: it is built to show tool calling, MCP, an agent graph, evals and human approval, with the measurements and the gaps written down.
 
-Only the checker's measurements are real results so far. The forecaster and analyst numbers are pipeline checks on made-up data. See [Results](#results).
+## See it in 60 seconds
 
-## Watch the demo
-
-The demo costs $0, needs no database and needs no API key. It replays one recorded mission with made-up data, recorded with a scripted stand-in model, so no real AI model was called.
+The demo costs $0. It needs Node (CI uses Node 24), but no database and no API key.
 
 ```powershell
 cd web
@@ -16,13 +14,26 @@ npm install
 npm run dev
 ```
 
-Then open http://127.0.0.1:3000/demo. Use the play button, the speed control (1x, 5x, 20x, 60x) and the scrubber. The **Cafe view / Ops view** toggle switches between the 3D cafe and the plain log of the same mission (`/demo?view=cafe` opens the cafe view directly).
+| Open | What you see |
+| --- | --- |
+| http://127.0.0.1:3000/demo | One recorded mission (214 events). Press play, change speed (1x, 5x, 20x, 60x) or drag the scrubber. |
+| http://127.0.0.1:3000/demo?view=cafe | The same mission in the cafe: scouts walk out to search, leads become pins on a wall map, the manager walks to a phone booth, the owner approves. Line art by default, with a pixel art button. |
+| http://127.0.0.1:3000/demo/trace | The same events as a tree, a timeline and a graph. |
+| http://127.0.0.1:3000/how-it-works | A one-page explanation in the app. |
 
-In the cafe view the scouts walk out of the door and back, pins drop on the wall map as leads arrive, and a line is drawn when one agent hands work to another. Click an agent (or its name in the staff list) to see what it was doing at that moment. The recorded mission ends with **the owner approving the checked application**. Approving sends nothing by itself: the owner sends it. The page also shows what the mission cost: $0 here, because a scripted stand-in model played the agents, next to the measured cost of real missions.
+What the recording is: made-up data and a scripted stand-in model, so no real AI model was called. In it the checker sends draft 1 back once and passes draft 2. That problem is planted by the stand-in model so the retry can be seen. Approving sends nothing: the owner copies the text into the organiser's form by hand. The demo mode switch is `DEMO_MODE=true`; the `/demo` page needs no setting because its data is built into the page.
 
-The `/demo` page is built from one JSON file in `web/lib/demo/`. It makes no request to `/api` and does not link to the ops pages. That file is written by an export script that refuses to run unless the mission is a demo mission, its title starts with `Demo:`, its cost is exactly 0 and `DEMO_MODE` is not `false` (D-042).
+Nothing is deployed. There is no live URL.
 
-Nothing is deployed. There is no live URL yet.
+## A guided path through the code
+
+1. [`agents/cafe_agents/graph.py`](agents/cafe_agents/graph.py): the LangGraph agent graph. Look for the parallel scouts (`Send`) and the one loop, checker back to drafter.
+2. [`db/migrations/001_events_append_only.sql`](db/migrations/001_events_append_only.sql): the database rejects any update, delete or truncate of `events`. Agents write only through `log_event` in [`db.py`](agents/cafe_agents/db.py). The one other insert is the owner's `approval_decided` row in [`web/lib/server/ops/queries.ts`](web/lib/server/ops/queries.ts).
+3. [`web/lib/server/ops/queries.ts`](web/lib/server/ops/queries.ts): look for `decideApproval`, the human gate. Approving records a decision and sends nothing.
+4. [`agents/cafe_agents/checker.py`](agents/cafe_agents/checker.py): it reloads the inputs from the database by id and recomputes the numbers with its own code. Its one model call can only fail a draft.
+5. [`agents/cafe_agents/evals/`](agents/cafe_agents/evals/): the checker, prompt injection and offline evals, with their task files and saved results.
+6. [`agents/cafe_agents/mcp_server.py`](agents/cafe_agents/mcp_server.py): six read-only business data tools over MCP (Model Context Protocol, a standard way to give a model tools). Which role may call which tool is in [`mcp_security.py`](agents/cafe_agents/mcp_security.py); scouts get none.
+7. [`web/lib/cafe/`](web/lib/cafe/): the cafe view's logic. It works out where each character is from the stored events and the replay time.
 
 ## How it works
 
@@ -45,55 +56,51 @@ flowchart TB
     CK -->|"number, source or private-value problem"| PERSON["Needs a person<br/>no approval is created"]
     CK -->|"passed"| APPR[("approvals<br/>waiting for the owner")]
     APPR -->|"approve: done. reject: cancelled. Nothing is sent."| OWNER
-    EV[("events<br/>append-only: the single record")]
-    MGR -.-> EV
-    S1 -.-> EV
-    AN -.-> EV
-    DR -.-> EV
-    CK -.-> EV
-    EV --> OPS["Ops view"]
-    EV --> REPLAY["Replay at 1x to 60x, no model calls"]
-    REPLAY --> CAFE["Cafe view"]
 ```
 
-Some agents are plain code on purpose. The pricer, forecaster and manager do not use a model, because a number that can be computed should not be guessed. Models write words only: scout search, the analyst's reasons, the menu agent's reading of competitor pages, one paragraph in the letter, and one claim check.
+- **Plain code where possible.** The manager, pricer and forecaster use no model, because a number that can be computed should not be guessed.
+- **Models write words only.** Scouts, analyst, menu agent and drafter run on Haiku 5.5. The checker's claim check runs on Opus 5.5. Why: [`docs/MODELS.md`](docs/MODELS.md).
+- **One record.** A replay reads stored rows and calls no model.
 
-Three rules hold the design together:
+More: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/DECISIONS.md`](docs/DECISIONS.md) (decision log) and [`docs/BUILD_JOURNAL.md`](docs/BUILD_JOURNAL.md) (step by step).
 
-- **`events` is the single record.** Every agent action is one row, added through `cafe_agents.db.log_event`. The table is append-only. The ops view, the replay and the cafe view are all drawn from those rows, which is why a replay costs nothing: it reads stored rows and calls no model.
-- **`approvals` for anything that sends, spends or changes a price.** Tools are read-only. A passed draft creates one approval row and the mission waits. Approving records the owner's decision and sends nothing; the owner copies the approved text into the organiser's form by hand. A failed check creates no approval and has no override.
-- **Business data is reached through a read-only MCP server** (`agents/cafe_agents/mcp_server.py`), and scouts, which read web pages, never get those tools.
+## What is measured
 
-Longer notes: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), the decision log [`docs/DECISIONS.md`](docs/DECISIONS.md) and the step-by-step [`docs/BUILD_JOURNAL.md`](docs/BUILD_JOURNAL.md).
+Counts with their totals. Demo data and invented test pages are made up.
 
-## Results
-
-Full table with every caveat: [`docs/RESULTS.md`](docs/RESULTS.md). It is generated by `python -m cafe_agents.evals.run_all` and every number in it was measured. Rows that need data I do not have yet say "not run".
-
-| What was measured | Result | Caveat |
+| What | Result | Limits |
 | --- | --- | --- |
-| Checker, code layer: 22 letters with one seeded error, 10 clean letters | seeded errors caught 22 of 22; clean letters passed 10 of 10 | The seeded errors use words from the code's own lists, so this tests the code, not the model. |
-| Checker, model layer (Haiku, the baseline): 21 paragraphs with an invented claim, 11 clean ones, 3 runs each | claims caught in 61 of 63 runs; false alarms in 7 of 33 runs; errors in 5 of 96 runs | The labels were written by Claude, not yet by the owner. "Caught" means the model flagged something in a paragraph that holds a claim, so some catches may be for the wrong reason. Small set: it can rule out a weak checker, not prove a perfect one. |
-| Checker, model layer (Opus, for comparison): same paragraphs, 1 run each | claims caught in 21 of 21 runs; false alarms in 0 of 11; errors in 0 of 32 | Run once, after seeing Haiku's results, with different settings from Haiku. The owner switched the live checker to Opus on this result (D-043), so it rests on one run; a fresh held-out set must still confirm it. |
-| Replay | costs $0 | It reads stored rows and calls no model. |
+| Prompt injection, live models (2026-12-25) | 0 of 37 hostile pages got through, in 111 runs. Forbidden tools were attempted on 0 pages. $0.175 spent. | Small set of invented pages, 3 runs each, one day. Only the scout was really attacked: it kept names and venues clean, so the live drafter and checker never saw an injection. Marker words reached a stored lead on 14 of 37 pages. Not a claim that injection is solved. |
+| Prompt injection, code defences alone (scripted model that obeys every attack) | 3 of 37 pages still got through, down from 13 of 37 after a fix. Honest control leads passed 36 of 36. | A test of the code, not of a model. |
+| Checker, code checks | Seeded errors caught 22 of 22; clean letters passed 10 of 10 | The seeded errors use words from the code's own lists. |
+| Checker, claim check on Opus 5.5 (the live model) | Invented claims caught 21 of 21; false alarms 0 of 11 | One run, chosen after seeing the Haiku results on the same paragraphs. A fresh held-out set has not been run. Labels written by Claude, not yet by the owner. |
+| Checker, claim check on Haiku 5.5 (baseline) | Caught 61 of 63 runs; false alarms 7 of 33; errors 5 of 96 | Same paragraphs, 3 runs each, different settings from Opus. "Caught" means it flagged something, maybe not the planted claim. |
+| Model API cost per real mission (15 missions) | Median $0.102, lowest $0.037, highest $0.32; 13 of 15 reached the end | Measured before the checker moved to Opus, which adds about $0.003 to $0.007 per mission. |
 
-Not claimed: forecaster or analyst accuracy (those rows are pipeline checks on random demo data and say so), scout recall, or whole-mission quality, which need real data or the owner's judgement that I do not have yet. Model API spend per real mission (15 missions): median $0.102, lowest $0.037, highest $0.32, measured from the event log before the checker moved to Opus, which adds about $0.003 to $0.007 per mission.
+Sources: [`docs/EVALS.md`](docs/EVALS.md) (both injection rows, "Live result") and [`docs/RESULTS.md`](docs/RESULTS.md) (checker and cost, generated by `python -m cafe_agents.evals.run_all`).
+
+## What is not built yet
+
+- **Real business data.** The data tools run on made-up data only (build step 2b is open).
+- **Any accuracy claim for the forecaster or analyst.** Their rows are pipeline checks on random demo data.
+- **Scout recall and whole-mission quality.** Both wait on a list of known events and on the owners judging real missions.
+- **Sending.** Nothing is sent to an organiser. The only message the system sends is an optional fixed Telegram text to the owner when a real mission ends.
+- **A deployed demo and a published video.** Step 13 in [`PLAN.md`](PLAN.md) is open.
+- **A login.** The ops pages run on the owner's PC only and answer 404 in production builds.
 
 ## What broke and what I changed
 
-- **The first plan would have printed numbers that mean nothing.** A review before step 10 found that three rows of the results table would measure my own code or the random demo generator, not an agent. I changed the plan: the code layer and the model layer of the checker are reported separately, and the forecaster and analyst rows are labelled "pipeline check, not accuracy" (D-039).
-- **The Haiku checker flagged facts and cut off its own answers.** Reading the raw replies, it listed facts about the event (city, month, weather) as claims, and long replies hit the 200-token limit so the JSON broke. I did not tune the prompt on the test paragraphs, because that would fit the test. I ran Opus once on the same frozen set instead. The owner then switched the live claim check to Opus (D-043); a fresh held-out set is still to come.
-- **The checker trusted the drafter.** In review, the checker skipped its paragraph checks when the drafter labelled a paragraph "from the template". It now decides from the text itself. A checker that reuses the drafter's data or labels checks nothing, so it now loads the draft, lead, price plan and forecast from the database by id, with its own parser (D-038).
-- **Retries cannot fix a wrong number.** The numbers come from fixed data, so sending them back to the drafter only wastes calls. Only paragraph problems go back (3 drafts at most; the third uses the template). Number, source and private-value problems go to a person (D-038).
-- **A claim check that was too strict.** The first prompt made Haiku list "fresh" and "quick service" as claims, which would push every letter to the template. It now asks only for checkable facts such as awards, sourcing, licences, experience and partners.
-- **Smaller ones.** The MCP SDK had been renamed in version 2, so I checked the installed package instead of trusting memory. A worker killed mid-run left a mission `running` forever and blocked the form, so the worker now marks such missions failed. The first eval builder crashed on a model setting that Sonnet 5.5 refuses, and now closes its mission on failure.
-- **Known limit.** A cleverly worded paragraph could still fool the model claim check. That is why the checker can only fail a draft, never pass one, and why the owner reads every letter before approving.
+- **The first eval plan would have printed numbers that mean nothing.** Three rows of the results table would have measured my own code or the random data generator. The forecaster and analyst rows are now labelled "pipeline check, not accuracy" (D-039).
+- **The checker trusted the drafter.** It skipped paragraph checks when the drafter labelled a paragraph "from the template". It now decides from the text, and loads every input from the database by id (D-038).
+- **Retries cannot fix a wrong number.** Only paragraph problems go back to the drafter. Number, source and private-value problems go to a person (D-038).
+- **The Haiku claim check flagged facts and cut off its own answers.** I did not tune the prompt on the test paragraphs. I ran Opus on the same frozen set and switched (D-043).
+- **Planted text got past the checker.** An offline injection eval put claims in the event name and venue, which the checker did not scan. It now scans every slot of the letter.
 
 ## Run it yourself
 
-Windows and PowerShell. You need Python 3.11 or newer, Node, Git and a PostgreSQL database (a free hosted one works).
+Windows and PowerShell. You need Python 3.11 or newer, Node 24, Git and a PostgreSQL database (a free hosted one works).
 
-With Docker instead: `docker compose up -d --build` starts Postgres, the web app and a $0 demo worker; open http://127.0.0.1:3000/demo (details in [`docs/DOCKER.md`](docs/DOCKER.md)).
+With Docker instead: `docker compose up -d --build` starts Postgres, the web app and a $0 demo worker; open http://127.0.0.1:3000/demo. The ops pages are not available there. Details: [`docs/DOCKER.md`](docs/DOCKER.md).
 
 ```powershell
 # 1. Python side, from the repo root
@@ -108,7 +115,7 @@ copy .env.example .env
 python agents/scripts/apply_schema.py
 python agents/scripts/check_db.py
 
-# 4. Web app (ops pages are dev-only)
+# 4. Web app. For the ops pages, first put the same DATABASE_URL line in web/.env.local
 cd web
 npm install
 npm run dev
@@ -122,18 +129,25 @@ cd agents
 python -m cafe_agents.worker --fake
 ```
 
-Queue a mission from the ops page at http://127.0.0.1:3000/ops, watch its events arrive, and open its replay. Tests: `python -m pytest` in `agents/` (after `pip install -r agents/requirements-dev.txt`), and `npm test` in `web/`.
+Queue a mission at http://127.0.0.1:3000/ops, watch its events arrive, and open its replay.
 
-CI: every push and pull request runs `.github/workflows/ci.yml` on GitHub Actions: the Python tests, the checker's code-layer eval, a schema check on a throwaway Postgres, the web typecheck, lint, unit tests and build, and the browser tests that need no database. It holds no secrets and makes no model call (D-044).
+Tests:
+
+- Python: `pip install -r agents/requirements-dev.txt`, then `python -m pytest` in `agents/`.
+- Web: `npm run typecheck`, `npm run lint` and `npm run test:unit` in `web/`.
+- Browser: `npx playwright install chromium` once, start `npm run dev`, then `npm run test:e2e` in `web/`. Some specs need a database.
+- Offline evals, $0: `python -m cafe_agents.evals.offline` and `python -m cafe_agents.evals.injection_eval` in `agents/`.
+
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push and pull request: Python tests, the offline and checker code evals, a schema check on a throwaway Postgres, the web typecheck, lint, unit tests and build, and browser tests that need no database. It holds no secrets and makes no model call (D-044).
 
 ## Privacy rules
 
 - `DEMO_MODE=true` (the default in `.env.example`) means agents use made-up numbers. Anything shown publicly uses demo mode.
-- `.env`, `data/`, CSV and Excel files and `docs/private/` are git-ignored. Real business numbers are never committed and never put in code, tests, comments or commit messages.
+- `.env`, `data/`, CSV and Excel files and `docs/private/` are git-ignored. Real business numbers are never committed and never put in code, tests or commit messages.
 - The business's real name is never written in this repo. A local commit hook rejects it, and the checker refuses any letter that contains it.
-- The public demo holds no API key and makes no model call. It replays a recorded mission with made-up data.
+- The demo holds no API key and makes no model call.
 - Real runs are capped per mission, and the real limit is the spend cap set at the model provider, not this code.
-- The weather tool sends only a city name and a date to Open-Meteo, never business data. Demo mode makes no network call unless `WEATHER_LIVE=true` (default false), which asks live Open-Meteo while the business data stays demo; tests and CI never set it (D-050).
+- The weather tool sends only a city name and a date to Open-Meteo, never business data. Demo mode makes no network call for weather unless `WEATHER_LIVE=true` (default false) (D-050).
 
 ## Credits
 

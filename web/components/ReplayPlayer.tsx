@@ -53,9 +53,9 @@ const vars = {
   "--r-sm": `${radius.sm}px`,
   "--r-md": `${radius.md}px`,
   "--line": palette.line,
-  "--muted": palette.muted,
-  "--accent": palette.accent,
-  "--on-accent": palette.paper,
+  "--muted": "var(--d-text-2)",
+  "--accent": "var(--d-accent)",
+  "--on-accent": "var(--d-on-accent)",
 } as React.CSSProperties;
 
 // The page keys this by mission id, so a new bundle starts with fresh t, speed and selection.
@@ -67,7 +67,9 @@ export default function ReplayPlayer({
   statusNote,
   sendActions,
   artOverride,
-}: ReplayPlayerProps) {
+  titleLevel = 1,
+}: ReplayPlayerProps & { titleLevel?: 1 | 2 }) {
+  const Title = titleLevel === 1 ? "h1" : "h2";
   const [lighting, toggleLighting] = useCafeLighting();
   const [art, toggleArt] = useCafeArtMode(artOverride ?? null);
   const [tint, toggleTint] = useCafeLineTint();
@@ -187,9 +189,9 @@ export default function ReplayPlayer({
 
   return (
     <div style={vars}>
-  <h1 className={s.h1} data-testid="replay-title">
+  <Title className={s.h1} data-testid="replay-title">
     {REPLAY_TEXT.title}: {bundle.mission.title}
-  </h1>
+  </Title>
   <div className={s.facts}>
     <StatusBadge status={bundle.mission.status} />
     {showCost && <span>Cost ${bundle.mission.costUsd.toFixed(4)}</span>}
@@ -197,7 +199,7 @@ export default function ReplayPlayer({
   <p className={s.note} data-testid="replay-no-model">
     {REPLAY_TEXT.noModelCalls}
   </p>
-  <div className={s.toggle} style={{ "--on-accent": palette.paper } as React.CSSProperties} role="group" aria-label={CAFE_TEXT.viewToggleLabel} data-testid={CAFE_TEST_IDS.viewToggle}>
+  <div className={s.toggle} role="group" aria-label={CAFE_TEXT.viewToggleLabel} data-testid={CAFE_TEST_IDS.viewToggle}>
     {REPLAY_VIEWS.map((v) => (
       <button key={v} type="button" className={s.toggleButton} aria-pressed={view === v} onClick={() => setView(v)}>
         {v === "cafe" ? CAFE_TEXT.cafeView : CAFE_TEXT.opsView}

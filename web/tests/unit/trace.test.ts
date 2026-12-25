@@ -186,10 +186,21 @@ test(`the demo mission: every view is built from the same ${DEMO_BUNDLE.events.l
   assert.ok(agg.edges.some((e) => e.from === "drafter" && e.to === "checker"));
   assert.ok(agg.edges.some((e) => e.from === "checker" && e.to === "owner"));
   assert.ok(agg.edges.some((e) => e.from === "checker" && e.to === "drafter"));
-  assert.equal(agg.nodes.find((n) => n.agent === "drafter")?.count, 1);
-  assert.equal(agg.nodes.find((n) => n.agent === "checker")?.count, 1);
-  assert.equal(agg.edges.find((e) => e.from === "drafter" && e.to === "checker")?.count, 2);
-  assert.equal(agg.edges.find((e) => e.from === "checker" && e.to === "drafter")?.count, 1);
+  const attempts = events.filter((e) => e.type === "handoff" && e.handoffTo === "drafter").length;
+  assert.ok(attempts > 1);
+  for (const agent of ["drafter", "checker"]) {
+    const steps = trace.steps.filter((s) => s.agent === agent);
+    assert.equal(agg.nodes.find((n) => n.agent === agent)?.count, attempts);
+    assert.deepEqual(steps.map((s) => s.attempt), Array.from({ length: attempts }, (_, i) => i + 1));
+    assert.deepEqual(steps.map((s) => s.label.match(/\(attempt (\d+)\)$/)?.[1]), steps.map((s) => String(s.attempt)));
+    assert.equal(w.lanes.find((l) => l.agent === agent)?.rows.length, 1);
+  }
+  for (const [i, s] of trace.steps.filter((x) => x.agent === "drafter").entries()) {
+    const check = trace.steps.filter((x) => x.agent === "checker")[i];
+    assert.ok(s.endMs !== null && s.endMs <= check.startMs, `attempt ${i + 1}: the drafter is finished before its check starts`);
+  }
+  assert.equal(agg.edges.find((e) => e.from === "drafter" && e.to === "checker")?.count, attempts);
+  assert.equal(agg.edges.find((e) => e.from === "checker" && e.to === "drafter")?.count, attempts - 1);
 });
 
 test("indexAtMs, axisTicks and formatSpan", () => {

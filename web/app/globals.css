@@ -19,10 +19,12 @@
   --d-text: #171717;
   --d-text-2: #4b5563;
   --d-accent: #2563eb;
+  --d-accent-text: #1d4ed8;
+  --d-on-accent: #ffffff;
   --d-accent-soft: rgba(37, 99, 235, 0.1);
-  --d-good: #15803d;
+  --d-good: #166534;
   --d-good-soft: rgba(21, 128, 61, 0.12);
-  --d-warn: #a16207;
+  --d-warn: #854d0e;
   --d-warn-soft: rgba(202, 138, 4, 0.14);
   --d-bad: #b91c1c;
   --d-bad-soft: rgba(220, 38, 38, 0.1);
@@ -39,6 +41,8 @@
     --d-text: #ededed;
     --d-text-2: #a3abb8;
     --d-accent: #7aa7ff;
+    --d-accent-text: #7aa7ff;
+    --d-on-accent: #0b1020;
     --d-accent-soft: rgba(122, 167, 255, 0.14);
     --d-good: #4ade80;
     --d-good-soft: rgba(74, 222, 128, 0.12);
@@ -61,6 +65,8 @@
   --d-text: #ededed;
   --d-text-2: #a3abb8;
   --d-accent: #7aa7ff;
+  --d-accent-text: #7aa7ff;
+  --d-on-accent: #0b1020;
   --d-accent-soft: rgba(122, 167, 255, 0.14);
   --d-good: #4ade80;
   --d-good-soft: rgba(74, 222, 128, 0.12);
@@ -113,5 +119,16 @@ a {
 @media (prefers-color-scheme: dark) {
   html {
     color-scheme: dark;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

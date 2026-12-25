@@ -37,9 +37,9 @@ export default function CafeLookEditor({ role, label, defaults, override, onChan
     >
       <div className={styles.head}>
         <span className={styles.dot} style={cafeRoleDotStyle(role)} />
-        <h3 id="cafe-look-heading" ref={headingRef} tabIndex={-1} className={styles.title}>
+        <h2 id="cafe-look-heading" ref={headingRef} tabIndex={-1} className={styles.title}>
           {CAFE_LOOK_TEXT.heading(label)}
-        </h3>
+        </h2>
       </div>
       <p className={styles.note}>{CAFE_LOOK_TEXT.note}</p>
       <div className={styles.fields}>

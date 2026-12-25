@@ -10,6 +10,7 @@ export const opsVars = {
   "--r-sm": `${radius.sm}px`,
   "--r-md": `${radius.md}px`,
   "--line": palette.line,
-  "--muted": palette.muted,
-  "--accent": palette.accent,
+  "--muted": "var(--d-text-2)",
+  "--accent": "var(--d-accent)",
+  "--on-accent": "var(--d-on-accent)",
 } as CSSProperties;

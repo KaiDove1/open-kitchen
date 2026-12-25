@@ -20,7 +20,7 @@ export default function CrewGraph({ snapshot }: { snapshot: CrewSnapshot }) {
   const drawn = edges.filter((e) => L.pos[e.from] && L.pos[e.to]);
 
   return (
-    <div className={styles.graphCard}>
+    <div className={styles.graphCard} role="group" aria-label="Crew map, scrolls sideways" tabIndex={0}>
       <svg
         viewBox={`0 0 ${L.width} ${L.height}`}
         className={styles.graph}

@@ -69,7 +69,7 @@ function AgentReplayPanel({ character, events, onClose }: AgentReplayPanelProps)
           {events.length === 0 ? (
             <p className={styles.note}>{CAFE_TEXT.panelEmpty}</p>
           ) : (
-            <ol className={styles.events} aria-label="Events from this agent, newest first">
+            <ol className={styles.events} aria-label="Events from this agent, newest first" tabIndex={0}>
               {events.map((e) => (
                 <li key={e.id} className={styles.item}>
                   <span className={styles.agent}>{opsAgentLabel(e.agent)}</span> {e.summary}

@@ -1,7 +1,7 @@
 "use client";
 // The owner's decision on a checked draft. Approving sends nothing: Kai copies the text into the organiser's form himself.
 // Two steps: choose Approve or Reject, then Confirm. The note and the summary are plain text.
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import type {
   ApprovalDecision,
   ApprovalDecisionRequest,
@@ -34,6 +34,8 @@ export default function ApprovalPanel({
 }) {
   const [choice, setChoice] = useState<ApprovalDecision | null>(null);
   const [note, setNote] = useState("");
+  const [returnTo, setReturnTo] = useState<ApprovalDecision | null>(null);
+  const confirmTextId = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The copy message belongs to one draft; a different draft shows none.
@@ -61,10 +63,13 @@ export default function ApprovalPanel({
       } else {
         const err = (await res.json().catch(() => null)) as Partial<OpsErrorResponse> | null;
         setError(err?.message ?? `The server answered ${res.status}.`);
+        setReturnTo(decision);
         setChoice(null);
       }
     } catch {
       setError("Could not reach the server. Nothing was decided.");
+      setReturnTo(decision);
+      setChoice(null);
     } finally {
       setBusy(false);
     }
@@ -87,7 +92,7 @@ export default function ApprovalPanel({
   return (
     <div data-testid="approval-panel">
       <p className={styles.status}>{APPROVAL_NOTE}</p>
-      <p ref={statusRef} tabIndex={-1} role="status" style={{ fontWeight: 700, outline: "none" }} data-testid="approval-status">
+      <p ref={statusRef} tabIndex={-1} role="status" style={{ fontWeight: 700 }} data-testid="approval-status">
         <span
           aria-hidden="true"
           style={{
@@ -139,22 +144,22 @@ export default function ApprovalPanel({
           {choice === null ? (
             <div className={styles.row}>
               {canApprove && (
-                <button type="button" className={styles.button} data-testid="approve" disabled={busy} onClick={() => setChoice("approve")}>
+                <button type="button" className={styles.button} data-testid="approve" disabled={busy} autoFocus={returnTo === "approve"} onClick={() => setChoice("approve")}>
                   Approve
                 </button>
               )}
-              <button type="button" className={`${styles.button} ${styles.secondary}`} data-testid="reject" disabled={busy} onClick={() => setChoice("reject")}>
+              <button type="button" className={`${styles.button} ${styles.secondary}`} data-testid="reject" disabled={busy} autoFocus={returnTo === "reject"} onClick={() => setChoice("reject")}>
                 Reject
               </button>
             </div>
           ) : (
             <div className={styles.confirm} role="group" aria-label="Confirm your decision">
-              <p>{APPROVAL_CONFIRM[choice]}</p>
+              <p id={confirmTextId}>{APPROVAL_CONFIRM[choice]}</p>
               <div className={styles.row}>
-                <button type="button" className={styles.button} data-testid="confirm-decision" disabled={busy} onClick={() => send(choice)} autoFocus>
+                <button type="button" className={styles.button} data-testid="confirm-decision" disabled={busy} onClick={() => send(choice)} aria-describedby={confirmTextId} autoFocus>
                   Confirm {choice}
                 </button>
-                <button type="button" className={`${styles.button} ${styles.secondary}`} disabled={busy} onClick={() => setChoice(null)}>
+                <button type="button" className={`${styles.button} ${styles.secondary}`} disabled={busy} onClick={() => { setReturnTo(choice); setChoice(null); }}>
                   Cancel
                 </button>
               </div>

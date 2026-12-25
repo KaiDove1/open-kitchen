@@ -31,7 +31,7 @@ function watch(page: import("@playwright/test").Page) {
 test("/ops loads with no console errors, heading, budget, form, seeded mission", async ({ page }) => {
   const problems = watch(page);
   await page.goto("/ops");
-  await expect(page.getByRole("heading", { level: 1, name: "Ops: missions" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Mission control" })).toBeVisible();
   await expect(page.getByTestId("budget")).toHaveText(/\$[\d.]+ of \$10 left since 2026-12-17/);
   await expect(page.getByRole("form", { name: "New mission" })).toBeVisible();
   await expect(page.getByLabel("Demo run ($0, made-up data)")).toBeChecked();

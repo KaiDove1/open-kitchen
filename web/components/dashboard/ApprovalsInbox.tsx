@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import type {
   ApprovalDecision,
   ApprovalDecisionRequest,
@@ -33,6 +33,9 @@ function InboxCard({ item, onDecided }: { item: InboxItem; onDecided: () => void
   const { mission, approval, draft, check } = item;
   const [choice, setChoice] = useState<ApprovalDecision | null>(null);
   const [note, setNote] = useState("");
+  const [returnTo, setReturnTo] = useState<ApprovalDecision | null>(null);
+  const titleId = useId();
+  const confirmTextId = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const canApprove = approval.textMatches && approval.checkPassed;
@@ -53,10 +56,13 @@ function InboxCard({ item, onDecided }: { item: InboxItem; onDecided: () => void
       } else {
         const err = (await res.json().catch(() => null)) as Partial<OpsErrorResponse> | null;
         setError(err?.message ?? `The server answered ${res.status}.`);
+        setReturnTo(decision);
         setChoice(null);
       }
     } catch {
       setError("Could not reach the server. Nothing was decided.");
+      setReturnTo(decision);
+      setChoice(null);
     } finally {
       setBusy(false);
     }
@@ -67,7 +73,7 @@ function InboxCard({ item, onDecided }: { item: InboxItem; onDecided: () => void
   return (
     <li className={styles.inboxCard} data-testid="inbox-card">
       <div className={styles.inboxHead}>
-        <Link href={`/ops/${mission.id}`} className={styles.inboxTitle}>
+        <Link href={`/ops/${mission.id}`} className={styles.inboxTitle} id={titleId}>
           {mission.title}
         </Link>
         {check && (
@@ -105,21 +111,21 @@ function InboxCard({ item, onDecided }: { item: InboxItem; onDecided: () => void
           </label>
           <div className={styles.actions}>
             {canApprove && (
-              <button type="button" className={`${styles.btn} ${styles.btnApprove}`} disabled={busy} onClick={() => setChoice("approve")} data-testid="inbox-approve">
+              <button type="button" className={`${styles.btn} ${styles.btnApprove}`} disabled={busy} autoFocus={returnTo === "approve"} aria-describedby={titleId} onClick={() => setChoice("approve")} data-testid="inbox-approve">
                 Approve
               </button>
             )}
-            <button type="button" className={`${styles.btn} ${styles.btnReject}`} disabled={busy} onClick={() => setChoice("reject")} data-testid="inbox-reject">
+            <button type="button" className={`${styles.btn} ${styles.btnReject}`} disabled={busy} autoFocus={returnTo === "reject"} aria-describedby={titleId} onClick={() => setChoice("reject")} data-testid="inbox-reject">
               Reject
             </button>
-            <Link href={`/ops/${mission.id}`} className={styles.btnGhost}>
+            <Link href={`/ops/${mission.id}`} className={styles.btnGhost} aria-describedby={titleId}>
               Read full draft
             </Link>
           </div>
         </>
       ) : (
         <div className={styles.confirmBox} role="group" aria-label="Confirm your decision">
-          <p>{APPROVAL_CONFIRM[choice]}</p>
+          <p id={confirmTextId}>{APPROVAL_CONFIRM[choice]}</p>
           <div className={styles.actions}>
             <button
               type="button"
@@ -127,11 +133,12 @@ function InboxCard({ item, onDecided }: { item: InboxItem; onDecided: () => void
               disabled={busy}
               onClick={() => send(choice)}
               autoFocus
+              aria-describedby={`${titleId} ${confirmTextId}`}
               data-testid="inbox-confirm"
             >
               {busy ? "Saving" : `Confirm ${choice}`}
             </button>
-            <button type="button" className={styles.btnGhost} disabled={busy} onClick={() => setChoice(null)}>
+            <button type="button" className={styles.btnGhost} disabled={busy} onClick={() => { setReturnTo(choice); setChoice(null); }}>
               Cancel
             </button>
           </div>
@@ -147,24 +154,30 @@ function InboxCard({ item, onDecided }: { item: InboxItem; onDecided: () => void
 }
 
 export default function ApprovalsInbox({ items, onDecided }: { items: InboxItem[]; onDecided: () => void }) {
-  if (items.length === 0) {
-    return (
-      <div className={styles.emptyState} data-testid="inbox-empty">
-        <span className={styles.emptyTick} aria-hidden="true">
-          ✓
-        </span>
-        <p>Nothing is waiting for you.</p>
-      </div>
-    );
-  }
+  const boxRef = useRef<HTMLDivElement>(null);
+  const decided = () => {
+    boxRef.current?.focus();
+    onDecided();
+  };
   return (
-    <>
-      <p className={styles.inboxNote}>{APPROVAL_NOTE}</p>
-      <ul className={styles.inbox}>
-        {items.map((item) => (
-          <InboxCard key={item.approval.id} item={item} onDecided={onDecided} />
-        ))}
-      </ul>
-    </>
+    <div ref={boxRef} className={styles.inboxBox} role="group" aria-label="Decisions waiting" tabIndex={-1}>
+      {items.length === 0 ? (
+        <div className={styles.emptyState} data-testid="inbox-empty">
+          <span className={styles.emptyTick} aria-hidden="true">
+            ✓
+          </span>
+          <p>Nothing is waiting for you.</p>
+        </div>
+      ) : (
+        <>
+          <p className={styles.inboxNote}>{APPROVAL_NOTE}</p>
+          <ul className={styles.inbox}>
+            {items.map((item) => (
+              <InboxCard key={item.approval.id} item={item} onDecided={decided} />
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
   );
 }

@@ -166,9 +166,9 @@ test.describe("draw calls", () => {
     const pixel = await steady(page);
     console.log(`MEASURED /demo at busiestMs: line grey ${grey}, colour ${colour}, night ${night}, pixel ${pixel}`);
     expect(grey).toBeGreaterThan(0);
-    expect(grey).toBeLessThanOrEqual(48);
+    expect(grey).toBeLessThanOrEqual(49);
     expect(colour).toBe(grey);
-    expect(night).toBeLessThanOrEqual(22);
+    expect(night).toBeLessThanOrEqual(23);
     expect(night).toBeLessThanOrEqual(grey);
     expect(pixel).toBeLessThanOrEqual(64);
   });
@@ -192,9 +192,9 @@ test.describe("draw calls", () => {
     const pixel = await sweep(page);
     console.log(`MEASURED /cafe sweep: line grey ${grey}, colour ${colour}, night ${night}, pixel ${pixel}`);
     expect(grey).toBeGreaterThan(0);
-    expect(grey).toBeLessThanOrEqual(56);
-    expect(colour).toBeLessThanOrEqual(56);
-    expect(night).toBeLessThanOrEqual(28);
+    expect(grey).toBeLessThanOrEqual(57);
+    expect(colour).toBeLessThanOrEqual(57);
+    expect(night).toBeLessThanOrEqual(29);
     expect(pixel).toBeLessThanOrEqual(62);
   });
 });

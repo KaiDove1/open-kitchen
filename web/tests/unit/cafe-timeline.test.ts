@@ -10,7 +10,7 @@ import {
   walkProgress,
 } from "../../lib/cafe/cafeTimeline.ts";
 import { outlineSegments, wallPoint, WALL_MAP_OUTLINE_LIFT } from "../../lib/cafe/wallMap.ts";
-import { BACK_WALL, WALL_MAP } from "../../lib/cafe/layout.ts";
+import { BACK_WALL, FLOOR, MISSION_BOARD, WALL_MAP } from "../../lib/cafe/layout.ts";
 import { MAP } from "../../lib/replay/map.ts";
 import { buildTimeline } from "../../lib/replay/timeline.ts";
 import { CAFE_LIMITS, CAFE_ROLES, CAFE_ROLE_LABELS, cafeHandoffText, cafeStaffLine } from "../../lib/contracts/cafe.ts";
@@ -704,7 +704,7 @@ test("outlineSegments: whole segments, every point on the paper, lifted a little
   assert.ok(joined > 0);
 });
 
-test("WALL_MAP hangs on the back wall between the windows and clear of the beam, art, board and shelves", () => {
+test("WALL_MAP hangs on the back wall, clear of the windows, beams, art, boards, shelves, menu board and mission board", () => {
   const [cx, cy] = WALL_MAP.centre;
   const frame = 0.06; // mapFrame adds 0.12 to width and height
   const x0 = cx - WALL_MAP.width / 2 - frame;
@@ -717,5 +717,10 @@ test("WALL_MAP hangs on the back wall between the windows and clear of the beam,
   for (const a of BACK_WALL.art) assert.ok(x1 <= a.x - a.w / 2 || x0 >= a.x + a.w / 2, "art");
   for (const c of BACK_WALL.chalkboards) assert.ok(x1 <= c.x - c.w / 2 || x0 >= c.x + c.w / 2, "chalkboard");
   for (const s of BACK_WALL.shelves) assert.ok(x1 <= s.x - 0.4 || x0 >= s.x + 0.4, "shelf");
+  const menu = BACK_WALL.menuBoard;
+  assert.ok(x1 <= menu.x - menu.w / 2 || x0 >= menu.x + menu.w / 2, "menu board");
+  for (const p of BACK_WALL.prints) assert.ok(x1 <= p.x - p.w / 2 || x0 >= p.x + p.w / 2, "print");
+  assert.ok(x0 >= -FLOOR.width / 2 && x1 <= FLOOR.width / 2, `x ${x0}..${x1}`);
+  assert.ok(y1 < MISSION_BOARD.case.centre[1] - MISSION_BOARD.case.height / 2, "mission board");
   // the beams (x 1.0 is one) are a slab at y 2.5..2.7; the map's top edge y1 is checked against 2.5 above
 });

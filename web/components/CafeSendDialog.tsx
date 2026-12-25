@@ -172,13 +172,15 @@ export default function CafeSendDialog({ label, initial, actions, onClose }: Caf
 
         <p className={styles.note}>{CAFE_SEND_TEXT.approvalNote}</p>
 
-        {problems.length > 0 && (
-          <ul className={styles.problems} data-testid={CAFE_SEND_TEST_IDS.problems} aria-live="polite">
-            {problems.map((p) => (
-              <li key={p}>{CAFE_SEND_PROBLEM_TEXT[p]}</li>
-            ))}
-          </ul>
-        )}
+        <div aria-live="polite">
+          {problems.length > 0 && (
+            <ul className={styles.problems} data-testid={CAFE_SEND_TEST_IDS.problems}>
+              {problems.map((p) => (
+                <li key={p}>{CAFE_SEND_PROBLEM_TEXT[p]}</li>
+              ))}
+            </ul>
+          )}
+        </div>
 
         {message && (
           <p role="alert" className={styles.error}>

@@ -1097,3 +1097,26 @@ Status is **made** unless marked **proposed** (waiting for Kai).
   Test: `agents/tests/test_checker.py`, `test_a_claim_reported_once_is_fixed_by_one_retry`.
 - **Alternatives:** keep the splice (not a recording); record a run with no retry (the demo would not show one agent
   sending work back to another).
+
+## D-058: a mission board in the cafe: seven lamps from the event log, no text on the prop (2026-12-25, Kai asked for the remaining features; details decided for him)
+
+- **Decision:** a board above the back wall shows the mission's progress: one lamp per stage of the graph (Scouts, Scores,
+  Prices, Forecast, Draft, Check, Approval) and one strip for the status. A pure function, `buildMissionBoards` in
+  `web/lib/cafe/missionBoard.ts`, turns the replay bundle into one board per number of shown events, and the cafe
+  frame carries it. No new route, query, event or payload field. Rules, colours and place: `docs/CAFE_VIEW.md` 9.17.
+- **Why:** the room showed who is busy but not how far the mission is. The board answers that without reading anything.
+- **Honest limits:** the browser never gets the checker's verdict, so Check turns green only when an approval is requested. The
+  stored mission status is read only once the replay reaches the decision or the end, so the board never gives the
+  ending away. Pixel `/cafe` plays no mission, so its board is dark.
+- **Privacy:** the board's label is the title only for demo missions; a real mission is always "Owner's mission". It holds no
+  cost, no figures and no event summary.
+- **Alternatives rejected:**
+  - Text on the board (title, percent): unreadable at 30% resolution, and the room's rule is that text is HTML.
+  - A percentage or a single bar: the stages differ a lot in length, and a retry would make it run backwards with no reason
+    shown. Lamps show which stage went back.
+  - Six lamps with the forecast left out: the row would show nothing active while the forecaster works.
+  - Between the back wall's windows: the first wall map hung there and was out of frame on a phone.
+  - A standing board on the floor: it would hide seats or walk paths from the fixed camera.
+  - Sending the checker's verdict to the browser: one more field out of the payload, for a lamp that
+    `approval_requested` already settles.
+  - Working it out in each canvas: two copies of the rules, and none for the HTML text.

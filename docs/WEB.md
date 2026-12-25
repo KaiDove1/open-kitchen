@@ -29,6 +29,15 @@ A new path belongs to nobody until `web-architect` adds it to this table.
 | `web/.vercelignore`, `web/Dockerfile`, `web/.dockerignore` | `web-architect` | deploy and container config, with `web/next.config.ts` |
 | `web/tests/demo-trace.spec.ts`, `web/tests/unit/trace.test.ts`, `web/tests/how-it-works.spec.ts`, `web/tests/a11y-basics.spec.ts`, `web/tests/capture/video.capture.ts`, `web/tests/capture/video.config.ts`, `web/tests/capture/stitchVideo.mjs` | `web-qa` | the specs and capture scripts for the paths above |
 
+**Trace steps (`web/lib/trace/trace.ts`).** The manager is one step (the root). Every other step is one
+(task id, agent) pair, so the three scouts are three steps. The drafter and the checker keep one task id across
+retries, so their events are also split by attempt: the attempt number is the number of `handoff` events to that agent
+so far (the manager logs one before each draft and before each check, up to `MAX_DRAFTS` = 3 attempts in
+`agents/cafe_agents/graph.py`). A retried agent's steps are labelled "Drafter (attempt 1)", "Drafter (attempt 2)";
+without a retry the label stays "Drafter". Step keys are `task|agent`, plus `|2` or `|3` for later attempts. In the
+graph a hand-off starts at the sender's latest attempt only, so the expanded view reads drafter 1, checker 1,
+drafter 2, checker 2, owner. The aggregated view keeps one node per agent with a count.
+
 **Why `web/lib/replay/` belongs to `web-data` (step 11, D-040):** it is pure TypeScript with node:test unit tests,
 like `web/lib/server/ops/rows.ts`, and it has two readers: `web-ui` (the replay page, step 11) and `cafe-3d` (the
 cafe replay, step 12). Those two run side by side, so neither may own it, or one would edit a file the other is
@@ -1096,6 +1105,28 @@ Done when:
   says "Phone".
 - Draw calls (`?stats`): line day, line night and pixel equal to follow-up 5's counts (the phone adds 0).
 - `/demo` and `/demo?view=cafe` (both arts, both tints) still work in the production build with no `DATABASE_URL`.
+
+**Cafe mission board (2026-12-25, D-058).** Seven lamps and a status strip above the back wall. The
+design, rules and coordinates are in `docs/CAFE_VIEW.md` 9.17. No new route, package, query or event.
+
+| Piece | File | Produced by | Read by |
+| --- | --- | --- | --- |
+| `MISSION_STEP_IDS`, `MissionStepId`, `MISSION_STEP_LABELS`, `MissionStepState`, `MISSION_STEP_STATE_LABELS`, `MissionBoardState`, `MissionBoardProps`, `MISSION_BOARD_TEXT`, `missionBoardLabel`, `missionStepsDone`, `missionBoardSummary`, `missionStepLine`, `CAFE_TEST_IDS.missionBoard` | `web/lib/contracts/cafe.ts` | web-architect (done) | cafe-builder, cafe-3d, web-ui, web-qa |
+| `CafeFrame.board?` | `web/lib/contracts/cafe.ts` | cafe-3d (`buildCafeTimeline`) | cafe-3d (both canvases, `/cafe` text), web-ui |
+| `buildMissionBoards`, `missionBoardAt`, `emptyMissionBoard`, `missionEndIndex`, `MISSION_STEP_COLOURS`, `MISSION_STATUS_LIGHTS`, `BoardBundle` | `web/lib/cafe/missionBoard.ts` | web-architect (first version, done); `cafe-3d` owns it from now on, like the rest of the folder | cafe-3d, cafe-builder (colours), web-qa |
+
+| Path | Owner | What |
+| --- | --- | --- |
+| `MISSION_BOARD` in `web/lib/cafe/layout.ts`; the case in `web/app/cafe/room/`; new `web/app/cafe/room/MissionBoardLamps.tsx` | `cafe-builder` | the prop: static case and plates, and `MissionBoardLamps({ board }: MissionBoardProps)`, the one lit mesh |
+| `cafeTimeline.ts`, `CafeReplay.tsx`, `line/LineReplay.tsx`, `IdleLineReplay.tsx` | `cafe-3d` | `frame.board`, mounting the lamps in both canvases, the hidden text on `/cafe` |
+| new `web/app/cafe/MissionBoardAlt.tsx`, mounted in `CafeReplayView.tsx` and `IdleLineReplay.tsx` | `cafe-3d` | the board in words, visually hidden (for screen readers), beside the canvas on `/demo?view=cafe`, the ops replay's cafe view and `/cafe` in line art |
+| new `web/tests/unit/cafe-mission-board.test.ts` | `web-qa` | unit tests: lamp states, replay times, wording, board layout |
+| new `web/tests/cafe-mission-board.spec.ts` | `web-qa` | browser tests: lamp colours and hidden text against the replay clock, 390 px width, wall map pins |
+| new `web/tests/a11y-fixes.spec.ts` | `web-qa` | browser tests for the 2026-12-25 accessibility fixes, with the ops and crew APIs mocked |
+| draw-call ceilings in `web/tests/cafe-toolbar.spec.ts` | `web-qa` | tests |
+
+Order: web-architect --> cafe-builder --> cafe-3d --> web-qa. `board` is optional, so nothing broke in between. A
+visible version of the board's text for sighted users is not built; it would be `web-ui`'s, on the replay and demo pages.
 
 **Why the bundle is a `.ts` file and not a `.json` file (step 13):** D-042 says the JSON is "imported so the type
 checker checks it". A `.json` import widens every value to `string`, so `status: "done"` no longer matches

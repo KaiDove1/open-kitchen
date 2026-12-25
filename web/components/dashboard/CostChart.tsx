@@ -32,7 +32,7 @@ export default function CostChart({ missions }: { missions: Mission[] }) {
       <svg
         viewBox={`0 0 ${W} ${H}`}
         className={styles.chart}
-        role="img"
+        role="group"
         aria-label={`Cost per mission, last ${missions.length} finished missions. Median ${mid === null ? "none" : formatUsd(mid)}.`}
       >
         {ticks.map((t) => (

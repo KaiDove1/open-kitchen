@@ -26,7 +26,8 @@ export default function LiveFeed({ events }: { events: OpsEvent[] }) {
   const rows = events.slice(-MAX_ROWS).reverse();
   if (rows.length === 0) return <p className={styles.empty}>No events yet.</p>;
   return (
-    <ol className={styles.feed} role="log" aria-label="Live event feed, newest first" aria-live="off" tabIndex={0} data-testid="dash-feed">
+    <div className={styles.feed} role="log" aria-label="Live event feed, newest first" aria-live="polite" aria-relevant="additions" tabIndex={0} data-testid="dash-feed">
+      <ol className={styles.feedList}>
       {rows.map((e) => (
         <li key={e.id} className={styles.feedRow} data-type={e.type}>
           <time className={styles.feedTime} dateTime={e.createdAt}>
@@ -43,6 +44,7 @@ export default function LiveFeed({ events }: { events: OpsEvent[] }) {
           <span className={styles.feedCost}>{e.costUsd > 0 ? formatUsd(e.costUsd) : ""}</span>
         </li>
       ))}
-    </ol>
+      </ol>
+    </div>
   );
 }

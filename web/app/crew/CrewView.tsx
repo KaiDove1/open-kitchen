@@ -49,8 +49,8 @@ export default function CrewView() {
     "--sp-lg": `${space.lg}px`,
     "--r-md": `${radius.md}px`,
     "--line": palette.line,
-    "--muted": palette.muted,
-    "--accent": palette.accent,
+    "--muted": "var(--d-text-2)",
+    "--accent": "var(--d-accent)",
   } as React.CSSProperties;
 
   return (
@@ -70,7 +70,7 @@ export default function CrewView() {
 
       {snapshot && (
         <>
-          <p className={styles.note} aria-live="polite">
+          <p className={styles.note}>
             Last updated {new Date(snapshot.generatedAt).toLocaleTimeString()}. Recent means finished within{" "}
             {snapshot.recentWindowMinutes} minutes.
           </p>

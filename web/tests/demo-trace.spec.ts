@@ -191,3 +191,37 @@ test("autoplay moves the scrubber forward", async ({ page }) => {
   await page.getByTestId("trace-play").click();
   await expect(page.getByTestId("trace-event-number")).not.toHaveText("1");
 });
+
+const ATTEMPTS = DEMO_BUNDLE.events.filter((ev) => ev.type === "handoff" && ev.handoffTo === "drafter").length;
+const RETRIED = buildTrace(DEMO_BUNDLE.events).steps.filter((s) => s.agent === "drafter" || s.agent === "checker");
+
+test("the retried drafter and checker show one step per attempt in the tree and the expanded graph", async ({ page }) => {
+  expect(ATTEMPTS).toBeGreaterThan(1);
+  expect(RETRIED).toHaveLength(ATTEMPTS * 2);
+  await open(page);
+  for (const step of RETRIED) {
+    await expect(page.locator('[data-testid^="trace-row-"]').filter({ hasText: step.label })).toHaveCount(1);
+  }
+  await page.getByTestId("trace-tab-graph").click();
+  await page.getByTestId("trace-graph-expanded").click();
+  for (const step of RETRIED) {
+    await expect(page.locator(`[data-testid^="trace-node-"][aria-label^="${step.label}:"]`)).toHaveCount(1);
+  }
+});
+
+test("graph: every node's name fits inside its box in both modes", async ({ page }) => {
+  await open(page, "/demo/trace?tab=graph");
+  for (const mode of ["aggregated", "expanded"] as const) {
+    await page.getByTestId(`trace-graph-${mode}`).click();
+    await expect(page.getByTestId("trace-graph")).toHaveAttribute("data-mode", mode);
+    const spills = await page.locator('[data-testid^="trace-node-"]').evaluateAll((nodes) =>
+      nodes.flatMap((node) => {
+        const box = node.querySelector("rect:not([fill='none'])") as SVGRectElement;
+        const name = node.querySelector("text") as SVGTextElement;
+        const over = name.getBBox().width - box.getBBox().width;
+        return over > 0 ? [`${name.textContent}: ${over.toFixed(1)} units wider than its box`] : [];
+      }),
+    );
+    expect(spills, mode).toEqual([]);
+  }
+});

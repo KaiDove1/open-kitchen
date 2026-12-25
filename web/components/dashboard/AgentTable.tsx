@@ -8,7 +8,7 @@ import styles from "./dashboard.module.css";
 export default function AgentTable({ scoreboard, durations }: { scoreboard: ScoreboardView; durations: Record<string, number[]> }) {
   const maxCost = Math.max(...scoreboard.agents.map((a) => a.costUsd), 0.0001);
   return (
-    <div className={styles.tableScroll}>
+    <div className={styles.tableScroll} role="group" aria-label="Per-agent table, scrolls sideways" tabIndex={0}>
       <table className={styles.dataTable} data-testid="agent-table">
         <caption className={styles.sr}>Per-agent tasks, median task time and cost, real missions only</caption>
         <thead>

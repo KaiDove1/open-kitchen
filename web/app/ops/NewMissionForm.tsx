@@ -1,13 +1,14 @@
 "use client";
 // Starts a scout mission. The page only inserts a queued mission; the worker in agents/ runs it.
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { NewMissionRequest, NewMissionResponse, OpsErrorResponse } from "@/lib/contracts/ops";
 import { OPS_LIMITS } from "@/lib/contracts/ops";
 import styles from "./ops.module.css";
 
 export default function NewMissionForm({ busy }: { busy: boolean }) {
   const router = useRouter();
+  const inputRef = useRef<HTMLInputElement>(null);
   const [request, setRequest] = useState("");
   const [isDemo, setIsDemo] = useState(true);
   const [confirmSpend, setConfirmSpend] = useState(false);
@@ -48,6 +49,7 @@ export default function NewMissionForm({ busy }: { busy: boolean }) {
       setMessage("Could not reach the server.");
     }
     setSending(false);
+    inputRef.current?.focus();
   }
 
   return (
@@ -57,12 +59,13 @@ export default function NewMissionForm({ busy }: { busy: boolean }) {
       </label>
       <input
         id="mission-request"
+        ref={inputRef}
         className={styles.input}
         type="text"
         maxLength={OPS_LIMITS.requestMaxChars}
         value={request}
         onChange={(e) => setRequest(e.target.value)}
-        aria-describedby="mission-hint"
+        aria-describedby={message ? "mission-hint mission-error" : "mission-hint"}
       />
       <label className={styles.check}>
         <input type="checkbox" checked={isDemo} onChange={(e) => setIsDemo(e.target.checked)} />
@@ -81,7 +84,7 @@ export default function NewMissionForm({ busy }: { busy: boolean }) {
         {reason ?? "Ready."}
       </p>
       {message && (
-        <p role="alert" className={styles.error} data-testid="form-error">
+        <p id="mission-error" role="alert" className={styles.error} data-testid="form-error">
           {message}
         </p>
       )}
