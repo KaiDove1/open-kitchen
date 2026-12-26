@@ -84,6 +84,24 @@ async function scrollToTestId(page: Page, testId: string, offset: number) {
   await page.waitForTimeout(300);
 }
 
+const CAPTION_TOP = 624;
+
+async function liftFeedAboveCaption(page: Page) {
+  await page.addStyleTag({ content: "body { padding-bottom: 240px }" });
+  await page.getByTestId("replay-feed").evaluate((feed, limit) => {
+    window.scrollBy({ top: feed.getBoundingClientRect().bottom - limit, behavior: "smooth" });
+  }, CAPTION_TOP);
+}
+
+async function expectNewestAboveCaption(page: Page, text: string) {
+  const newest = page.getByTestId("replay-feed").locator("li").last();
+  await expect(newest).toContainText(text);
+  const box = await newest.boundingBox();
+  if (!box) throw new Error("the newest feed line has no box");
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(CAPTION_TOP + 2);
+}
+
 async function roomCrop(page: Page): Promise<Crop> {
   const room = await page.getByTestId("cafe-toolbar").locator("xpath=..").boundingBox();
   const view = page.viewportSize();
@@ -161,7 +179,9 @@ test("the ops feed fills in", async ({ page }) => {
   await seek(page, FIRST_SEARCH_MS - 200);
   const start = startMark();
   await play(page);
-  await page.waitForTimeout(10000);
+  await page.waitForTimeout(2000);
+  await liftFeedAboveCaption(page);
+  await page.waitForTimeout(8000);
   await saveShot(page, "feed", start, null);
 });
 
@@ -172,11 +192,12 @@ test("the checker passes the draft and the owner decides", async ({ page }) => {
   await page.waitForTimeout(600);
   const start = startMark();
   await play(page);
-  await page.waitForTimeout(4500);
+  await page.waitForTimeout(1500);
+  await liftFeedAboveCaption(page);
+  await page.waitForTimeout(3000);
   await page.getByTestId("replay-speed-5").click();
-  await page.waitForTimeout(2500);
-  await page.evaluate(() => window.scrollBy({ top: -160, behavior: "smooth" }));
-  await page.waitForTimeout(4000);
+  await page.waitForTimeout(6500);
+  await expectNewestAboveCaption(page, "approved");
   await saveShot(page, "checker", start, null);
 });
 

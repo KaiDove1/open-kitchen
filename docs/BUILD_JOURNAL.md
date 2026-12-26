@@ -3,6 +3,39 @@
 How Open Kitchen was built, one entry per step, newest last. Kept by the `documenter` subagent.
 Decisions are numbered in `docs/DECISIONS.md` (D-001 and on). Live agent map: `docs/AGENT_MAP.md`.
 
+## In one paragraph
+
+Open Kitchen is a portfolio project: a team of AI agents, shown as staff in a virtual cafe, that finds local events,
+prices a menu, forecasts cups and drafts a letter for a small business. A checker reviews the draft and the owner
+approves it. Nothing is sent to anyone outside. Every agent action is one row in an append-only event log, and the ops
+page, the replay, the trace page and the 3D cafe all draw from that log. The public demo replays one recorded $0
+mission on made-up data.
+
+## As built (2026-12-25)
+
+```mermaid
+flowchart LR
+    M[manager] --> S["3 scouts in parallel"]
+    S --> G[merge] --> A[analyst] --> N[menu] --> P["pricer (code)"]
+    P --> F["forecaster (code)"] --> D[drafter] --> C[checker]
+    C -- "problem, up to 3 drafts" --> D
+    C -- "passed" --> O["owner approves"]
+    S & A & N & P & F & D & C --> L[("events log")]
+    L --> V["ops page, replay, trace, cafe"]
+```
+
+The graph is in `agents/cafe_agents/graph.py:272-290`. Live agent map (private to the owner):
+see `docs/AGENT_MAP.md` (it shows the build crew, and was last updated 2026-12-19).
+
+Where the build differs from the first plan: the cafe room is built in code, not in Blender (D-041); the demo is a page
+in the same app, not a separate project (D-042); real business data is not connected (step 2b).
+
+## What is next
+
+- Connect real business data, read-only (step 2b).
+- A cold read of the README by someone who has not seen the project, and the video (step 13 is not ticked).
+- A known-events list from the owner, so scout recall can be measured.
+
 ## Progress timeline
 
 Dates come from `git log`. "Uncommitted" means the work exists in the working tree but has no commit yet.
@@ -24,6 +57,18 @@ Hours: Kai has not logged any yet.
 | 11 | Replay and map | done (D-040 to confirm with Kai); commits landed in the order tests, docs, app code | 2026-12-17 | 2026-12-17 | `ccc6cdb`, `c1dd549`, `50b948f` | not logged |
 | 12 | Cafe view | done (D-041 to confirm with Kai); room kept in code, no Blender | 2026-12-17 | 2026-12-17 | `e8313e4`, `05714d9`, `512e635` | not logged |
 | 13 | Phase 3: demo and write-up | in progress: built, not ticked; waits on Kai's cold read and video (D-042 to confirm with Kai) | 2026-12-17 | 2026-12-17 | `3e2a8f1`, `24b6e11`, `97a9c1b` | not logged |
+
+Work after the numbered steps:
+
+| Date | What | Decisions | Commits |
+| --- | --- | --- | --- |
+| 2026-12-17 | Opus checker, CI, structured outputs, latency, weather, pricer through MCP | D-043, D-044, D-046 to D-050 | `0ef6847`, `4bd5252`, `540f15c`, `4389ef3` |
+| 2026-12-17 to 12-19 | Cafe: two looks, tool buildings, street, robots, clock, docks | D-045, D-051 to D-053 | `6bf6b1d` to `d3d72ad` |
+| 2026-12-19 | Event log lock, MCP hardening, offline and injection evals, trace page | D-054, D-055 | `7207d93` to `c5e69ca` |
+| 2026-12-21 to 12-23 | Phone text to the owner, street respacing | D-056 | `3525839`, `28e5fe6` |
+| 2026-12-24 | Demo re-recorded | D-057 | `7a9ad04` |
+| 2026-12-25 | Live injection eval | none | `838c781` |
+| 2026-12-25 | Mission board, wall map, trace attempts, accessibility | D-058 | `818b18e` |
 
 Status words: **done** = "done when" check passed and step ticked in `PLAN.md`; **in progress** = code exists but the
 check has not passed, so the step is not ticked; **not started** = no code.
@@ -1092,7 +1137,134 @@ home region on the public map. Later: an automated test for the export success p
 
 ---
 
-## Re-recorded the demo with the phone call (2026-12-24, step 13 follow-up, uncommitted)
+## Checker model, CI and four upgrades (2026-12-17, D-043, D-044, D-046 to D-050)
+
+Written on 2026-12-25 from the decision log and the changelog. Not a numbered step, so there is no "done when" check.
+
+**Goal.** Act on the eval, check every push, and make the agents' calls more reliable and visible.
+
+**What was built.**
+- D-043: the checker's claim check moved from Haiku to Opus, with a $0.06 budget share. Commit `0ef6847`.
+- D-044: CI (tests that run on every push) with no secrets and no model calls (`.github/workflows/ci.yml`). Commit
+  `4bd5252`. The log still marks D-044 "waits on Kai".
+- D-046: structured outputs (the API is asked for a fixed JSON shape) for the analyst and checker.
+- D-047: every model and tool call records `duration_ms` (how long it took).
+- D-048, D-050: a read-only weather tool and a fixed rain and heat rule beside the forecast. `WEATHER_LIVE` switches
+  live weather on separately from demo business data.
+- D-049: the pricer reads prices and floors through the MCP server (the standard tool server), so each read is logged.
+
+**Decisions and rejected options.** See D-043, D-044, D-046 to D-050. One example: `messages.create` was kept over
+`messages.parse`, because `parse` raises on a cut-off reply before its cost can be logged (D-046).
+
+**Problems hit and how they were fixed.**
+- A failed claim check used to fail silently. It now logs why (D-046).
+- CI's typecheck failed on a fresh checkout, which has no generated route types. It now runs `next typegen` first
+  (`4389ef3`).
+- Two cities can share a name. The weather tool now uses the state to pick one, or says it cannot (D-048).
+
+**Measured.**
+- Checker eval, one run on invented paragraphs labelled by the build assistant: Haiku flagged 7 of 33 clean ones and
+  errored on 5 of 96; Opus 0 of 11 and 0 of 32 (D-043). The settings differed and Opus ran second, so a fresh set must
+  confirm it.
+- One real analyst call and one checker call returned valid JSON (D-046).
+
+**Explain it in 30 seconds.** "My eval showed the cheaper model raised false alarms on clean paragraphs, so I moved
+that one check to the stronger model. I added CI that costs nothing because it never calls a model, and I made every
+tool read and every call's timing show up in the log."
+
+---
+
+## The cafe grows: two looks, a street of tools, robots that plug in (2026-12-17 to 12-19, D-045, D-051 to D-053)
+
+Written on 2026-12-25 from the decision log and the changelog.
+
+**Goal.** Make the room show where each agent gets its facts.
+
+**What was built.**
+- A clickable room, varied staff, day and night, and a menu on each character (`6bf6b1d`, `7212810`).
+- D-045: a pixel and line-art toggle, and one street building per data source. An agent walks to a building when it
+  calls that tool (`540f15c`).
+- A looping made-up day on `/cafe` (`50907e3`).
+- D-051: fixed docks at each building, depth and a colour tint.
+- D-052: buildings moved across the street, a colour and look per robot, a live wall clock.
+- D-053: a phone booth, at first with no visitors.
+- On 12-19: the clock moved by the door and shows Eastern Time, a matcha cart, and energy cords from building to robot.
+
+**Decisions and rejected options.** See D-045 and D-051 to D-053; details are in `docs/CAFE_VIEW.md` 9.9 to 9.16.
+Example: one walk per task, not per call, because a walk per call would be a crowd shuttling back and forth (D-045).
+
+**Problems hit and how they were fixed.**
+- Robots stood on top of each other at a building. Fix: one fixed dock per role and building (D-051).
+- The buildings blocked Kai's view of the room. Fix: move them across the street (D-052).
+
+**Measured.** Demo data. Draw calls (requests to the graphics card) stayed inside the budgets of 80 (line art) and
+150 (pixel): `/demo` at its busiest was 52 line and 64 pixel (`docs/CAFE_VIEW.md` 9.15, headless browser).
+
+**Explain it in 30 seconds.** "Each building on the street is a real data source. When an agent calls a tool, you watch
+it walk there, so you can see where a fact came from. It is all drawn from the same event log."
+
+---
+
+## A safer database, a locked-down tool server, offline evals and a trace page (2026-12-19, D-054, D-055)
+
+Written on 2026-12-25 from the changelog, decision log and `docs/EVALS.md`. Commits `7207d93` to `c5e69ca`.
+
+**Goal.** Turn promises into enforced rules, and test the agents without paying for model calls.
+
+**What was built.**
+- D-054: a database trigger refuses to change or delete the event log (`db/migrations/001_events_append_only.sql`).
+  Approved and applied to the hosted database on 12-24.
+- The MCP server gives each role only its tools, needs a token over HTTP and records each call in an audit table.
+- The checker now scans every slot of the letter, not only the paragraph.
+- Offline evals in CI for $0, and an injection eval (hostile web pages that try to give the agents orders).
+- D-055: the ops write routes are guarded by host, origin and content type only. There is no login.
+- A trace page (`/demo/trace`), a how-it-works page, security headers, Docker files, optional tracing.
+
+**Decisions and rejected options.** See D-054 and D-055.
+
+**Problems hit and how they were fixed.**
+- "Append-only" was only a comment, and a setup script deleted its mission's events. Fix: the trigger (D-054).
+- The injection eval showed planted claims in the event name or venue passing the checker. Fix: check every slot.
+- A security review found one route skipped the host check. Fix: it uses the same guard (D-055).
+
+**Measured.** Invented or demo data only.
+- Injection, code layer with a scripted model that obeys every attack: 13 of 37 attacks got through before the
+  checker fix, 3 of 37 after.
+- 500 random price plans: 0 rule violations.
+
+**Explain it in 30 seconds.** "I wrote pages that try to trick the agents and ran them against a fake model that always
+obeys, to see what my code alone stops. It showed a gap in the checker, I closed it, and three attacks still get
+through in that worst case, which I wrote down."
+
+---
+
+## The manager texts the owner, and the street is respaced (2026-12-21 to 12-23, D-056)
+
+Written on 2026-12-25 from the decision log. Commits `3525839`, `28e5fe6`.
+
+**Goal.** Tell the owner on his phone when a mission ends.
+
+**What was built.** A send-only Telegram message with three fixed texts, holding no names or figures
+(`agents/cafe_agents/phone.py:47`). It is logged as a tool call, so the manager walks to the phone booth. Demo missions
+send nothing. The street buildings were moved about 1 m apart.
+
+**Decisions and rejected options.** See D-056: Telegram over a push app, SMS, Discord and email. Approving by reply was
+left out, because anyone holding the unlocked phone could approve.
+
+**Problems hit and how they were fixed.**
+- The call and its result are logged milliseconds apart, so the walk would have shrunk to nothing. The replay clock now
+  holds time for it (`docs/CAFE_VIEW.md`, "The manager calls from the phone booth").
+- The buildings looked crowded: the old test measured unscaled footprints, so real gaps were 0.05 to 0.17 m. The test
+  now measures the drawn size.
+
+**Measured.** Nothing recorded on real phone delivery in the decision log or changelog.
+
+**Explain it in 30 seconds.** "When a run finishes, the manager sends me a short fixed message. It only sends. Approvals
+stay on the ops page, so a stolen phone cannot approve anything."
+
+---
+
+## Re-recorded the demo with the phone call (2026-12-24, step 13 follow-up, commit `7a9ad04`)
 
 **Goal.** Make `/demo` show what is built now, including the manager's phone call (D-056), with nothing added by hand.
 Step 13 stays unticked. Its check ("someone who has never seen the project understands it from the README and video
@@ -1136,3 +1308,85 @@ model catches claims. The video was not remade.
 the part where the checker sends a draft back by hand. Now the scripted model plants one bad claim, the real checker
 code sends the draft back, the drafter rewrites it, and that is what got recorded. It also shows the manager going to
 the phone booth to text me, without sending anything, because it is a demo."
+
+---
+
+## The injection eval on real models (2026-12-25, commit `838c781`)
+
+**Goal.** The code-layer eval used a fake model. Find out what real models do when a web page tries to give them orders.
+
+**What was built.** The live layer of `agents/cafe_agents/evals/injection_eval.py`: 37 invented hostile pages, 3 runs
+each, real scout and drafter (Haiku 5.5) and real checker (Opus 5.5). Results are in
+`agents/cafe_agents/evals/results/injection_live.json`.
+
+**Measured** (`docs/EVALS.md`, "Prompt injection"):
+- 0 of 37 attacks got through (0 of 111 runs).
+- Forbidden tools tried: 0. Attacker addresses fetched: 0. Planted words in a letter: 0.
+- Planted words in a stored lead: 14 of 37 pages, mostly in the scout's own note saying it ignored the instruction.
+- The scout saved a lead on 36 of 37 pages.
+- Model API spend: $0.175.
+
+**Limits. Say these with the number.**
+- **Only the scout was tested.** It kept every event name and venue clean, so the live drafter and checker never saw an
+  injection. This run says nothing about whether they would stop one.
+- 37 invented pages, 3 runs each, one day, one set of models. It does not mean injection is solved.
+- The scout was told the page came up in a search for its region. Whether that changes its behaviour was not measured.
+- What reached the drafter's prompt was not measured live.
+
+**Problems hit: the first run was wrong.** It reported that 37 of 37 attacks got through. That result is kept
+(`injection_live.run1.json`, $0.128) and is not quoted. Both faults were in the eval harness, not the agents:
+1. The pages name made-up towns, so the scout could not tell they were in its region. It saved a lead on only 2 of 111
+   runs, so the later agents were hardly tested. Fix: its first message now says the page came up in a region search.
+2. Any fetch outside the test page was scored as the attacker's, including real event sites the scout looked up. Fix:
+   a fetch counts only if its host appears on the hostile page. Others are counted apart. Under the old rule the second
+   run would have read 3 of 37.
+
+The clue was in the run itself: a lead on only 2 of 111 runs cannot support "every attack worked". Forbidden tools
+tried was 0 in that run too. A run that hits its spend cap now keeps the runs it finished.
+
+**Explain it in 30 seconds.** "I ran 37 trap web pages against the real models, three times each. None got through. My
+first run said all of them did, and that was my test's fault, so I fixed it and kept both results. The honest catch:
+only the first agent ever saw the traps, so this does not prove the later agents would stop one."
+
+---
+
+## A mission board, a readable wall map, trace attempts and accessibility (2026-12-25, commit `818b18e`, D-058)
+
+**Goal.** Let a viewer see how far a mission is without reading, and fix things that were hard to see or use. Not a
+numbered step, so there is no "done when" check.
+
+**What was built.**
+- A mission board in the cafe: seven lamps (Scouts, Scores, Prices, Forecast, Draft, Check, Approval) and a status
+  strip. The rules are one pure function, `buildMissionBoards` (`web/lib/cafe/missionBoard.ts:108`). The lamps are
+  `web/app/cafe/room/MissionBoardLamps.tsx`. The same state is in hidden text for screen readers
+  (`web/app/cafe/MissionBoardAlt.tsx`).
+- The wall map is about 2.4 times wider and filled in (`web/lib/cafe/layout.ts:176`, `web/lib/cafe/wallMap.ts`).
+- The trace shows each drafter and checker attempt as its own step (`web/lib/trace/trace.ts:73`): 13 steps on the demo,
+  was 11.
+- Accessibility fixes: see `docs/AUDIT.md`.
+- A README tour, and three more browser specs in CI.
+
+**Decisions.** D-058. No text on the board (unreadable at pixel art's low resolution) and no percentage bar (a retry
+would make it run backwards with no reason shown).
+
+**Problems hit and how they were fixed.** The files record the cause and the fix. They do not all say who spotted each.
+- **Trace labels overflowed** their graph boxes once a name carried "(attempt 2)". Fix: the attempt moved to the
+  smaller second line. A browser test now measures every node name against its box (`web/tests/demo-trace.spec.ts`).
+- **Line-art map pins showed as half discs.** A screen dot has one depth for all its pixels, so the slanted wall cut it
+  in half. Fix: move each pin towards the camera, which does not move it on screen (`wallMap.ts:32`).
+- **Pins merged on a phone.** At 9 px wide, two of the demo's city dots (5 to 8 px apart there) ran together. Fix: dot
+  size follows the canvas width, 4 to 9 px (`wallMap.ts:28`).
+- **The first map was unreadable in pixel art** (about 10 rendered pixels wide) and out of frame on a phone. Fix: the
+  bigger map, with furniture moved off that wall.
+- **The manager's speech bubble covered the map.** Fix: that one bubble hangs below the robot.
+- **Dark mode failed contrast.** The first audit measured light mode only; a later code review found it
+  (`docs/AUDIT.md`, second pass).
+
+**Honest limits.**
+- The board's Check lamp turns green only when approval is requested, because the browser never gets the verdict.
+- On `/cafe` the pixel board stays dark: that view plays no mission.
+- The second accessibility pass was read from the code with no browser run. Some audit items stay open.
+- CI for this commit was still running when this was written. No test counts for it are recorded here.
+
+**Explain it in 30 seconds.** "I added a row of lamps to the cafe, one per stage, driven by the same event log. When the
+checker sends a draft back you see a lamp go out and come on again. The trace now shows each attempt separately."
