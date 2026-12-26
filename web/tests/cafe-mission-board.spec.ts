@@ -38,8 +38,10 @@ async function openStill(page: Page, art: Art) {
   await openScenePage(page, `/demo?view=cafe&art=${art}`);
   await page.getByTestId("replay-speed-1").click();
   const play = page.getByTestId("replay-play");
-  if ((await play.textContent()) === REPLAY_TEXT.pause) await play.click();
-  await expect(play).toHaveText(REPLAY_TEXT.play);
+  await expect(async () => {
+    if ((await play.textContent()) === REPLAY_TEXT.pause) await play.click();
+    await expect(play).toHaveText(REPLAY_TEXT.play, { timeout: 1000 });
+  }).toPass({ timeout: 15000 });
 }
 
 async function seek(page: Page, ms: number) {
