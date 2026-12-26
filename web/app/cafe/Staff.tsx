@@ -10,6 +10,7 @@ import { CafeFigure } from "./CafeFigure";
 import { DESKS, MANAGER, type AgentRole, type Vec3 } from "@/lib/cafe/layout";
 import { isAgentBlueprint, type Cut } from "@/lib/cafe/blueprint";
 import type { CharacterState } from "@/lib/cafe/characterState";
+import { hideBubbleNode, showBubbleNode } from "./bubbleNode";
 
 // Every agent in the room, at its seat. The states come from outside (later from the events-to-state module);
 // anyone not listed is idle. For now only "idle" and "working" are drawn; walking out ("away") comes later.
@@ -56,18 +57,16 @@ export function Staff({ states, base, bubbleRef, looks }: {
   base: { faces: THREE.Material; edges: THREE.LineBasicMaterial };
   bubbleRef: RefObject<HTMLDivElement | null>;
 }) {
-  const busy = useRef(new THREE.Vector3());
-  // Put the speech bubble (plain HTML over the canvas, so text stays sharp) above the busy agent's head.
+  const head = useRef(new THREE.Vector3());
+  const feet = useRef(new THREE.Vector3());
   useFrame(({ camera, size }) => {
     const el = bubbleRef.current;
     const seat = activeSeat(states);
     if (!el) return;
-    if (!seat) { el.style.opacity = "0"; return; }
-    busy.current.set(seat[0], 1.55, seat[2]).project(camera);
-    const x = ((busy.current.x + 1) / 2) * size.width;
-    const y = ((1 - busy.current.y) / 2) * size.height;
-    el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
-    el.style.opacity = "1";
+    if (!seat) { hideBubbleNode(el); return; }
+    head.current.set(seat[0], 1.55, seat[2]).project(camera);
+    feet.current.set(seat[0], 0, seat[2]).project(camera);
+    showBubbleNode(el, head.current, feet.current, size, false);
   });
   return (
     <group>

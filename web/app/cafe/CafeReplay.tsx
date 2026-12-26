@@ -21,6 +21,7 @@ import { PIXEL_CAMERA } from "@/lib/cafe/cameraFrame";
 import { DESKS, MANAGER } from "@/lib/cafe/layout";
 import type { Vec3 } from "@/lib/cafe/layout";
 import { bubbleHangsBelow, placementAt } from "@/lib/cafe/placement";
+import { bubbleBoxStyle, hideBubbleNode, showBubbleNode } from "./bubbleNode";
 import {
   landRings,
   outlineSegments,
@@ -85,12 +86,13 @@ function placeCharacters(
   plug: Plug,
   ring: THREE.Mesh | null,
   el: HTMLDivElement | null,
-  tmp: THREE.Vector3,
+  head: THREE.Vector3,
+  feet: THREE.Vector3,
   camera: THREE.Camera,
   size: { width: number; height: number },
 ) {
-  let bubbleAt: THREE.Vector3 | null = null;
-  let below = false;
+  let speaker: THREE.Group | null = null;
+  let preferBelow = false;
   for (const c of frame.characters) {
     const g = bodies.groups[c.role];
     if (!g) continue;
@@ -116,8 +118,8 @@ function placeCharacters(
     if (bp) bp.visible = blueprint && !plugged;
     if (nb) nb.visible = !!plugged;
     if (frame.bubble?.role === c.role) {
-      below = bubbleHangsBelow(c.role);
-      bubbleAt = tmp.set(g.position.x, below ? 0 : BUBBLE_Y, g.position.z);
+      preferBelow = bubbleHangsBelow(c.role);
+      speaker = g;
     }
   }
   const sel = selected ? bodies.groups[selected] : null;
@@ -126,13 +128,13 @@ function placeCharacters(
     if (sel) ring.position.set(sel.position.x, 0.03, sel.position.z);
   }
   if (!el) return;
-  if (!bubbleAt) {
-    el.style.opacity = "0";
+  if (!speaker) {
+    hideBubbleNode(el);
     return;
   }
-  bubbleAt.project(camera);
-  el.style.transform = `translate(${((bubbleAt.x + 1) / 2) * size.width}px, ${((1 - bubbleAt.y) / 2) * size.height}px) translate(-50%, ${below ? "6px" : "-100%"})`;
-  el.style.opacity = "1";
+  head.set(speaker.position.x, BUBBLE_Y, speaker.position.z).project(camera);
+  feet.set(speaker.position.x, 0, speaker.position.z).project(camera);
+  showBubbleNode(el, head, feet, size, preferBelow);
 }
 
 type CharacterEvent = {
@@ -202,11 +204,11 @@ function Characters({ latest, tRef, groups, bubbleRef, onSelect, onCharacterMenu
   useEffect(() => () => Object.values(neonMaterials).forEach((m) => m.dispose()), [neonMaterials]);
   const tracks = useRef<Record<string, PlugTrack>>({});
   const ring = useRef<THREE.Mesh>(null);
-  const tmp = useRef(new THREE.Vector3());
+  const anchors = useRef({ head: new THREE.Vector3(), feet: new THREE.Vector3() });
 
   useFrame(({ camera, size, clock }) => {
     const plug: Plug = { materials: neonMaterials, tracks: tracks.current, slots: plugSlots.current, seconds: clock.elapsedTime };
-    placeCharacters(latest.current, tRef.current, { groups: groups.current, pixel: pixel.current, blue: blue.current, neon: neon.current }, plug, ring.current, bubbleRef.current, tmp.current, camera, size);
+    placeCharacters(latest.current, tRef.current, { groups: groups.current, pixel: pixel.current, blue: blue.current, neon: neon.current }, plug, ring.current, bubbleRef.current, anchors.current.head, anchors.current.feet, camera, size);
   });
 
   const isHidden = (role: CafeRole) => groups.current[role]?.visible === false;
@@ -538,8 +540,7 @@ const hoverStyle: CSSProperties = {
   fontFamily: "var(--font-geist-sans), sans-serif", fontSize: 12, boxShadow: "0 1px 3px #0005",
 };
 const bubbleStyle: CSSProperties = {
-  position: "absolute", top: 0, left: 0, pointerEvents: "none", opacity: 0, whiteSpace: "nowrap",
-  maxWidth: 320, overflow: "hidden", textOverflow: "ellipsis",
+  ...bubbleBoxStyle,
   padding: "4px 10px", background: cafeReplayColor.bubbleBg, color: cafeReplayColor.bubbleInk, borderRadius: 6,
   fontFamily: "var(--font-geist-sans), sans-serif", fontSize: 13, boxShadow: "0 1px 3px #0005",
 };

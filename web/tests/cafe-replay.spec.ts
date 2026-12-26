@@ -11,6 +11,7 @@ import {
   type CafeRole,
 } from "../lib/contracts/cafe";
 import { cafeStatusPill } from "../components/cafeStatus";
+import { BUBBLE_ATTR } from "../lib/cafe/bubblePlace";
 import { buildTimeline, visibleCount } from "../lib/replay/timeline";
 import { buildCafeTimeline, cafeFrameAt, characterEvents } from "../lib/cafe/cafeTimeline";
 import { REPLAY_DEFAULT_SPEED } from "../lib/contracts/replay";
@@ -544,7 +545,7 @@ test("an unknown mission in the cafe view says so and shows no canvas", async ({
 
 // ---- The picture changes (pixel checks of the canvas; the bubble text is hidden so only 3D moves the pixels) ------------
 
-const HIDE_BUBBLE = `[data-testid="${CAFE_TEST_IDS.canvas}"] > div[style*="white-space: nowrap"] { visibility: hidden !important; }`;
+const HIDE_BUBBLE = `[data-testid="${CAFE_TEST_IDS.canvas}"] > [${BUBBLE_ATTR}] { visibility: hidden !important; }`;
 async function shot(page: Page, t: number): Promise<Buffer> {
   await seek(page, t);
   await expect(page.getByTestId("replay-position")).toHaveText(`${visibleCount(tl, t)} of ${bundle.events.length} events shown`);

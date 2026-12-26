@@ -15,6 +15,7 @@ import { bubbleHangsBelow, placementAt } from "@/lib/cafe/placement";
 import { outlineSegments, screenDotPixels, screenDotWallClearance, wallPoint, WALL_MAP_PIN_LIFT } from "@/lib/cafe/wallMap";
 import { cafeReplayColor } from "@/lib/theme";
 import { BuildingLabelLayer, BuildingLabelProjector } from "../BuildingLabels";
+import { bubbleBoxStyle, hideBubbleNode, showBubbleNode } from "../bubbleNode";
 import { hideHoverLabel, showHoverLabel } from "../hoverLabel";
 import type { Hover } from "../hoverLabel";
 import { useClockAttr } from "../useClockAttr";
@@ -61,31 +62,26 @@ function Stats() {
   return null;
 }
 
-function placeBubble(node: HTMLDivElement, at: THREE.Vector3 | null, size: { width: number; height: number }, below: boolean) {
-  if (!at) {
-    node.style.opacity = "0";
-    return;
-  }
-  node.style.transform = `translate(${(((at.x + 1) / 2) * size.width).toFixed(1)}px, ${(((1 - at.y) / 2) * size.height).toFixed(1)}px) translate(-50%, ${below ? "6px" : "-100%"})`;
-  node.style.opacity = "1";
-}
-
 function Bubble({ latest, registry, el }: { latest: RefObject<Latest>; registry: AgentRegistry; el: RefObject<HTMLDivElement | null> }) {
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
-  const v = useRef(new THREE.Vector3());
+  const head = useRef(new THREE.Vector3());
+  const feet = useRef(new THREE.Vector3());
   useFrame(() => {
     const node = el.current;
     if (!node) return;
     const role = latest.current.frame.bubble?.role;
     const object = role ? registry.current[role]?.object : null;
-    const below = !!role && bubbleHangsBelow(role);
-    placeBubble(
-      node,
-      object ? object.getWorldPosition(v.current).add(new THREE.Vector3(0, below ? 0 : HEAD_HEIGHT, 0)).project(camera) : null,
-      size,
-      below,
-    );
+    if (!role || !object) {
+      hideBubbleNode(node);
+      return;
+    }
+    object.getWorldPosition(feet.current);
+    head.current.copy(feet.current);
+    head.current.y += HEAD_HEIGHT;
+    feet.current.project(camera);
+    head.current.project(camera);
+    showBubbleNode(node, head.current, feet.current, size, bubbleHangsBelow(role));
   });
   return null;
 }
@@ -303,8 +299,7 @@ export default function LineReplay({
 }
 
 const bubbleStyle: CSSProperties = {
-  position: "absolute", top: 0, left: 0, pointerEvents: "none", opacity: 0, whiteSpace: "nowrap",
-  maxWidth: 320, overflow: "hidden", textOverflow: "ellipsis",
+  ...bubbleBoxStyle,
   padding: "3px 9px", background: "rgba(246,245,242,0.95)", color: "#3a3f47", borderRadius: 2,
   fontFamily: "var(--font-geist-sans), sans-serif", fontSize: 12,
 };

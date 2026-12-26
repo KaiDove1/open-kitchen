@@ -33,6 +33,7 @@ import { CafeRoom } from "./room/CafeRoom";
 import { InstancedFloor } from "./InstancedFloor";
 import { SunGlow } from "./SunGlow";
 import { Staff, type StaffStates } from "./Staff";
+import { bubbleBoxStyle } from "./bubbleNode";
 
 const PIXEL = getArtStyle("pixel");
 const BLUEPRINT = getArtStyle("blueprint");
@@ -235,7 +236,7 @@ const shellStyle: CSSProperties = { display: "flex", flexDirection: "column", he
 const viewStyle: CSSProperties = { position: "relative", flex: 1, minHeight: 0 };
 
 const bubbleStyle: CSSProperties = {
-  position: "absolute", top: 0, left: 0, pointerEvents: "none", opacity: 0, whiteSpace: "nowrap",
+  ...bubbleBoxStyle,
   padding: "4px 10px", background: "#ffffff", color: "#2d1e2f", borderRadius: 6,
   fontFamily: "var(--font-geist-sans), sans-serif", fontSize: 13, boxShadow: "0 1px 3px #0005",
 };

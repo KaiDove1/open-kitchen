@@ -3,9 +3,10 @@ import { DEMO_BUNDLE } from "../lib/demo/demoBundle";
 import { DEMO_TEST_IDS, DEMO_TEXT, demoCostText, demoPagePath } from "../lib/contracts/demo";
 import { CAFE_ROLES, CAFE_TEST_IDS, CAFE_TEXT, cafeStaffTestId } from "../lib/contracts/cafe";
 import { REPLAY_LIMITS, REPLAY_TEXT } from "../lib/contracts/replay";
+import { BUBBLE_ATTR } from "../lib/cafe/bubblePlace";
 import { buildCafeTimeline, cafeFrameAt } from "../lib/cafe/cafeTimeline";
 import { placementAt } from "../lib/cafe/placement";
-import { buildTimeline } from "../lib/replay/timeline";
+import { buildTimeline, visibleCount } from "../lib/replay/timeline";
 import { agentPoints, nearest, openScenePage, waitFrames } from "./helpers/cafeScene";
 
 // Step 13 (D-042): the public /demo page. Made-up demo data only. Needs the dev server on 3000 (the page itself needs
@@ -166,6 +167,81 @@ test("cafe view: on the telegram call the manager walks to the phone booth, stan
       .toBe(true);
   }
 });
+
+async function openStillDemo(page: Page, art: "pixel" | "line") {
+  await openScenePage(page, `${demoPagePath("cafe")}&art=${art}`);
+  await page.getByTestId("replay-speed-1").click();
+  const play = page.getByTestId("replay-play");
+  await expect(async () => {
+    if ((await play.textContent()) === REPLAY_TEXT.pause) await play.click();
+    await expect(play).toHaveText(REPLAY_TEXT.play, { timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
+}
+
+async function bubbleNow(page: Page) {
+  return page.getByTestId(CAFE_TEST_IDS.canvas).evaluate((wrapper, attr) => {
+    const node = wrapper.querySelector<HTMLElement>(`:scope > [${attr}]`);
+    if (!node || node.style.opacity !== "1") return { shown: false as const };
+    const box = node.getBoundingClientRect();
+    const room = wrapper.querySelector("canvas")!.getBoundingClientRect();
+    const slack = 0.5;
+    const spill = [
+      ["left", room.left - box.left],
+      ["top", room.top - box.top],
+      ["right", box.right - room.right],
+      ["bottom", box.bottom - room.bottom],
+      ["cut text across", node.scrollWidth - node.clientWidth],
+      ["cut text down", node.scrollHeight - node.clientHeight],
+    ].filter(([, by]) => (by as number) > slack);
+    return { shown: true as const, text: node.textContent, spill };
+  }, BUBBLE_ATTR);
+}
+
+for (const art of ["pixel", "line"] as const) {
+  for (const width of [1280, 390]) {
+    test(`${art} cafe at ${width} px: every speech bubble stays inside the canvas`, async ({ page }) => {
+      test.setTimeout(240_000);
+      const tl = buildTimeline(DEMO_BUNDLE.events);
+      const cafe = buildCafeTimeline(DEMO_BUNDLE, tl, 1);
+      const call = DEMO_BUNDLE.events.findIndex((e) => e.tool === "telegram" && e.type === "tool_call");
+      const phone = [
+        tl.replayMs[call] + REPLAY_LIMITS.phoneWalkMs / 2,
+        tl.replayMs[call] + REPLAY_LIMITS.phoneWalkMs + REPLAY_LIMITS.phonePauseMs / 2,
+      ];
+      for (const t of phone) expect(cafeFrameAt(cafe, t).bubble?.role).toBe("manager");
+      const longest = CAFE_ROLES.flatMap((role) => {
+        const said = tl.replayMs
+          .map((ms) => ({ ms, bubble: cafeFrameAt(cafe, ms).bubble }))
+          .filter((m) => m.bubble?.role === role)
+          .sort((a, b) => b.bubble!.text.length - a.bubble!.text.length);
+        return said.slice(0, 1).map((m) => m.ms);
+      });
+      const retry = DEMO_BUNDLE.events.findIndex((e) => e.type === "handoff" && e.handoffFrom === "checker" && e.handoffTo === "drafter");
+      const walkBack = tl.replayMs[call + 1] + REPLAY_LIMITS.phoneWalkMs / 2;
+      const moments = [...new Set([0, tl.replayMs[retry], ...longest, ...phone, walkBack, tl.replayMs.at(-1)!])];
+
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      const { problems } = watch(page);
+      await openStillDemo(page, art);
+      let seen = 0;
+      for (const t of moments) {
+        await page.getByTestId("replay-scrubber").evaluate((el, v) => {
+          const input = el as HTMLInputElement;
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, String(v));
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        }, t);
+        await expect(position(page)).toHaveText(`${visibleCount(tl, t)} of ${TOTAL} events shown`);
+        await waitFrames(page, 5);
+        const bubble = cafeFrameAt(cafe, t).bubble;
+        const want = bubble ? { shown: true, text: bubble.text, spill: [] } : { shown: false };
+        await expect.poll(() => bubbleNow(page), { message: `bubble at ${t} ms`, timeout: 15_000 }).toEqual(want);
+        if (bubble) seen++;
+      }
+      expect(seen).toBeGreaterThan(5);
+      expect(problems).toEqual([]);
+    });
+  }
+}
 
 test("one <main>; headings in order; buttons have names", async ({ page }) => {
   await page.goto(demoPagePath("cafe"));

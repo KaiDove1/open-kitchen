@@ -967,7 +967,21 @@ goes back when you scrub back.
   it would talk over everything else.
 - **The manager's bubble hangs below it (2026-12-25).** The manager stands in front of the wall map, so a bubble over its
   head covered the map and its pins, also in the last frame of the demo. `bubbleHangsBelow(role)` in `placement.ts` puts
-  that one bubble under the robot's feet, in both arts. Every other bubble stays above its robot.
+  that one bubble under the robot's feet, in both arts. Every other bubble prefers to stay above its robot (see the next point).
+- **A bubble never leaves the canvas (2026-12-26).** One rule for both arts and `/cafe`:
+  `placeCafeBubble` in `web/lib/cafe/bubblePlace.ts`. It takes the robot's head and feet in canvas pixels, the bubble's
+  size, the canvas size and `preferBelow`, and returns `{ left, top, below }`.
+  - Sideways: centred on the robot, then pushed in so it stays 4 px (`BUBBLE_EDGE`) from each edge.
+  - Up or down: it takes its preferred side. If it does not fit there and fits on the other side, it flips. If it fits
+    on neither, it keeps the preferred side and is pushed inside. Below starts 6 px (`BUBBLE_GAP_BELOW`) under the feet.
+  - Width: at most 320 px and never more than the canvas less 8 px. Text wraps. Nothing is cut with "...".
+  - A robot outside the view keeps its bubble at the nearest edge.
+  - `web/app/cafe/bubbleNode.ts` measures the bubble and writes its style inside the frame loop, so there is no React
+    state per frame and no extra draw call.
+  - In the page the bubble is `[data-cafe-bubble]`, with value `above` or `below`. Before its first placement it has
+    no such attribute. Hidden means `opacity: 0`.
+  - Checked: `/demo?view=cafe` at 1280 and 390 px in both arts, measured once by hand at every event, at 1.25 s and 2 s after it. The committed test in `web/tests/demo.spec.ts` checks about ten chosen moments; its 390 px cases do not prove wrapping. Height is not capped, so a very long text could still run past the bottom.
+    No bubble crossed an edge or was cut.
 - **Checked on screen (2026-12-25).** `/demo` at 1280 px by day, both arts, at 0, 35, 65, 85 and 100% of the replay and
   back at 35%: the lamps and the strip read apart, and the wall map and its pins stay clear.
 
