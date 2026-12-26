@@ -46,7 +46,7 @@ Press play at 20x in the cafe view -> scouts walk out -> pins drop on the wall m
 
 A silent, captioned cut recorded by a script from `/demo` (demo data only, a production build on a spare port, never `/ops`). Kai can narrate over it with the lines below. Every line describes something on screen that is built. Timings are those of the recorded file.
 
-This table describes the cut recorded on 2026-12-25 from the current demo bundle (214 events). Shot times were read from frames taken every 2 s; the videos were not watched in motion.
+This table describes the cut recorded on 2026-12-26 from the current demo bundle (214 events). Shot times were read from frames taken every 2 s; the videos were not watched in motion.
 
 | Time | Shot (what is recorded) | On-screen text | Voice-over |
 |---|---|---|---|
@@ -63,8 +63,8 @@ This table describes the cut recorded on 2026-12-25 from the current demo bundle
 | 0:53.5-1:04.5 | **Checker and approval gate.** Ops view from 24.5 s: the drafter hands draft attempt 1 to the checker, the check of attempt 1 sends it back, attempt 2 passes, "The checked application waits for Kai's approval", then the owner's decision and the line "The owner approved this application. Approving sends nothing by itself". | "A separate checker reads the draft. Only the owner approves, and that sends nothing." | "A separate checker reads the draft before anyone sees it, and here it sends the first one back. Then the second waits: only the owner can approve, and approving sends nothing by itself. The owner pastes it into the organiser's form by hand." |
 | 1:04.5-1:12 | **The phone call.** Cafe view, pixel art: the manager walks to the phone booth and back; six lamps are green and the Approval lamp is yellow.  | | "When the mission ends the manager goes to the phone booth to text the owner. This is a demo, so no text is sent." |
 | 1:12-1:14.5 | Card "5 The replay" | | |
-| 1:14.5-1:25 | **The replay.** Cafe view, pixel art, day: the scrubber is dragged forward and back, play resumes, the light switch goes to night, then the art toggle to line. | "Scrub to any second. Line or pixel, day or night. No model is called." | "The replay reads the stored log only. You can scrub to any second, and no model is called, so it costs nothing." |
-| 1:25-1:30.5 | Close card | "Open Kitchen. github.com/KaiDove1/open-kitchen. Made-up demo data. Replayed from the event log; nothing is spent." | "The code is on GitHub." |
+| 1:14.5-1:24.3 | **The replay.** Cafe view, pixel art, day: the scrubber is dragged forward and back, play resumes, the light switch goes to night, then the art toggle to line. | "Scrub to any second. Line or pixel, day or night. No model is called." | "The replay reads the stored log only. You can scrub to any second, and no model is called, so it costs nothing." |
+| 1:24.3-1:29.8 | Close card | "Open Kitchen. github.com/KaiDove1/open-kitchen. Made-up demo data. Replayed from the event log; nothing is spent." | "The code is on GitHub." |
 
 **15-second vertical cut (X).** 1080x1920: title card (2.5 s), line art by day "Robots walk to the tools" (5 s), pixel art by night "...and plug in" (5 s), end card "Every move is one row in an append-only event log" with the repo link (2.5 s).
 
