@@ -952,7 +952,8 @@ goes back when you scrub back.
   - Calculated from `PIXEL_CAMERA`: in a 738 x 512 canvas a lamp is about 2.3 x 3.6 rendered pixels
     with a gap just under 1, and the board spans x 460 to 544. In a 358 px wide phone canvas its right edge is at about 354,
     so it must not get wider or move right.
-  - Known limit: the HTML speech bubble of a robot at the Square building can cover the board's upper left corner.
+  - The speech bubble avoids the board where it can. The board has the lowest weight (1), so a bubble can still cover it
+    (see the bubble points below).
 - **Drawing.** The case and seven unlit plates plus the strip's plate are ordinary room blocks, so they cost no draw call
   and appear in both arts. The lit faces are one instanced mesh (8 instances, 1 draw call) shared by both canvases. Nothing
   animates, so reduced motion needs no special case.
@@ -967,10 +968,10 @@ goes back when you scrub back.
   it would talk over everything else.
 - **The manager's bubble hangs below it (2026-12-25).** The manager stands in front of the wall map, so a bubble over its
   head covered the map and its pins, also in the last frame of the demo. `bubbleHangsBelow(role)` in `placement.ts` puts
-  that one bubble under the robot's feet, in both arts. Every other bubble prefers to stay above its robot (see the next point).
+  that one bubble under the robot's feet, in both arts. Every other bubble prefers to stay above its robot (see the next points).
 - **A bubble never leaves the canvas (2026-12-26).** One rule for both arts and `/cafe`:
   `placeCafeBubble` in `web/lib/cafe/bubblePlace.ts`. It takes the robot's head and feet in canvas pixels, the bubble's
-  size, the canvas size and `preferBelow`, and returns `{ left, top, below }`.
+  size, the canvas size, `preferBelow` and an optional `avoid` list, and returns `{ left, top, below }`.
   - Sideways: centred on the robot, then pushed in so it stays 4 px (`BUBBLE_EDGE`) from each edge.
   - Up or down: it takes its preferred side. If it does not fit there and fits on the other side, it flips. If it fits
     on neither, it keeps the preferred side and is pushed inside. Below starts 6 px (`BUBBLE_GAP_BELOW`) under the feet.
@@ -980,8 +981,48 @@ goes back when you scrub back.
     state per frame and no extra draw call.
   - In the page the bubble is `[data-cafe-bubble]`, with value `above` or `below`. Before its first placement it has
     no such attribute. Hidden means `opacity: 0`.
-  - Checked: `/demo?view=cafe` at 1280 and 390 px in both arts, measured once by hand at every event, at 1.25 s and 2 s after it. The committed test in `web/tests/demo.spec.ts` checks about ten chosen moments; its 390 px cases do not prove wrapping. Height is not capped, so a very long text could still run past the bottom.
-    No bubble crossed an edge or was cut.
+- **A bubble keeps clear of the building signs (2026-12-26).** Signs could already be covered before the wrapping change
+  (the bubble had the same anchor above the head, on one line). Two-line bubbles made it worse.
+  - `avoid` is a list of screen boxes `{ left, top, width, height, weight }`. `web/app/cafe/bubbleKeepClear.ts` builds
+    it each frame: the five building signs (label size plus 2 px, `BUBBLE_SIGN_CLEAR`), the speaking robot, the mission
+    board and, for the manager only, the wall map (`bubbleKeepsWallMapClear(role)` in `placement.ts`). Weights are in
+    `BUBBLE_AVOID_WEIGHT`: sign and wall map 100, robot 10, board 1. The board is avoided where possible and can still
+    be covered, because any other box outweighs it.
+  - Order: the usual place, if it covers nothing. Else the other side (above or below). Else the closest spot to the
+    robot that covers nothing, moved sideways by at most one bubble width, up or down, or both. If nothing is free,
+    the spot with the smallest weighted overlap. Overlaps of 0.5 px or less do not count (`BUBBLE_TOUCH`).
+  - So a robot plugged in at a building usually gets its bubble below its feet.
+  - With no `avoid` list the result is the same as before.
+  - The choice is made fresh each frame, so a bubble can jump from one side to the other while its robot walks past a
+    sign.
+  - First frame of a new canvas (first load or art switch). Signs and bubble are both placed by projecting a 3D point
+    with the camera, which means turning a point in the room into a point on the screen. Two things went wrong there:
+    - The signs started as `display: none`, so they measured 0 x 0 when the bubble was placed first, and the bubble
+      could sit on a sign for one frame. They now start as `visibility: hidden`, so they have their real size at once.
+    - The camera was not ready. `OrbitControls` turns it in a frame callback (a function run before every draw) at
+      priority -1, lower numbers first. The matrix that projection reads (`matrixWorldInverse`) is only rebuilt when
+      the frame is drawn, after all callbacks. So on a canvas's first frame the points were projected with an unturned
+      camera.
+  - The fix is in `BuildingLabelProjector`: it calls `camera.updateMatrixWorld()` before projecting, and it runs at
+    priority -0.5. That is after the camera is turned and before the callbacks that place the bubble (priority 0), so
+    they read the rebuilt matrix too. It does not depend on where the component is mounted. A new bubble placer must
+    keep a priority above -0.5, and every canvas with a bubble needs the projector.
+  - Checked (2026-12-26):
+    - The committed tests in `web/tests/demo.spec.ts` scrub `/demo?view=cafe`, paused, to chosen moments with a robot
+      at a tool building, at 1280 and 390 px in both arts, by day.
+    - The committed art switch tests switch art while playing, in both directions at 1280 and 390 px, by day, at one
+      moment of the demo. From the first bubble frame no bubble was on a sign, and the signs on that first frame were
+      within 1 px of where they settle. 20 of 20 runs passed.
+    - A one-off script recorded every frame of a fresh load of `/demo?view=cafe` and `/cafe`, both arts, at 1280 and
+      390 px, 3 loads each. No bubble was on a sign and no sign moved. With the `updateMatrixWorld` line taken out,
+      the same script saw signs 160 to 574 px off.
+    - Committed tests also check that on a fresh load of `/demo?view=cafe` (both arts, 1280 and 390 px) the signs
+      first show where they settle. They were not run against the unfixed code.
+  - Not checked: overlap with the robot, board and wall map; art switches at night; window sizes in between; dragged
+    cameras; `/cafe` (no committed test for bubbles against signs). The board and wall-map keep-clear areas are
+    bounding rectangles, larger than the slanted panels as drawn.
+  - At 390 px some signs do not fit (measured on a fresh load of `/demo?view=cafe`). Pixel art: the Calendar and Phone
+    signs are fully outside the canvas and Weather is 1 px over. Line art: Phone is 3 px over.
 - **Checked on screen (2026-12-25).** `/demo` at 1280 px by day, both arts, at 0, 35, 65, 85 and 100% of the replay and
   back at 35%: the lamps and the strip read apart, and the wall map and its pins stay clear.
 

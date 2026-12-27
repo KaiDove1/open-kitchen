@@ -10,6 +10,7 @@ import { CafeFigure } from "./CafeFigure";
 import { DESKS, MANAGER, type AgentRole, type Vec3 } from "@/lib/cafe/layout";
 import { isAgentBlueprint, type Cut } from "@/lib/cafe/blueprint";
 import type { CharacterState } from "@/lib/cafe/characterState";
+import { bubbleHangsBelow, bubbleKeepsWallMapClear } from "@/lib/cafe/placement";
 import { hideBubbleNode, showBubbleNode } from "./bubbleNode";
 
 // Every agent in the room, at its seat. The states come from outside (later from the events-to-state module);
@@ -22,10 +23,12 @@ const SEATS: { role: AgentRole; at: Vec3 }[] = [
   { role: "manager", at: MANAGER.stand },
 ];
 
-// The seat of the first busy agent: where the speech bubble goes.
+function busySeat(states: StaffStates) {
+  return SEATS.find((s) => states[s.role] === "working" || states[s.role] === "away");
+}
+
 export function activeSeat(states: StaffStates): Vec3 | null {
-  const busy = SEATS.find((s) => states[s.role] === "working" || states[s.role] === "away");
-  return busy ? busy.at : null;
+  return busySeat(states)?.at ?? null;
 }
 
 // A figure that keeps its own blueprint look while busy. It gets its own copies of the two materials.
@@ -61,12 +64,13 @@ export function Staff({ states, base, bubbleRef, looks }: {
   const feet = useRef(new THREE.Vector3());
   useFrame(({ camera, size }) => {
     const el = bubbleRef.current;
-    const seat = activeSeat(states);
+    const busy = busySeat(states);
     if (!el) return;
-    if (!seat) { hideBubbleNode(el); return; }
+    if (!busy) { hideBubbleNode(el); return; }
+    const seat = busy.at;
     head.current.set(seat[0], 1.55, seat[2]).project(camera);
     feet.current.set(seat[0], 0, seat[2]).project(camera);
-    showBubbleNode(el, head.current, feet.current, size, false);
+    showBubbleNode(el, head.current, feet.current, size, camera, { preferBelow: bubbleHangsBelow(busy.role as CafeRole), keepWallMapClear: bubbleKeepsWallMapClear(busy.role as CafeRole) });
   });
   return (
     <group>

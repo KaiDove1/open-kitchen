@@ -32,3 +32,7 @@ export function placementAt(c: Pick<CafeCharacterFrame, "role" | "leg">, t: numb
 export function bubbleHangsBelow(role: CafeRole): boolean {
   return role === "manager";
 }
+
+export function bubbleKeepsWallMapClear(role: CafeRole): boolean {
+  return role === "manager";
+}

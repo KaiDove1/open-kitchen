@@ -6,7 +6,7 @@ import type { ReplayBundle, ReplayEvent } from "../../lib/contracts/replay.ts";
 import { DEMO_BUNDLE } from "../../lib/demo/demoBundle.ts";
 import { buildCafeTimeline, cafeFrameAt } from "../../lib/cafe/cafeTimeline.ts";
 import { buildMissionBoards, missionBoardAt, missionEndIndex } from "../../lib/cafe/missionBoard.ts";
-import { bubbleHangsBelow } from "../../lib/cafe/placement.ts";
+import { bubbleHangsBelow, bubbleKeepsWallMapClear } from "../../lib/cafe/placement.ts";
 import { MISSION_BOARD, missionLampX, WALL, WALL_MAP } from "../../lib/cafe/layout.ts";
 import { buildTimeline, visibleCount } from "../../lib/replay/timeline.ts";
 
@@ -136,8 +136,10 @@ test("the text names every stage and the count", () => {
 
 test("only the manager's speech bubble hangs below", () => {
   assert.equal(bubbleHangsBelow("manager"), true);
+  assert.equal(bubbleKeepsWallMapClear("manager"), true);
   for (const role of ["scout_1", "scout_2", "scout_3", "menu", "analyst", "pricer", "forecaster", "drafter", "checker"] as const) {
     assert.equal(bubbleHangsBelow(role), false, role);
+    assert.equal(bubbleKeepsWallMapClear(role), false, role);
   }
 });
 

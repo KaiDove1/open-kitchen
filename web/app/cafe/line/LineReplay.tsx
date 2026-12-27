@@ -11,7 +11,7 @@ import { CAFE_MENU_TEST_IDS } from "@/lib/contracts/cafeMenu";
 import { handoffVisible } from "@/lib/cafe/cafeTimeline";
 import { LINE_CAMERA } from "@/lib/cafe/cameraFrame";
 import { LINE_STYLE, type LineMode } from "@/lib/cafe/lineStyle";
-import { bubbleHangsBelow, placementAt } from "@/lib/cafe/placement";
+import { bubbleHangsBelow, bubbleKeepsWallMapClear, placementAt } from "@/lib/cafe/placement";
 import { outlineSegments, screenDotPixels, screenDotWallClearance, wallPoint, WALL_MAP_PIN_LIFT } from "@/lib/cafe/wallMap";
 import { cafeReplayColor } from "@/lib/theme";
 import { BuildingLabelLayer, BuildingLabelProjector } from "../BuildingLabels";
@@ -81,7 +81,7 @@ function Bubble({ latest, registry, el }: { latest: RefObject<Latest>; registry:
     head.current.y += HEAD_HEIGHT;
     feet.current.project(camera);
     head.current.project(camera);
-    showBubbleNode(node, head.current, feet.current, size, bubbleHangsBelow(role));
+    showBubbleNode(node, head.current, feet.current, size, camera, { preferBelow: bubbleHangsBelow(role), keepWallMapClear: bubbleKeepsWallMapClear(role) });
   });
   return null;
 }

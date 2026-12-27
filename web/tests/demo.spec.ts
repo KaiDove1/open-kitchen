@@ -1,7 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
 import { DEMO_BUNDLE } from "../lib/demo/demoBundle";
 import { DEMO_TEST_IDS, DEMO_TEXT, demoCostText, demoPagePath } from "../lib/contracts/demo";
-import { CAFE_ROLES, CAFE_TEST_IDS, CAFE_TEXT, cafeStaffTestId } from "../lib/contracts/cafe";
+import { CAFE_ART_TEST_IDS } from "../lib/contracts/cafeLook";
+import { CAFE_BUILDING_IDS, CAFE_ROLES, CAFE_TEST_IDS, CAFE_TEXT, cafeStaffTestId, type CafeBuildingId, type CafeRole } from "../lib/contracts/cafe";
 import { REPLAY_LIMITS, REPLAY_TEXT } from "../lib/contracts/replay";
 import { BUBBLE_ATTR } from "../lib/cafe/bubblePlace";
 import { buildCafeTimeline, cafeFrameAt } from "../lib/cafe/cafeTimeline";
@@ -238,6 +239,217 @@ for (const art of ["pixel", "line"] as const) {
         if (bubble) seen++;
       }
       expect(seen).toBeGreaterThan(5);
+      expect(problems).toEqual([]);
+    });
+  }
+}
+
+type AtBuilding = { t: number; role: CafeRole; building: CafeBuildingId; text: string };
+
+function bubblesAtBuildings(): AtBuilding[] {
+  const tl = buildTimeline(DEMO_BUNDLE.events);
+  const cafe = buildCafeTimeline(DEMO_BUNDLE, tl, 1);
+  const all = tl.replayMs.flatMap((ms) =>
+    [0, 300, 700, 1500, 2500].flatMap((later): AtBuilding[] => {
+      const t = ms + later;
+      const frame = cafeFrameAt(cafe, t);
+      const bubble = frame.bubble;
+      if (!bubble || t > tl.durationMs) return [];
+      const speaker = frame.characters.find((c) => c.role === bubble.role)!;
+      const at = placementAt(speaker, t);
+      const building = CAFE_BUILDING_IDS.find((id) => id === speaker.leg?.to);
+      if (!building || at.moving || at.atSeat) return [];
+      return [{ t, role: bubble.role, building, text: bubble.text }];
+    }),
+  );
+  const longestFirst = [...all].sort((a, b) => b.text.length - a.text.length);
+  const picked = [
+    ...all.filter((m, i) => all.findIndex((n) => n.role === m.role && n.building === m.building) === i),
+    ...longestFirst.filter((m, i) => longestFirst.findIndex((n) => n.role === m.role && n.building === m.building) === i),
+    ...all.filter((m) => m.text.includes("robots.txt")).slice(0, 1),
+  ];
+  return [...new Map(picked.map((m) => [m.t, m])).values()].sort((a, b) => a.t - b.t);
+}
+
+async function signsUnderBubble(page: Page, building: CafeBuildingId) {
+  return page.getByTestId(CAFE_TEST_IDS.canvas).evaluate(
+    (wrapper, { attr, id }) => {
+      const node = wrapper.querySelector<HTMLElement>(`:scope > [${attr}]`);
+      const signs = [...wrapper.querySelectorAll<HTMLElement>('[data-testid^="cafe-sign-"]')];
+      const shown = signs.filter((sign) => sign.style.display === "block");
+      const room = wrapper.querySelector("canvas")!.getBoundingClientRect();
+      const own = wrapper.querySelector<HTMLElement>(`[data-testid="cafe-sign-${id}"]`)!.getBoundingClientRect();
+      const ownInFrame = own.left >= room.left && own.right <= room.right && own.top >= room.top && own.bottom <= room.bottom;
+      const bubble = node && node.style.opacity === "1" ? node.getBoundingClientRect() : null;
+      const covered = shown.flatMap((sign) => {
+        if (!bubble) return [];
+        const box = sign.getBoundingClientRect();
+        const across = Math.min(bubble.right, box.right) - Math.max(bubble.left, box.left);
+        const down = Math.min(bubble.bottom, box.bottom) - Math.max(bubble.top, box.top);
+        return across > 0.5 && down > 0.5 ? [`${sign.dataset.testid} by ${across.toFixed(1)} x ${down.toFixed(1)} px`] : [];
+      });
+      return { text: bubble ? node!.textContent : null, signs: shown.length, ownInFrame, covered };
+    },
+    { attr: BUBBLE_ATTR, id: building },
+  );
+}
+
+for (const art of ["pixel", "line"] as const) {
+  for (const width of [1280, 390]) {
+    test(`${art} cafe at ${width} px: a bubble at a tool building does not cover a building sign`, async ({ page }) => {
+      test.setTimeout(240_000);
+      const tl = buildTimeline(DEMO_BUNDLE.events);
+      const moments = bubblesAtBuildings();
+      expect(moments.some((m) => m.building === "web" && m.role.startsWith("scout"))).toBe(true);
+      expect(moments.some((m) => m.building === "web" && m.text.includes("robots.txt"))).toBe(true);
+      expect(moments.some((m) => m.building === "phone" && m.role === "manager")).toBe(true);
+
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      const { problems } = watch(page);
+      await openStillDemo(page, art);
+      const failures: string[] = [];
+      for (const m of moments) {
+        await page.getByTestId("replay-scrubber").evaluate((el, v) => {
+          const input = el as HTMLInputElement;
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, String(v));
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        }, m.t);
+        await expect(position(page)).toHaveText(`${visibleCount(tl, m.t)} of ${TOTAL} events shown`);
+        await waitFrames(page, 5);
+        await expect
+          .poll(async () => (await signsUnderBubble(page, m.building)).text, { message: `bubble at ${m.t} ms`, timeout: 15_000 })
+          .toBe(m.text);
+        await waitFrames(page, 3);
+        const seen = await signsUnderBubble(page, m.building);
+        expect(seen.signs).toBe(CAFE_BUILDING_IDS.length);
+        if (width === 1280) expect(seen.ownInFrame, `${m.building} sign in frame`).toBe(true);
+        failures.push(...seen.covered.map((c) => `${m.t} ms, ${m.role} at ${m.building}: ${c}`));
+      }
+      expect(failures).toEqual([]);
+      expect(problems).toEqual([]);
+    });
+  }
+}
+
+const SWITCH_AT_EVENT = 44;
+
+type SwitchFrame = { art: string | null; at: Record<string, { x: number; y: number }>; covered: string[] };
+
+async function recordBubbleFrames(page: Page) {
+  await page.evaluate((attr) => {
+    const frames: SwitchFrame[] = [];
+    (window as unknown as { __bubbleFrames: SwitchFrame[] }).__bubbleFrames = frames;
+    const probe = document.body.appendChild(document.createElement("div"));
+    probe.style.cssText = "position:fixed;left:0;top:0;height:1px;width:1px;visibility:hidden";
+    new ResizeObserver(() => {
+      const node = document.querySelector<HTMLElement>(`[${attr}]`);
+      if (!node || node.style.opacity !== "1") return;
+      const bubble = node.getBoundingClientRect();
+      const signs = [...node.parentElement!.querySelectorAll<HTMLElement>("[data-building]")].filter((sign) => {
+        const css = getComputedStyle(sign);
+        return css.display !== "none" && css.visibility === "visible";
+      });
+      const covered = signs.flatMap((sign) => {
+        const box = sign.getBoundingClientRect();
+        const across = Math.min(bubble.right, box.right) - Math.max(bubble.left, box.left);
+        const down = Math.min(bubble.bottom, box.bottom) - Math.max(bubble.top, box.top);
+        return across > 0.5 && down > 0.5 ? [`${sign.dataset.building} by ${across.toFixed(1)} x ${down.toFixed(1)} px`] : [];
+      });
+      const room = node.parentElement!.getBoundingClientRect();
+      const at = Object.fromEntries(signs.map((sign) => {
+        const box = sign.getBoundingClientRect();
+        return [sign.dataset.building!, { x: box.left - room.left, y: box.top - room.top }];
+      }));
+      frames.push({ art: node.parentElement!.getAttribute("data-art"), at, covered });
+    }).observe(probe);
+    let wide = false;
+    const tick = () => {
+      wide = !wide;
+      probe.style.width = wide ? "2px" : "1px";
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, BUBBLE_ATTR);
+}
+
+const bubbleFrames = (page: Page) => page.evaluate(() => (window as unknown as { __bubbleFrames: SwitchFrame[] }).__bubbleFrames);
+
+for (const [from, to] of [["pixel", "line"], ["line", "pixel"]] as const) {
+  for (const width of [1280, 390]) {
+    test(`art switch ${from} to ${to} at ${width} px while playing: from its first frame the bubble is off every building sign`, async ({ page }) => {
+      const tl = buildTimeline(DEMO_BUNDLE.events);
+      const t = tl.replayMs[SWITCH_AT_EVENT - 1];
+
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      const { problems } = watch(page);
+      await openStillDemo(page, from);
+      await page.getByTestId("replay-scrubber").evaluate((el, v) => {
+        const input = el as HTMLInputElement;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, String(v));
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }, t);
+      await expect(position(page)).toHaveText(`${visibleCount(tl, t)} of ${TOTAL} events shown`);
+      await page.getByTestId(CAFE_TEST_IDS.canvas).scrollIntoViewIfNeeded();
+      await page.getByTestId("replay-play").click();
+      await expect(page.getByTestId("replay-play")).toHaveText(REPLAY_TEXT.pause);
+      await waitFrames(page, 10);
+      await recordBubbleFrames(page);
+      await page.getByTestId(CAFE_ART_TEST_IDS.button).click();
+      const switched = async () => (await bubbleFrames(page)).filter((f) => f.art === to);
+      await expect.poll(async () => (await switched()).length, { message: `bubble frames in ${to} art`, timeout: 30_000 }).toBeGreaterThan(10);
+      const frames = await switched();
+      expect(Object.keys(frames[0].at).length, "signs shown on the first bubble frame").toBe(CAFE_BUILDING_IDS.length);
+      expect(frames.flatMap((f, i) => f.covered.map((c) => `frame ${i}: ${c}`))).toEqual([]);
+      const settled = frames.at(-1)!.at;
+      const astray = Object.entries(frames[0].at).flatMap(([id, seen]) => {
+        const by = Math.hypot(seen.x - settled[id].x, seen.y - settled[id].y);
+        return by > 1 ? [`${id} is ${by.toFixed(0)} px from where it settles`] : [];
+      });
+      expect(astray, "signs on the first bubble frame").toEqual([]);
+      expect(problems).toEqual([]);
+    });
+  }
+}
+
+type SignPlaces = Record<string, { x: number; y: number }>;
+
+for (const art of ["pixel", "line"] as const) {
+  for (const width of [1280, 390]) {
+    test(`fresh load of the ${art} cafe at ${width} px: every building sign first shows where it settles`, async ({ page }) => {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      await page.addInitScript((count) => {
+        const read = () => {
+          const signs = [...document.querySelectorAll<HTMLElement>("[data-building]")].filter((sign) => {
+            const css = getComputedStyle(sign);
+            return css.display !== "none" && css.visibility === "visible";
+          });
+          if (signs.length !== count) return null;
+          return Object.fromEntries(signs.map((sign) => {
+            const box = sign.getBoundingClientRect();
+            const room = sign.parentElement!.getBoundingClientRect();
+            return [sign.dataset.building!, { x: box.left - room.left, y: box.top - room.top }];
+          }));
+        };
+        const store = window as unknown as { __firstSigns?: SignPlaces; __readSigns: () => SignPlaces | null };
+        store.__readSigns = read;
+        new MutationObserver(() => {
+          store.__firstSigns ??= read() ?? undefined;
+        }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ["style"] });
+      }, CAFE_BUILDING_IDS.length);
+      const { problems } = watch(page);
+      await openStillDemo(page, art);
+      await waitFrames(page, 30);
+      const { first, settled } = await page.evaluate(() => {
+        const store = window as unknown as { __firstSigns?: SignPlaces; __readSigns: () => SignPlaces | null };
+        return { first: store.__firstSigns ?? null, settled: store.__readSigns() };
+      });
+      expect(first, "the signs were seen the first time they showed").not.toBeNull();
+      expect(settled, "the signs are still shown").not.toBeNull();
+      const astray = Object.entries(first!).flatMap(([id, seen]) => {
+        const by = Math.hypot(seen.x - settled![id].x, seen.y - settled![id].y);
+        return by > 1 ? [`${id} is ${by.toFixed(0)} px from where it settles`] : [];
+      });
+      expect(astray, "signs the first time they showed").toEqual([]);
       expect(problems).toEqual([]);
     });
   }

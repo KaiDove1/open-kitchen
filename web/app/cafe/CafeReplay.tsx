@@ -20,7 +20,7 @@ import { doorOpenness, handoffVisible } from "@/lib/cafe/cafeTimeline";
 import { PIXEL_CAMERA } from "@/lib/cafe/cameraFrame";
 import { DESKS, MANAGER } from "@/lib/cafe/layout";
 import type { Vec3 } from "@/lib/cafe/layout";
-import { bubbleHangsBelow, placementAt } from "@/lib/cafe/placement";
+import { bubbleHangsBelow, bubbleKeepsWallMapClear, placementAt } from "@/lib/cafe/placement";
 import { bubbleBoxStyle, hideBubbleNode, showBubbleNode } from "./bubbleNode";
 import {
   landRings,
@@ -91,8 +91,7 @@ function placeCharacters(
   camera: THREE.Camera,
   size: { width: number; height: number },
 ) {
-  let speaker: THREE.Group | null = null;
-  let preferBelow = false;
+  let speaker: { role: CafeRole; group: THREE.Group } | null = null;
   for (const c of frame.characters) {
     const g = bodies.groups[c.role];
     if (!g) continue;
@@ -118,8 +117,7 @@ function placeCharacters(
     if (bp) bp.visible = blueprint && !plugged;
     if (nb) nb.visible = !!plugged;
     if (frame.bubble?.role === c.role) {
-      preferBelow = bubbleHangsBelow(c.role);
-      speaker = g;
+      speaker = { role: c.role, group: g };
     }
   }
   const sel = selected ? bodies.groups[selected] : null;
@@ -132,9 +130,10 @@ function placeCharacters(
     hideBubbleNode(el);
     return;
   }
-  head.set(speaker.position.x, BUBBLE_Y, speaker.position.z).project(camera);
-  feet.set(speaker.position.x, 0, speaker.position.z).project(camera);
-  showBubbleNode(el, head, feet, size, preferBelow);
+  const { role, group } = speaker;
+  head.set(group.position.x, BUBBLE_Y, group.position.z).project(camera);
+  feet.set(group.position.x, 0, group.position.z).project(camera);
+  showBubbleNode(el, head, feet, size, camera, { preferBelow: bubbleHangsBelow(role), keepWallMapClear: bubbleKeepsWallMapClear(role) });
 }
 
 type CharacterEvent = {

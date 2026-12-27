@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import type * as THREE from "three";
-import { BUBBLE_ATTR, BUBBLE_EDGE, BUBBLE_MAX_WIDTH, placeCafeBubble, type BubbleSize } from "@/lib/cafe/bubblePlace";
+import { BUBBLE_ATTR, BUBBLE_EDGE, BUBBLE_MAX_WIDTH, placeCafeBubble, type BubbleSize, type BubbleSpeaker } from "@/lib/cafe/bubblePlace";
+import { bubbleKeepClear } from "./bubbleKeepClear";
 
 export const bubbleBoxStyle: CSSProperties = {
   position: "absolute", top: 0, left: 0, pointerEvents: "none", opacity: 0, boxSizing: "border-box",
@@ -16,13 +17,16 @@ export function hideBubbleNode(node: HTMLElement) {
   node.style.opacity = "0";
 }
 
-export function showBubbleNode(node: HTMLElement, head: THREE.Vector3, feet: THREE.Vector3, canvas: BubbleSize, preferBelow: boolean) {
+export function showBubbleNode(node: HTMLElement, head: THREE.Vector3, feet: THREE.Vector3, canvas: BubbleSize, camera: THREE.Camera, { preferBelow, keepWallMapClear }: BubbleSpeaker) {
+  const headAt = toPixels(head, canvas);
+  const feetAt = toPixels(feet, canvas);
   const { left, top, below } = placeCafeBubble({
-    head: toPixels(head, canvas),
-    feet: toPixels(feet, canvas),
+    head: headAt,
+    feet: feetAt,
     bubble: { width: node.offsetWidth, height: node.offsetHeight },
     canvas,
     preferBelow,
+    avoid: bubbleKeepClear(node, headAt, feetAt, camera, canvas, keepWallMapClear),
   });
   node.style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`;
   node.style.opacity = "1";

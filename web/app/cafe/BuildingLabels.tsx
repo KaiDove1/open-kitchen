@@ -12,6 +12,8 @@ export type SignLook = "pixel" | "line-day" | "line-night";
 
 export const SIGN_TEST_ID = (id: CafeBuildingId) => `cafe-sign-${id}`;
 
+const AFTER_CAMERA_AIM_BEFORE_BUBBLE = -0.5;
+
 const SIGN_FONT = "var(--font-geist-sans), system-ui, sans-serif";
 const SIGN_FONT_NIGHT = "var(--font-geist-mono), ui-monospace, monospace";
 
@@ -33,6 +35,7 @@ export function BuildingLabelProjector({ layer }: { layer: RefObject<HTMLDivElem
   useFrame(() => {
     const root = layer.current;
     if (!root) return;
+    camera.updateMatrixWorld();
     for (const id of CAFE_BUILDING_IDS) {
       let el = nodes.current[id];
       if (!el || !el.isConnected) {
@@ -44,11 +47,12 @@ export function BuildingLabelProjector({ layer }: { layer: RefObject<HTMLDivElem
       point.current.set(x, y, z).project(camera);
       const visible = point.current.z < 1;
       el.style.display = visible ? "block" : "none";
+      el.style.visibility = "visible";
       if (visible) {
         el.style.transform = `translate(${(((point.current.x + 1) / 2) * size.width).toFixed(1)}px, ${(((1 - point.current.y) / 2) * size.height).toFixed(1)}px) translate(-50%, -50%)`;
       }
     }
-  });
+  }, AFTER_CAMERA_AIM_BEFORE_BUBBLE);
   return null;
 }
 
@@ -66,6 +70,6 @@ export function BuildingLabelLayer({ layer, look, accented = false }: { layer: R
 
 const layerStyle: CSSProperties = { position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none" };
 const chipStyle: CSSProperties = {
-  position: "absolute", left: 0, top: 0, display: "none", padding: "1px 7px", borderRadius: 2, fontSize: 11,
+  position: "absolute", left: 0, top: 0, visibility: "hidden", padding: "1px 7px", borderRadius: 2, fontSize: 11,
   lineHeight: "16px", whiteSpace: "nowrap", willChange: "transform",
 };
